@@ -27,14 +27,26 @@
    are not self-contained either: it dropped every `#include "absl/..."` line
    from that directory, every quoted `#include "..."` line from
    `third_party/protobuf`, and every quoted include from `base/`, `build/` and
-   `base/allocator/partition_allocator/src/partition_alloc`, so
+   `base/allocator/partition_allocator/src/partition_alloc`, and, in the
+   third batch, every quoted include from `third_party/zlib`, so
    `ci/restore-imported-includes.py` puts the 4,488 abseil lines in
    `ci/abseil-includes.json`, the 5,929 protobuf lines in
    `ci/protobuf-includes.json`, the 722 `base/` lines in
    `ci/base-includes.json`, the 28 `build/` lines in
-   `ci/build-includes.json` and the 1,842 partition_alloc lines in
-   `ci/partition-alloc-includes.json` back where the Chromium copy has them,
-   inside the `#if` that needs them and with their blank lines. A manifest
+   `ci/build-includes.json`, the 1,842 partition_alloc lines in
+   `ci/partition-alloc-includes.json` and the 51 zlib lines in
+   `ci/zlib-includes.json` back where the Chromium copy has them, inside the
+   `#if` that needs them and with their blank lines. The zlib manifest names
+   the whole subtree rather than the file that failed first, and it carries
+   the `#   include "inffixed.h"` inside `#else /* !BUILDFIXED */` as well as
+   the five includes above it: `fixedtables()` assigns `lenfix` and `distfix`
+   in `inflate.c`'s own translation unit, so restoring the content of
+   `ci/zlib-inffixed.h` without that line leaves the tables undeclared and
+   the file still fails. Its pattern is a bare quoted include rather than
+   `absl/`, because zlib includes `zutil.h` and friends by relative name, and
+   its `baseline` is `pins/chromium.sha`, which matches Lumen's copy once the
+   quoted includes are removed in 23 of its 29 files; the other six keep a
+   later revision's code between the same include blocks. A manifest
    lists one directory, and `ci/base-includes.json` leaves
    `base/allocator/partition_allocator/src/partition_alloc` to the manifest
    that already owned it and records that exclusion, so no file is claimed

@@ -429,4 +429,69 @@ then
     fail "the base manifest does not exclude partition_alloc"
 fi
 
+echo "==> a stripped subtree comes back whole, not just the file that failed"
+zlib='third_party/zlib'
+write "${work}/zl/base/${zlib}/contrib/optimizations/inflate.c" \
+    '/* inflate.c -- zlib decompression' \
+    ' */' \
+    '' \
+    '#include "zutil.h"' \
+    '#include "inftrees.h"' \
+    '' \
+    '#ifdef MAKEFIXED' \
+    '#else /* !BUILDFIXED */' \
+    '#   include "inffixed.h"' \
+    '#endif /* BUILDFIXED */' \
+    '    state->lencode = lenfix;'
+write "${work}/zl/tree/${zlib}/contrib/optimizations/inflate.c" \
+    '/* inflate.c -- zlib decompression' \
+    ' */' \
+    '' \
+    '' \
+    '#ifdef MAKEFIXED' \
+    '#else /* !BUILDFIXED */' \
+    '#endif /* BUILDFIXED */' \
+    '    state->lencode = lenfix;'
+write "${work}/zl/base/${zlib}/contrib/minizip/ioapi.h" \
+    '#include <stdio.h>' \
+    '' \
+    '#include "zlib.h"' \
+    '' \
+    'extern int ZEXPORT unzOpen();'
+write "${work}/zl/tree/${zlib}/contrib/minizip/ioapi.h" \
+    '#include <stdio.h>' \
+    '' \
+    '' \
+    'extern int ZEXPORT unzOpen();'
+python3 "${tool}" --generate --baseline "${work}/zl/base" --tree "${work}/zl/tree" \
+    --dir "${zlib}" --include-pattern "${quoted_include}" \
+    --manifest "${work}/zl.json" >"${out}" 2>&1 ||
+    fail "--generate failed for the stripped zlib subtree"
+grep -q 'wrote 3 block(s) in 2 file(s)' "${out}" ||
+    fail "the zlib subtree did not produce three blocks in two files"
+python3 "${tool}" --tree "${work}/zl/tree" --manifest "${work}/zl.json" --apply \
+    >"${out}" 2>&1 || fail "the zlib subtree repair failed"
+grep -q 'restored 4 include line(s) in 2 file(s)' "${out}" ||
+    fail "the zlib repair does not report four lines in two files"
+diff -r "${work}/zl/base/${zlib}" "${work}/zl/tree/${zlib}" ||
+    fail "the repaired zlib subtree is not the baseline copy"
+sed -n '/#else \/\* !BUILDFIXED \*\//,/#endif/p' \
+    "${work}/zl/tree/${zlib}/contrib/optimizations/inflate.c" |
+    grep -q 'inffixed.h' ||
+    fail "the include inside the #else branch was not restored"
+
+echo "==> the shipped zlib manifest describes that repair"
+python3 - "${repo_root}/ci/zlib-includes.json" <<'EOF'
+import json, sys
+data = json.load(open(sys.argv[1]))
+assert data["directory"] == "third_party/zlib", data["directory"]
+assert data["include"] == '^\\s*#\\s*include\\s+"', data["include"]
+hunks = data["files"]["contrib/optimizations/inflate.c"]
+adds = [line for hunk in hunks for line in hunk["add"]]
+assert '#include "zutil.h"\n' in adds, adds
+# fixedtables() assigns lenfix and distfix in this file's own TU, so the
+# in-function include is as load-bearing as the block at the top.
+assert '#   include "inffixed.h"\n' in adds, adds
+EOF
+
 echo "==> all imported include cases passed"
