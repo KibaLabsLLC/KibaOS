@@ -454,6 +454,17 @@ if ! python3 "${SCRIPT_DIR}/restore-imported-includes.py" \
   exit 1
 fi
 
+# third_party/zlib/inffixed.h holds the fixed Huffman tables that
+# contrib/optimizations/inflate.c includes at build time. The source import
+# that stripped quoted includes from many directories also emptied this file,
+# and the source-check tool cannot restore it (it is not in a git checkout).
+# Put the pinned copy back whenever the DEPS extract leaves it hollow.
+INFFIXED="${SRC_DIR}/third_party/zlib/inffixed.h"
+if [[ -f "${INFFIXED}" ]] && [[ ! -s "${INFFIXED}" ]]; then
+  echo "==> Restoring hollow third_party/zlib/inffixed.h from pinned copy"
+  cp "${SCRIPT_DIR}/zlib-inffixed.h" "${INFFIXED}"
+fi
+
 echo
 echo "========================================"
 echo " Project Lumen bootstrap complete"
