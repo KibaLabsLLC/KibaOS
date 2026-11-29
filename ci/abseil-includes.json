@@ -405,7 +405,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/hardening.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/thread_annotations.h\"\n", "#include \"absl/utility/utility.h\"\n"]}
     ],
     "absl/container/btree_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/algorithm/container.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/container/btree_map.h\"\n", "#include \"absl/container/btree_set.h\"\n", "#include \"absl/container/btree_test.h\"\n", "#include \"absl/container/flat_hash_map.h\"\n", "#include \"absl/container/flat_hash_set.h\"\n", "#include \"absl/container/internal/hashtable_debug.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/log/log.h\"\n", "#include \"absl/random/random.h\"\n", "#include \"absl/strings/cord.h\"\n", "#include \"absl/strings/str_format.h\"\n", "#include \"absl/time/time.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/algorithm/container.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/container/btree_map.h\"\n", "#include \"absl/container/btree_set.h\"\n", "#include \"absl/container/btree_test.h\"\n", "#include \"absl/container/flat_hash_map.h\"\n", "#include \"absl/container/flat_hash_set.h\"\n", "#include \"absl/container/internal/hashtable_debug.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/log/log.h\"\n", "#include \"absl/random/random.h\"\n", "#include \"absl/strings/cord.h\"\n", "#include \"absl/strings/str_format.h\"\n", "#include \"absl/time/time.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/algorithm/container.h\"\n", "n": 1, "add": ["#include \"absl/memory/memory.h\"\n"]}
     ],
     "absl/container/btree_instantiate_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/container/btree_map.h\"\n", "#include \"absl/container/btree_set.h\"\n", "#include \"absl/container/btree_test.h\"\n", "#include \"absl/flags/flag.h\"\n", "#include \"absl/strings/cord.h\"\n"]}
@@ -468,7 +469,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/algorithm/algorithm.h\"\n", "#include \"absl/base/attributes.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/hardening.h\"\n", "#include \"absl/base/internal/iterator_traits.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/optimization.h\"\n", "#include \"absl/base/port.h\"\n", "#include \"absl/base/throw_delegate.h\"\n", "#include \"absl/container/internal/inlined_vector.h\"\n", "#include \"absl/hash/internal/weakly_mixed_integer.h\"\n", "#include \"absl/memory/memory.h\"\n", "#include \"absl/meta/type_traits.h\"\n"]}
     ],
     "absl/container/inlined_vector_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/container/inlined_vector.h\"\n", "#include \"absl/strings/str_cat.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/container/inlined_vector.h\"\n", "#include \"absl/strings/str_cat.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/base/attributes.h\"\n", "n": 1, "add": ["#include \"absl/base/macros.h\"\n"]}
     ],
     "absl/container/inlined_vector_exception_safety_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/container/inlined_vector.h\"\n"]},
@@ -598,7 +600,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/dynamic_annotations.h\"\n", "#include \"absl/base/internal/endian.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/base/optimization.h\"\n", "#include \"absl/container/internal/container_memory.h\"\n", "#include \"absl/container/internal/hashtable_control_bytes.h\"\n", "#include \"absl/container/internal/hashtablez_sampler.h\"\n", "#include \"absl/container/internal/raw_hash_set_resize_impl.h\"\n", "#include \"absl/functional/function_ref.h\"\n", "#include \"absl/hash/hash.h\"\n"]}
     ],
     "absl/container/internal/raw_hash_set.h": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/casts.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/endian.h\"\n", "#include \"absl/base/internal/iterator_traits.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/base/internal/unaligned_access.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/optimization.h\"\n", "#include \"absl/base/options.h\"\n", "#include \"absl/base/port.h\"\n", "#include \"absl/base/prefetch.h\"\n", "#include \"absl/container/internal/common.h\"  // IWYU pragma: export // for node_handle\n", "#include \"absl/container/internal/common_policy_traits.h\"\n", "#include \"absl/container/internal/container_memory.h\"\n", "#include \"absl/container/internal/hash_function_defaults.h\"\n", "#include \"absl/container/internal/hash_policy_traits.h\"\n", "#include \"absl/container/internal/hashtable_control_bytes.h\"\n", "#include \"absl/container/internal/hashtable_debug_hooks.h\"\n", "#include \"absl/container/internal/hashtablez_sampler.h\"\n", "#include \"absl/functional/function_ref.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/hash/internal/weakly_mixed_integer.h\"\n", "#include \"absl/memory/memory.h\"\n", "#include \"absl/meta/type_traits.h\"\n", "#include \"absl/numeric/bits.h\"\n", "#include \"absl/strings/string_view.h\"\n", "#include \"absl/utility/utility.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/casts.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/endian.h\"\n", "#include \"absl/base/internal/iterator_traits.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/base/internal/unaligned_access.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/optimization.h\"\n", "#include \"absl/base/options.h\"\n", "#include \"absl/base/port.h\"\n", "#include \"absl/base/prefetch.h\"\n", "#include \"absl/container/internal/common.h\"  // IWYU pragma: export // for node_handle\n", "#include \"absl/container/internal/common_policy_traits.h\"\n", "#include \"absl/container/internal/container_memory.h\"\n", "#include \"absl/container/internal/hash_function_defaults.h\"\n", "#include \"absl/container/internal/hash_policy_traits.h\"\n", "#include \"absl/container/internal/hashtable_control_bytes.h\"\n", "#include \"absl/container/internal/hashtable_debug_hooks.h\"\n", "#include \"absl/container/internal/hashtablez_sampler.h\"\n", "#include \"absl/functional/function_ref.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/hash/internal/weakly_mixed_integer.h\"\n", "#include \"absl/memory/memory.h\"\n", "#include \"absl/meta/type_traits.h\"\n", "#include \"absl/numeric/bits.h\"\n", "#include \"absl/strings/string_view.h\"\n", "#include \"absl/utility/utility.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/base/attributes.h\"\n", "n": 1, "add": ["#include \"absl/container/internal/compressed_tuple.h\"\n"]}
     ],
     "absl/container/internal/raw_hash_set_allocator_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/container/internal/container_memory.h\"\n", "#include \"absl/container/internal/raw_hash_set.h\"\n", "#include \"absl/container/internal/tracked.h\"\n"]}
@@ -711,7 +714,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/crc/internal/crc32_x86_arm_combined_simd.h\"\n", "#include \"absl/crc/internal/crc32c_inline.h\"\n", "#include \"absl/strings/str_format.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
     ],
     "absl/crc/crc32c_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/crc/crc32c.h\"\n", "#include \"absl/crc/internal/crc32c.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/crc/crc32c.h\"\n", "#include \"absl/crc/internal/crc32c.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/crc/crc32c.h\"\n", "n": 1, "add": ["#include \"absl/memory/memory.h\"\n"]}
     ],
     "absl/crc/crc32c_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/crc/crc32c.h\"\n"]},
@@ -1064,7 +1068,8 @@
     ],
     "absl/flags/marshalling.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/flags/marshalling.h\"\n"]},
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/log_severity.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/numeric/int128.h\"\n", "#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/match.h\"\n", "#include \"absl/strings/numbers.h\"\n", "#include \"absl/strings/str_cat.h\"\n", "#include \"absl/strings/str_join.h\"\n", "#include \"absl/strings/str_split.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/log_severity.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/numeric/int128.h\"\n", "#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/match.h\"\n", "#include \"absl/strings/numbers.h\"\n", "#include \"absl/strings/str_cat.h\"\n", "#include \"absl/strings/str_join.h\"\n", "#include \"absl/strings/str_split.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/flags/marshalling.h\"\n", "n": 1, "add": ["#include \"absl/strings/str_format.h\"\n"]}
     ],
     "absl/flags/marshalling.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/numeric/int128.h\"\n", "#include \"absl/strings/string_view.h\"\n", "#include \"absl/types/optional.h\"\n"]}
@@ -1179,7 +1184,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/functional/function_ref.h\"\n", "#include \"absl/hash/internal/hash.h\"\n", "#include \"absl/hash/internal/weakly_mixed_integer.h\"\n", "#include \"absl/meta/type_traits.h\"\n"]}
     ],
     "absl/hash/hash_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/container/flat_hash_set.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/random/random.h\"\n", "#include \"absl/strings/cord.h\"\n", "#include \"absl/strings/cord_test_helpers.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/container/flat_hash_set.h\"\n", "#include \"absl/hash/hash.h\"\n", "#include \"absl/random/random.h\"\n", "#include \"absl/strings/cord.h\"\n", "#include \"absl/strings/cord_test_helpers.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/container/flat_hash_set.h\"\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n"]}
     ],
     "absl/hash/hash_instantiated_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/hash/hash.h\"\n"]},
@@ -1248,7 +1254,9 @@
       {"after": "\n", "before": "", "n": 2, "add": ["#include \"absl/log/log_basic_test_impl.inc\"\n"]}
     ],
     "absl/log/absl_vlog_is_on.h": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/log/internal/vlog_config.h\"  // IWYU pragma: export\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/log/internal/vlog_config.h\"  // IWYU pragma: export\n"]},
+      {"after": "\n", "before": "#include \"absl/log/internal/vlog_config.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/config.h\"\n"]},
+      {"after": "\n", "before": "// SKIP_ABSL_INLINE_NAMESPACE_CHECK\n", "n": 1, "add": ["#include \"absl/strings/string_view.h\"\n"]}
     ],
     "absl/log/check.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/log/internal/check_impl.h\"\n", "#include \"absl/log/internal/check_op.h\"     // IWYU pragma: export\n", "#include \"absl/log/internal/conditions.h\"   // IWYU pragma: export\n", "#include \"absl/log/internal/log_message.h\"  // IWYU pragma: export\n", "#include \"absl/log/internal/strip.h\"        // IWYU pragma: export\n"]}
@@ -1456,7 +1464,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/internal/sysinfo.h\"\n", "#include \"absl/base/log_severity.h\"\n", "#include \"absl/log/globals.h\"\n", "#include \"absl/log/internal/globals.h\"\n", "#include \"absl/log/internal/test_actions.h\"\n", "#include \"absl/log/internal/test_helpers.h\"\n", "#include \"absl/log/internal/test_matchers.h\"\n", "#include \"absl/log/log_entry.h\"\n", "#include \"absl/log/scoped_mock_log.h\"\n"]}
     ],
     "absl/log/log_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/log_severity.h\"\n", "#include \"absl/flags/flag.h\"\n", "#include \"absl/log/check.h\"\n", "#include \"absl/log/globals.h\"\n", "#include \"absl/log/internal/flags.h\"\n", "#include \"absl/log/log.h\"\n", "#include \"absl/log/log_entry.h\"\n", "#include \"absl/log/log_sink.h\"\n", "#include \"absl/log/log_sink_registry.h\"\n", "#include \"absl/log/vlog_is_on.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/log_severity.h\"\n", "#include \"absl/flags/flag.h\"\n", "#include \"absl/log/check.h\"\n", "#include \"absl/log/globals.h\"\n", "#include \"absl/log/internal/flags.h\"\n", "#include \"absl/log/log.h\"\n", "#include \"absl/log/log_entry.h\"\n", "#include \"absl/log/log_sink.h\"\n", "#include \"absl/log/log_sink_registry.h\"\n", "#include \"absl/log/vlog_is_on.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/base/log_severity.h\"\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n"]}
     ],
     "absl/log/log_entry.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/log/log_entry.h\"\n"]},
@@ -2054,7 +2063,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/strings/resize_and_overwrite.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
     ],
     "absl/strings/ascii.h": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n", "#include \"absl/base/config.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/base/attributes.h\"\n", "n": 1, "add": ["#include \"absl/strings/resize_and_overwrite.h\"\n"]}
     ],
     "absl/strings/ascii_benchmark.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/random/random.h\"\n", "#include \"absl/strings/ascii.h\"\n"]}
@@ -2132,10 +2142,12 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/internal/endian.h\"\n", "#include \"absl/base/internal/raw_logging.h\"\n", "#include \"absl/base/internal/unaligned_access.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/base/optimization.h\"\n", "#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/charset.h\"\n", "#include \"absl/strings/internal/append_and_overwrite.h\"\n", "#include \"absl/strings/internal/escaping.h\"\n", "#include \"absl/strings/internal/utf8.h\"\n", "#include \"absl/strings/numbers.h\"\n", "#include \"absl/strings/resize_and_overwrite.h\"\n", "#include \"absl/strings/str_cat.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
     ],
     "absl/strings/escaping.h": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/str_join.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/base/config.h\"\n", "#include \"absl/base/macros.h\"\n", "#include \"absl/base/nullability.h\"\n", "#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/str_join.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/base/config.h\"\n", "n": 1, "add": ["#include \"absl/base/attributes.h\"\n"]}
     ],
     "absl/strings/escaping_benchmark.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/escaping.h\"\n", "#include \"absl/strings/internal/escaping_test_common.h\"\n", "#include \"absl/strings/str_cat.h\"\n", "#include \"absl/strings/string_view.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/strings/ascii.h\"\n", "#include \"absl/strings/escaping.h\"\n", "#include \"absl/strings/internal/escaping_test_common.h\"\n", "#include \"absl/strings/str_cat.h\"\n", "#include \"absl/strings/string_view.h\"\n"]},
+      {"after": "\n", "before": "#include \"absl/strings/ascii.h\"\n", "n": 1, "add": ["#include \"absl/base/internal/raw_logging.h\"\n"]}
     ],
     "absl/strings/escaping_test.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/strings/escaping.h\"\n"]},

@@ -708,6 +708,9 @@
     "test/fake_speech_recognition_manager.cc": [
       {"after": "#include \"content/public/test/test_utils.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"media/mojo/mojom/speech_recognition_error.mojom.h\"\n", "#include \"media/mojo/mojom/speech_recognition_result.mojom.h\"\n"]}
     ],
+    "test/file_system_chooser_test_helpers.cc": [
+      {"after": "\n", "before": "#include \"base/check_op.h\"\n", "n": 1, "add": ["#include \"base/check.h\"\n"]}
+    ],
     "test/keep_alive_url_loader_utils.cc": [
       {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"base/run_loop.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
     ],

@@ -86,11 +86,15 @@
       {"after": "\n", "before": "#include \"kiss_fft.h\"\n", "n": 1, "add": ["#include \"opus_defines.h\"\n"]}
     ],
     "src/celt/mips/celt_mipsr1.h": [
-      {"after": "#ifdef HAVE_CONFIG_H\n", "before": "#endif\n", "n": 1, "add": ["#include \"config.h\"\n"]}
+      {"after": "#ifdef HAVE_CONFIG_H\n", "before": "#endif\n", "n": 1, "add": ["#include \"config.h\"\n"]},
+      {"after": "\n", "before": "   - Redistributions of source code must retain the above copyright\n", "n": 1, "add": ["#include \"os_support.h\"\n", "#include \"mdct.h\"\n"]},
+      {"after": "\n", "before": "#include \"os_support.h\"\n", "n": 1, "add": ["#include \"celt.h\"\n", "#include \"pitch.h\"\n", "#include \"bands.h\"\n", "#include \"modes.h\"\n", "#include \"entcode.h\"\n", "#include \"quant_bands.h\"\n", "#include \"rate.h\"\n", "#include \"stack_alloc.h\"\n", "#include \"mathops.h\"\n", "#include \"float_cast.h\"\n"]},
+      {"after": "\n", "before": "#include \"celt.h\"\n", "n": 1, "add": ["#include \"celt_lpc.h\"\n", "#include \"vq.h\"\n"]}
     ],
     "src/celt/mips/mdct_mipsr1.h": [
       {"after": "#ifdef HAVE_CONFIG_H\n", "before": "#endif\n", "n": 1, "add": ["#include \"config.h\"\n"]},
-      {"after": "\n", "before": "#include <math.h>\n", "n": 1, "add": ["#include \"mdct.h\"\n", "#include \"kiss_fft.h\"\n", "#include \"_kiss_fft_guts.h\"\n"]}
+      {"after": "\n", "before": "#include <math.h>\n", "n": 1, "add": ["#include \"mdct.h\"\n", "#include \"kiss_fft.h\"\n", "#include \"_kiss_fft_guts.h\"\n"]},
+      {"after": "#include <math.h>\n", "before": "\n", "n": 1, "add": ["#include \"os_support.h\"\n", "#include \"mathops.h\"\n", "#include \"stack_alloc.h\"\n"]}
     ],
     "src/celt/modes.c": [
       {"after": "#ifdef HAVE_CONFIG_H\n", "before": "#endif\n", "n": 1, "add": ["#include \"config.h\"\n"]}

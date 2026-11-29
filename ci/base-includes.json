@@ -81,7 +81,9 @@
       {"after": "// higher.\n", "before": "using aidl::org::chromium::base::IAndroidInfo;\n", "n": 1, "add": ["#include \"aidl/org/chromium/base/IAndroidInfo.h\"\n"]}
     ],
     "android/apk_assets.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/base_jni/ApkAssets_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/base_jni/ApkAssets_jni.h\"\n"]},
+      {"after": "\n", "before": "#include <cstdint>\n", "n": 1, "add": ["#include \"base/android/jni_array.h\"\n"]},
+      {"after": "#include \"base/android/jni_string.h\"\n", "before": "#include \"base/debug/crash_logging.h\"\n", "n": 1, "add": ["#include \"base/android/scoped_java_ref.h\"\n"]}
     ],
     "android/apk_info.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/build_info_jni/ApkInfo_jni.h\"\n"]},
@@ -219,6 +221,9 @@
     "android/path_utils.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/path_utils_jni/PathUtils_jni.h\"\n"]}
     ],
+    "android/path_utils_unittest.cc": [
+      {"after": "#include \"base/files/file_util.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"base/strings/string_util.h\"\n"]}
+    ],
     "android/radio_utils.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/base_jni/RadioUtils_jni.h\"\n"]}
     ],
@@ -284,6 +289,9 @@
     "base64_perftest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/google_benchmark/src/include/benchmark/benchmark.h\"\n"]}
     ],
+    "base64url.cc": [
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/modp_b64/modp_b64.h\"\n"]}
+    ],
     "base64url_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
     ],
@@ -307,6 +315,9 @@
     ],
     "command_line_unittest.cc": [
       {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/files/file_path.h\"\n", "n": 1, "add": ["#include \"base/debug/debugging_buildflags.h\"\n"]}
+    ],
+    "containers/lru_cache_internal.h": [
+      {"after": "#include \"base/memory_coordinator/memory_coordinator_features.h\"\n", "before": "#include \"base/memory_coordinator/memory_limit.h\"\n", "n": 1, "add": ["#include \"base/memory_coordinator/traits.h\"\n"]}
     ],
     "containers/lru_cache_unittest.cc": [
       {"after": "#include \"base/trace_event/memory_usage_estimator.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"base/tracing_buildflags.h\"\n"]}
@@ -370,13 +381,17 @@
       {"after": "#if PA_BUILDFLAG(USE_ALLOCATOR_SHIM)\n", "before": "#endif\n", "n": 1, "add": ["#include \"partition_alloc/shim/allocator_shim.h\"\n"]}
     ],
     "feature.h": [
-      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/feature_internal.h\"\n", "n": 1, "add": ["#include \"base/feature_buildflags.h\"\n"]}
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/feature_internal.h\"\n", "n": 1, "add": ["#include \"base/feature_buildflags.h\"\n"]},
+      {"after": "#include \"base/base_export.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "feature_list_unittest.cc": [
       {"after": "\n", "before": "#include \"base/feature_list_internal.h\"\n", "n": 1, "add": ["#include \"base/feature_buildflags.h\"\n"]}
     ],
     "features.cc": [
       {"after": "#include \"base/threading/platform_thread.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
+    ],
+    "files/file_android.cc": [
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/location.h\"\n", "n": 1, "add": ["#include \"base/files/file_util.h\"\n"]}
     ],
     "files/file_path_unittest.cc": [
       {"after": "#include \"testing/platform_test.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/test/traced_value_test_support.h\"\n"]}
@@ -400,6 +415,13 @@
     "files/file_util_win.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/clang_profiling_buildflags.h\"\n"]}
     ],
+    "fuchsia/mem_buffer_util.cc": [
+      {"after": "\n", "before": "#include \"base/fuchsia/fuchsia_logging.h\"\n", "n": 1, "add": ["#include \"base/files/file.h\"\n"]},
+      {"after": "#include \"base/fuchsia/fuchsia_logging.h\"\n", "before": "#include \"base/strings/utf_string_conversions.h\"\n", "n": 1, "add": ["#include \"base/numerics/safe_conversions.h\"\n"]}
+    ],
+    "fuchsia/mem_buffer_util.h": [
+      {"after": "#include \"base/base_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/files/file.h\"\n"]}
+    ],
     "fuchsia/scoped_service_publisher_unittest.cc": [
       {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"base/testfidl/cpp/fidl.h\"\n"]}
     ],
@@ -422,7 +444,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/base_jni/LocaleUtils_jni.h\"\n"]}
     ],
     "i18n/break_iterator.cc": [
-      {"after": "#include \"base/synchronization/lock.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/ubrk.h\"\n", "#include \"third_party/icu/source/common/unicode/uchar.h\"\n", "#include \"third_party/icu/source/common/unicode/uloc.h\"\n", "#include \"third_party/icu/source/common/unicode/ustring.h\"\n"]}
+      {"after": "#include \"base/synchronization/lock.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/ubrk.h\"\n", "#include \"third_party/icu/source/common/unicode/uchar.h\"\n", "#include \"third_party/icu/source/common/unicode/uloc.h\"\n", "#include \"third_party/icu/source/common/unicode/ustring.h\"\n"]},
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/i18n/icubridge/default_icu_locale.h\"\n", "n": 1, "add": ["#include \"base/i18n/icu4c_tag_converter.h\"\n"]}
     ],
     "i18n/build_utf8_validator_tables.cc": [
       {"after": "#include \"base/strings/stringprintf.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/utf8.h\"\n"]}
@@ -505,6 +528,9 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n"]},
       {"after": "  {tag, #name, GetKnownLanguageTag(tag)},\n", "before": "#undef IMPL_LANGUAGECODE_TAG_NAME\n", "n": 1, "add": ["#include \"base/i18n/internal/canonical_language_tags.inc\"\n"]}
     ],
+    "i18n/language_tag_value_converters.cc": [
+      {"after": "\n", "before": "#include \"base/i18n/language_tag.h\"\n", "n": 1, "add": ["#include \"base/i18n/internal/bcp47_parser.h\"\n"]}
+    ],
     "i18n/message_formatter.cc": [
       {"after": "#include \"base/time/time.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/common/unicode/utypes.h\"\n", "#include \"third_party/icu/source/i18n/unicode/fmtable.h\"\n", "#include \"third_party/icu/source/i18n/unicode/msgfmt.h\"\n"]}
     ],
@@ -525,7 +551,8 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/common/unicode/ures.h\"\n", "#include \"third_party/icu/source/i18n/unicode/curramt.h\"\n", "#include \"third_party/icu/source/i18n/unicode/currunit.h\"\n", "#include \"third_party/icu/source/i18n/unicode/dcfmtsym.h\"\n", "#include \"third_party/icu/source/i18n/unicode/decimfmt.h\"\n", "#include \"third_party/icu/source/i18n/unicode/numfmt.h\"\n", "#include \"third_party/icu/source/i18n/unicode/numsys.h\"\n", "#include \"third_party/icu/source/i18n/unicode/unum.h\"\n", "#include \"third_party/icu/source/i18n/unicode/unumberformatter.h\"\n", "#include \"third_party/icu/source/i18n/unicode/usearch.h\"\n"]}
     ],
     "i18n/rtl.cc": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/uchar.h\"\n", "#include \"third_party/icu/source/common/unicode/uscript.h\"\n", "#include \"third_party/icu/source/i18n/unicode/coll.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/uchar.h\"\n", "#include \"third_party/icu/source/common/unicode/uscript.h\"\n", "#include \"third_party/icu/source/i18n/unicode/coll.h\"\n"]},
+      {"after": "#include \"base/command_line.h\"\n", "before": "#include \"base/files/file_path.h\"\n", "n": 1, "add": ["#include \"base/containers/fixed_flat_set.h\"\n"]}
     ],
     "i18n/rtl_unittest.cc": [
       {"after": "#include \"testing/platform_test.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/i18n/unicode/usearch.h\"\n"]}
@@ -559,7 +586,8 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/uversion.h\"\n", "#include \"third_party/icu/source/i18n/unicode/calendar.h\"\n", "#include \"third_party/icu/source/i18n/unicode/timezone.h\"\n", "#include \"third_party/icu/source/i18n/unicode/tzfmt.h\"\n"]}
     ],
     "i18n/timezone.cc": [
-      {"after": "#include \"base/notreached.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/i18n/unicode/timezone.h\"\n"]}
+      {"after": "#include \"base/notreached.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/i18n/unicode/timezone.h\"\n"]},
+      {"after": "#include \"base/features.h\"\n", "before": "#include \"base/i18n/icu4c_tag_converter.h\"           // nogncheck\n", "n": 1, "add": ["#include \"base/i18n/icu4c_tag_converter.h\"  // nogncheck\n"]}
     ],
     "i18n/timezone_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/strenum.h\"\n", "#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/i18n/unicode/timezone.h\"\n"]}
@@ -567,10 +595,16 @@
     "i18n/transliterator.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/i18n/transliterator_buildflags.h\"\n"]},
       {"after": "#if BUILDFLAG(BUILD_RUST_TRANSLIT)\n", "before": "#include \"base/strings/string_view_rust.h\"\n", "n": 1, "add": ["#include \"base/i18n/transliterator.rs.h\"\n"]},
-      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#if UCONFIG_NO_TRANSLITERATION\n", "n": 1, "add": ["#include \"third_party/icu/source/i18n/unicode/translit.h\"\n"]}
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#if UCONFIG_NO_TRANSLITERATION\n", "n": 1, "add": ["#include \"third_party/icu/source/i18n/unicode/translit.h\"\n"]},
+      {"after": "#endif\n", "before": "#endif\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n", "#include \"base/notreached.h\"\n"]},
+      {"after": "#endif\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/strings/string_tokenizer.h\"\n"]}
+    ],
+    "i18n/transliterator.h": [
+      {"after": "#include \"base/i18n/base_i18n_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "i18n/transliterator_unittest.cc": [
-      {"after": "\n", "before": "#include \"base/test/gtest_util.h\"\n", "n": 1, "add": ["#include \"base/i18n/transliterator_buildflags.h\"\n"]}
+      {"after": "\n", "before": "#include \"base/test/gtest_util.h\"\n", "n": 1, "add": ["#include \"base/i18n/transliterator_buildflags.h\"\n"]},
+      {"after": "\n", "before": "#include <memory>\n", "n": 1, "add": ["#include \"base/i18n/unicodestring.h\"\n"]}
     ],
     "i18n/unicodestring.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/unistr.h\"\n", "#include \"third_party/icu/source/common/unicode/uvernum.h\"\n"]},
@@ -588,8 +622,13 @@
     "ios/sim_header_shims.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
     ],
+    "json/json_common.h": [
+      {"after": "\n", "before": "namespace base::json_internal {\n", "n": 1, "add": ["#include \"base/check_op.h\"\n", "#include \"base/memory/raw_ptr.h\"\n"]}
+    ],
     "json/json_reader.cc": [
-      {"after": "#include \"third_party/rust/serde_json_lenient/v0_2/wrapper/functions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h\"\n"]}
+      {"after": "#include \"third_party/rust/serde_json_lenient/v0_2/wrapper/functions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/rust/serde_json_lenient/v0_2/wrapper/lib.rs.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check_op.h\"\n", "n": 1, "add": ["#include \"base/logging.h\"\n"]},
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/strings/string_view_rust.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
     ],
     "json/json_reader_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
@@ -715,7 +754,14 @@
       {"after": "#include \"base/synchronization/atomic_flag.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/crubit/support/annotations.h\"\n"]}
     ],
     "memory_coordinator/memory_consumer_android.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/memory_coordinator_jni/MemoryConsumerRegistration_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/memory_coordinator_jni/MemoryConsumerRegistration_jni.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/android/jni_string.h\"  // IWYU pragma: keep\n", "n": 1, "add": ["#include \"base/android/jni_string.h\"\n"]}
+    ],
+    "memory_coordinator/memory_consumer_registry.h": [
+      {"after": "#include \"base/memory_coordinator/traits.h\"\n", "before": "#include \"base/sequence_checker.h\"\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n"]}
+    ],
+    "memory_coordinator/memory_consumer_registry_destruction_observer.h": [
+      {"after": "\n", "before": "namespace base {\n", "n": 1, "add": ["#include \"base/observer_list_types.h\"\n"]}
     ],
     "message_loop/message_pump_android.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]},
@@ -742,6 +788,9 @@
     "metrics/metrics_hashes.cc": [
       {"after": "#include \"base/numerics/byte_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/md5.h\"\n", "#include \"third_party/boringssl/src/include/openssl/sha.h\"\n"]}
     ],
+    "metrics/statistics_recorder_unittest.cc": [
+      {"after": "#include \"base/metrics/histogram_macros.h\"\n", "before": "#include \"base/metrics/metrics_hashes.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_snapshot_manager.h\"\n"]}
+    ],
     "native_library_unittest.cc": [
       {"after": "#include \"base/path_service.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
     ],
@@ -750,6 +799,9 @@
     ],
     "power_monitor/battery_level_provider.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"base/power_monitor/power_monitor_buildflags.h\"\n"]}
+    ],
+    "power_monitor/battery_level_provider_win.cc": [
+      {"after": "#include \"base/task/thread_pool.h\"\n", "before": "#include \"base/threading/scoped_thread_priority.h\"\n", "n": 1, "add": ["#include \"base/threading/scoped_blocking_call.h\"\n"]}
     ],
     "power_monitor/battery_state_sampler.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"base/power_monitor/power_monitor_buildflags.h\"\n"]}
@@ -774,6 +826,12 @@
     ],
     "process/launch.h": [
       {"after": "#include \"base/time/time.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
+    ],
+    "process/launch_mac.cc": [
+      {"after": "#include \"base/command_line.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/auto_spanification_helper.h\"\n"]}
+    ],
+    "process/launch_posix.cc": [
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/auto_spanification_helper.h\"\n"]}
     ],
     "process/memory.cc": [
       {"after": "\n", "before": "#include \"base/debug/alias.h\"\n", "n": 1, "add": ["#include \"base/allocator/buildflags.h\"\n"]},
@@ -810,12 +868,17 @@
     "process/process_fuchsia.cc": [
       {"after": "\n", "before": "#include \"base/fuchsia/default_job.h\"\n", "n": 1, "add": ["#include \"base/clang_profiling_buildflags.h\"\n"]}
     ],
+    "process/process_metrics_linux.cc": [
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/files/dir_reader_posix.h\"\n", "n": 1, "add": ["#include \"base/cpu.h\"\n"]},
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#include \"base/threading/thread_restrictions.h\"\n", "n": 1, "add": ["#include \"base/system/sys_info.h\"\n"]}
+    ],
     "process/process_metrics_posix.cc": [
       {"after": "\n", "before": "#include \"base/logging.h\"\n", "n": 1, "add": ["#include \"base/allocator/buildflags.h\"\n"]},
       {"after": "#include \"base/logging.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
     ],
     "process/process_metrics_unittest.cc": [
-      {"after": "#include \"base/types/expected.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
+      {"after": "#include \"base/types/expected.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]},
+      {"after": "#include \"base/command_line.h\"\n", "before": "#include \"base/files/file.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "process/process_posix.cc": [
       {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/files/scoped_file.h\"\n", "n": 1, "add": ["#include \"base/clang_profiling_buildflags.h\"\n"]},
@@ -898,7 +961,8 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
     ],
     "synchronization/lock.h": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/crubit/support/annotations.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/crubit/support/annotations.h\"\n"]},
+      {"after": "#include \"base/synchronization/lock_subtle.h\"\n", "before": "#include \"base/thread_annotations.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/thread_annotations.h\"\n"]}
     ],
     "synchronization/lock_impl.h": [
       {"after": "#include \"base/synchronization/lock_subtle.h\"\n", "before": "#include \"base/thread_annotations.h\"\n", "n": 1, "add": ["#include \"base/synchronization/synchronization_buildflags.h\"\n"]}
@@ -915,6 +979,9 @@
     "synchronization/waitable_event_watcher.h": [
       {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
     ],
+    "task/bind_post_task.h": [
+      {"after": "#include \"base/functional/callback.h\"\n", "before": "#include \"base/location.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/location.h\"\n"]}
+    ],
     "task/common/task_annotator.cc": [
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n", "#include \"base/tracing_buildflags.h\"\n", "#include \"third_party/perfetto/protos/perfetto/trace/track_event/chrome_mojo_event_info.pbzero.h\"\n", "#include \"third_party/perfetto/protos/perfetto/trace/track_event/task_execution.pbzero.h\"\n"]}
     ],
@@ -926,6 +993,12 @@
     ],
     "task/execution_fence_unittest.cc": [
       {"after": "#include \"base/test/test_timeouts.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
+    ],
+    "task/lazy_thread_pool_task_runner.h": [
+      {"after": "#include \"base/task/single_thread_task_runner_thread_mode.h\"\n", "before": "#include \"base/task/task_traits.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/task/task_traits.h\"\n"]}
+    ],
+    "task/post_job.h": [
+      {"after": "#include \"base/functional/callback.h\"\n", "before": "#include \"base/location.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/location.h\"\n"]}
     ],
     "task/responsiveness/calculator.h": [
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track.h\"\n"]}
@@ -946,6 +1019,13 @@
     "task/sequenced_task_runner_rust_shim.cc": [
       {"after": "#include \"base/functional/bind.h\"\n", "before": "#include \"base/memory/scoped_refptr.h\"\n", "n": 1, "add": ["#include \"base/functional/callback.rs.h\"\n"]}
     ],
+    "task/task_runner.h": [
+      {"after": "#include \"base/functional/is_callback.h\"\n", "before": "#include \"base/location.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/location.h\"\n"]}
+    ],
+    "task/thread_pool.h": [
+      {"after": "#include \"base/functional/is_callback.h\"\n", "before": "#include \"base/location.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/location.h\"\n"]},
+      {"after": "#include \"base/task/task_runner.h\"\n", "before": "#include \"base/task/task_traits.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/task/task_traits.h\"\n"]}
+    ],
     "task/thread_pool/task_tracker.cc": [
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "#include \"base/values.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
     ],
@@ -960,6 +1040,9 @@
     "task/thread_pool/worker_thread_unittest.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n", "#include \"partition_alloc/partition_alloc_config.h\"\n", "#include \"partition_alloc/partition_alloc_constants.h\"\n", "#include \"partition_alloc/shim/allocator_shim.h\"\n", "#include \"partition_alloc/shim/allocator_shim_default_dispatch_to_partition_alloc.h\"\n"]},
       {"after": "    PA_CONFIG(THREAD_CACHE_SUPPORTED)\n", "before": "#endif  // PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC) &&\n", "n": 1, "add": ["#include \"partition_alloc/extended_api.h\"\n", "#include \"partition_alloc/thread_cache.h\"\n"]}
+    ],
+    "task/updateable_sequenced_task_runner.h": [
+      {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"base/task/task_traits.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/task/task_traits.h\"\n"]}
     ],
     "test/android/java_handler_thread_helpers.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/test/base_unittests_jni_headers/JavaHandlerThreadHelpers_jni.h\"\n"]}
@@ -999,7 +1082,9 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/base_javatests_jni/EarlyNativeTest_jni.h\"\n"]}
     ],
     "test/memory/dangling_ptr_instrumentation.cc": [
-      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"partition_alloc/dangling_raw_ptr_checks.h\"\n"]}
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"partition_alloc/dangling_raw_ptr_checks.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/allocator/partition_alloc_support.h\"\n", "n": 1, "add": ["#include \"base/allocator/partition_alloc_features.h\"\n"]},
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n"]}
     ],
     "test/memory/dangling_ptr_instrumentation.h": [
       {"after": "#include \"base/types/expected.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"partition_alloc/dangling_raw_ptr_checks.h\"\n"]}
@@ -1058,6 +1143,9 @@
     "test/tracing/trace_test_utils.cc": [
       {"after": "#include \"base/tracing/perfetto_platform.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/tracing.h\"\n"]}
     ],
+    "threading/platform_thread.cc": [
+      {"after": "\n", "before": "#include <bit>\n", "n": 1, "add": ["#include \"base/bits.h\"\n"]}
+    ],
     "threading/platform_thread_android.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/tasks_jni/ThreadUtils_jni.h\"\n"]}
     ],
@@ -1081,6 +1169,9 @@
     ],
     "threading/sequence_local_storage_map_unittest.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]}
+    ],
+    "threading/thread_checker.h": [
+      {"after": "#include \"base/macros/uniquify.h\"\n", "before": "#include \"base/thread_annotations.h\"  // IWYU pragma: export\n", "n": 1, "add": ["#include \"base/thread_annotations.h\"\n"]}
     ],
     "threading/thread_local_storage.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]}
@@ -1133,7 +1224,12 @@
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track_event_interned_data_index.h\"\n", "#include \"third_party/perfetto/protos/perfetto/trace/interned_data/interned_data.pbzero.h\"\n"]}
     ],
     "trace_event/malloc_dump_provider.cc": [
-      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]}
+      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/trace_event/malloc_dump_provider_internal.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"base/debug/profiler.h\"\n", "#include \"base/feature_list.h\"\n", "#include \"base/format_macros.h\"\n", "#include \"base/metrics/histogram_functions.h\"\n", "#include \"base/numerics/safe_conversions.h\"\n", "#include \"base/strings/stringprintf.h\"\n"]},
+      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "#include \"partition_alloc/buildflags.h\"\n", "n": 1, "add": ["#include \"base/trace_event/traced_value.h\"\n", "#include \"build/build_config.h\"\n"]},
+      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "#include \"base/trace_event/traced_value.h\"\n", "n": 1, "add": ["#include \"partition_alloc/bucket_lookup.h\"           // nogncheck\n", "#include \"partition_alloc/partition_alloc_config.h\"  // nogncheck\n"]},
+      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "#include \"partition_alloc/bucket_lookup.h\"           // nogncheck\n", "n": 1, "add": ["#include \"base/memory/sanitized_object.h\"\n", "#include \"base/no_destructor.h\"\n", "#include \"partition_alloc/shim/allocator_shim_default_dispatch_to_partition_alloc.h\"\n"]},
+      {"after": "#include \"base/trace_event/process_memory_dump.h\"\n", "before": "#include \"base/memory/sanitized_object.h\"\n", "n": 1, "add": ["#include \"partition_alloc/partition_alloc_constants.h\"  // nogncheck\n"]}
     ],
     "trace_event/malloc_dump_provider.h": [
       {"after": "\n", "before": "#include \"base/base_export.h\"\n", "n": 1, "add": ["#include \"base/allocator/buildflags.h\"\n"]},
@@ -1254,6 +1350,10 @@
     "tracing/trace_time.h": [
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/protos/perfetto/common/builtin_clock.pbzero.h\"\n"]}
     ],
+    "types/expected_macros.h": [
+      {"after": "#include \"base/macros/concat.h\"\n", "before": "#include \"base/macros/remove_parens.h\"\n", "n": 1, "add": ["#include \"base/macros/if.h\"\n", "#include \"base/macros/is_empty.h\"\n"]},
+      {"after": "#include \"base/macros/uniquify.h\"\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr_exclusion.h\"\n"]}
+    ],
     "types/expected_macros_perftest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/google_benchmark/src/include/benchmark/benchmark.h\"\n"]}
     ],
@@ -1271,7 +1371,8 @@
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "#include \"base/types/to_address.h\"\n", "n": 1, "add": ["#include \"base/tracing_buildflags.h\"\n"]}
     ],
     "values_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/test/traced_value_test_support.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/test/traced_value_test_support.h\"\n"]},
+      {"after": "#include \"base/bits.h\"\n", "before": "#include \"base/containers/adapters.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "version_info/android/channel_getter.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"base/version_info/android/version_constants_bridge_jni/VersionConstantsBridge_jni.h\"\n"]}

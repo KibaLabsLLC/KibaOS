@@ -987,7 +987,8 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/cros_system_api/dbus/service_constants.h\"\n"]}
     ],
     "ash/components/dbus/shill/shill_manager_client.h": [
-      {"after": "#include \"chromeos/dbus/common/dbus_callback.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/cros_system_api/dbus/service_constants.h\"\n"]}
+      {"after": "#include \"chromeos/dbus/common/dbus_callback.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/cros_system_api/dbus/service_constants.h\"\n"]},
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "ash/components/dbus/shill/shill_manager_client_unittest.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/test/bind.h\"\n", "n": 1, "add": ["#include \"base/run_loop.h\"\n"]},
@@ -1434,6 +1435,9 @@
     "ash/components/local_search_service/index.h": [
       {"after": "\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/components/local_search_service/public/mojom/index.mojom.h\"\n", "#include \"chromeos/ash/components/local_search_service/public/mojom/local_search_service.mojom.h\"\n"]}
     ],
+    "ash/components/local_search_service/inverted_index_search.cc": [
+      {"after": "#include \"base/functional/callback_helpers.h\"\n", "before": "#include \"base/i18n/icubridge/default_icu_locale.h\"\n", "n": 1, "add": ["#include \"base/i18n/rtl.h\"\n"]}
+    ],
     "ash/components/local_search_service/local_search_service.h": [
       {"after": "#include \"chromeos/ash/components/local_search_service/index.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/components/local_search_service/public/mojom/index.mojom.h\"\n", "#include \"chromeos/ash/components/local_search_service/public/mojom/local_search_service.mojom.h\"\n"]}
     ],
@@ -1603,6 +1607,9 @@
     ],
     "ash/components/mojo_service_manager/utility_process_bridge.h": [
       {"after": "\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/components/mojo_service_manager/mojom/mojo_service_manager.mojom.h\"\n"]}
+    ],
+    "ash/components/multidevice/beacon_seed.cc": [
+      {"after": "#include \"base/i18n/time_formatting.h\"\n", "before": "#include \"base/strings/utf_ostream_operators.h\"\n", "n": 1, "add": ["#include \"base/logging.h\"\n"]}
     ],
     "ash/components/multidevice/mojom/multidevice_mojom_traits.h": [
       {"after": "#include \"chromeos/ash/components/multidevice/beacon_seed.h\"\n", "before": "#include \"chromeos/ash/components/multidevice/remote_device.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/components/multidevice/mojom/multidevice_types.mojom-shared.h\"\n"]}
@@ -1965,7 +1972,8 @@
       {"after": "#include \"net/proxy_resolution/proxy_host_matching_rules.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/pem.h\"\n", "#include \"third_party/cros_system_api/dbus/service_constants.h\"\n"]}
     ],
     "ash/components/network/onc/onc_certificate_importer_impl_unittest.cc": [
-      {"after": "\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]}
+      {"after": "\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]},
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/test/task_environment.h\"\n", "n": 1, "add": ["#include \"base/task/single_thread_task_runner.h\"\n", "#include \"base/test/test_simple_task_runner.h\"\n"]}
     ],
     "ash/components/network/onc/onc_translation_tables.cc": [
       {"after": "#include \"components/onc/onc_constants.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/cros_system_api/dbus/service_constants.h\"\n", "#include \"third_party/cros_system_api/dbus/shill/dbus-constants.h\"\n"]}
@@ -2985,6 +2993,9 @@
     "ash/experiences/arc/sensor/arc_iio_sensor_bridge.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"chromeos/ash/experiences/arc/session/connection_observer.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/experiences/arc/mojom/iio_sensor.mojom.h\"\n"]}
     ],
+    "ash/experiences/arc/sensor/arc_iio_sensor_bridge_unittest.cc": [
+      {"after": "\n", "before": "#include <utility>\n", "n": 1, "add": ["#include \"base/run_loop.h\"\n"]}
+    ],
     "ash/experiences/arc/session/arc_bridge_host_impl.cc": [
       {"after": "#include \"chromeos/ash/experiences/arc/message_center/arc_notification_manager.h\"\n", "before": "#include \"chromeos/ash/experiences/arc/session/arc_bridge_service.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/experiences/arc/mojom/adbd.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/app.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/app_permissions.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/appfuse.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/arc_wifi.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/audio.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/auth.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/backup_settings.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/bluetooth.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/boot_phase_monitor.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/camera.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/chrome_feature_flags.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/compatibility_mode.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/crash_collector.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/crosh.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/digital_goods.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/disk_space.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/enterprise_reporting.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/error_notification.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/file_system.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/iio_sensor.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/ime.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/input_method_manager.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/intent_helper.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/keymaster.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/keymint.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/kiosk.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/media_session.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/memory.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/metrics.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/midis.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/nearby_share.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/net.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/notifications.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/obb_mounter.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/oemcrypto.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/on_device_safety.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/pip.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/policy.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/power.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/print_spooler.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/privacy_items.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/process.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/screen_capture.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/sharesheet.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/system_state.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/system_ui.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/tracing.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/tts.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/usb_host.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/video.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/volume_mounter.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/wake_lock.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/wallpaper.mojom.h\"\n", "#include \"chromeos/ash/experiences/arc/mojom/webapk.mojom.h\"\n"]},
       {"after": "#include \"chromeos/ash/experiences/arc/session/mojo_channel.h\"\n", "before": "\n", "n": 1, "add": ["#include \"chromeos/components/payments/mojom/payment_app.mojom.h\"\n", "#include \"chromeos/components/sensors/mojom/cros_sensor_service.mojom.h\"\n", "#include \"services/accessibility/android/public/mojom/accessibility_helper.mojom.h\"\n", "#include \"third_party/cros_system_api/mojo/service_constants.h\"\n"]}
@@ -3627,6 +3638,9 @@
     ],
     "ash/services/device_sync/cryptauth_feature_status_setter_impl_unittest.cc": [
       {"after": "#include \"chromeos/ash/services/device_sync/network_request_error.h\"\n", "before": "#include \"chromeos/ash/services/device_sync/proto/cryptauth_v2_test_util.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/services/device_sync/proto/cryptauth_client_app_metadata.pb.h\"\n", "#include \"chromeos/ash/services/device_sync/proto/cryptauth_common.pb.h\"\n", "#include \"chromeos/ash/services/device_sync/proto/cryptauth_devicesync.pb.h\"\n"]}
+    ],
+    "ash/services/device_sync/cryptauth_feature_type.h": [
+      {"after": "\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "ash/services/device_sync/cryptauth_gcm_manager_impl.cc": [
       {"after": "#include \"chromeos/ash/services/device_sync/pref_names.h\"\n", "before": "#include \"chromeos/ash/services/device_sync/public/cpp/gcm_constants.h\"\n", "n": 1, "add": ["#include \"chromeos/ash/services/device_sync/proto/cryptauth_common.pb.h\"\n"]}
@@ -4586,6 +4600,9 @@
     ],
     "components/cdm_factory_daemon/content_decryption_module_adapter.h": [
       {"after": "#include \"chromeos/components/cdm_factory_daemon/chromeos_cdm_context.h\"\n", "before": "#include \"media/base/callback_registry.h\"\n", "n": 1, "add": ["#include \"chromeos/components/cdm_factory_daemon/mojom/content_decryption_module.mojom.h\"\n"]}
+    ],
+    "components/cdm_factory_daemon/content_decryption_module_adapter_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "components/cdm_factory_daemon/mojom/cdm_key_information_mojom_traits.h": [
       {"after": "#include \"base/component_export.h\"\n", "before": "#include \"media/base/cdm_key_information.h\"\n", "n": 1, "add": ["#include \"chromeos/components/cdm_factory_daemon/mojom/content_decryption_module.mojom.h\"\n"]}

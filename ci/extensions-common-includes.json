@@ -10,6 +10,9 @@
     "api/declarative/declarative_manifest_data.h": [
       {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/events.h\"\n"]}
     ],
+    "api/declarative_net_request/dnr_manifest_data.cc": [
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/containers/map_util.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+    ],
     "api/declarative_net_request/dnr_manifest_handler.cc": [
       {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/api/declarative_net_request/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/declarative_net_request.h\"\n"]}
     ],
@@ -113,7 +116,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/cors_origin_pattern.mojom.h\"\n"]}
     ],
     "csp_validator.cc": [
-      {"after": "#include \"extensions/common/error_utils.h\"\n", "before": "#include \"extensions/common/install_warning.h\"\n", "n": 1, "add": ["#include \"extensions/common/extension_features.h\"\n"]}
+      {"after": "#include \"extensions/common/error_utils.h\"\n", "before": "#include \"extensions/common/install_warning.h\"\n", "n": 1, "add": ["#include \"extensions/common/extension_features.h\"\n"]},
+      {"after": "#include \"base/command_line.h\"\n", "before": "#include \"base/containers/linear_find.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n"]}
     ],
     "csp_validator.h": [
       {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
@@ -196,10 +200,12 @@
     ],
     "features/feature_provider.cc": [
       {"after": "#include \"base/no_destructor.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/strings/span_printf.h\"\n"]},
-      {"after": "#include \"base/strings/strcat.h\"\n", "before": "#include \"base/trace_event/trace_event.h\"\n", "n": 1, "add": ["#include \"base/strings/string_split.h\"\n", "#include \"base/strings/string_util.h\"\n"]}
+      {"after": "#include \"base/strings/strcat.h\"\n", "before": "#include \"base/trace_event/trace_event.h\"\n", "n": 1, "add": ["#include \"base/strings/string_split.h\"\n", "#include \"base/strings/string_util.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/containers/map_util.h\"\n", "#include \"base/debug/alias.h\"\n", "#include \"base/functional/callback.h\"\n", "#include \"base/logging.h\"\n"]}
     ],
     "features/feature_provider.h": [
-      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]},
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/memory/raw_ptr_exclusion.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "features/feature_provider_unittest.cc": [
       {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"extensions/test/test_context_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}

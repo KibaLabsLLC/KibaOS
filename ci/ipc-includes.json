@@ -46,6 +46,9 @@
     "param_traits_protobuf_utils_unittest.cc": [
       {"after": "#include \"ipc/param_traits_utils.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"ipc/test_proto.pb.h\"\n"]}
     ],
+    "param_traits_utils_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "run_all_unittests.cc": [
       {"after": "#include \"third_party/ipcz/src/test/multinode_test.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/ipcz/src/test_buildflags.h\"\n"]}
     ]

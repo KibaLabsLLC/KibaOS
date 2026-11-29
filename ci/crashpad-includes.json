@@ -1294,7 +1294,8 @@
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"snapshot/module_snapshot.h\"\n"]}
     ],
     "crashpad/snapshot/sanitized/process_snapshot_sanitized.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"snapshot/sanitized/process_snapshot_sanitized.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"snapshot/sanitized/process_snapshot_sanitized.h\"\n"]},
+      {"after": "\n", "before": "#include \"snapshot/sanitized/process_snapshot_sanitized.h\"\n", "n": 1, "add": ["#include \"snapshot/cpu_context.h\"\n", "#include \"util/linux/pac_helper.h\"\n", "#include \"util/numeric/safe_assignment.h\"\n"]}
     ],
     "crashpad/snapshot/sanitized/process_snapshot_sanitized.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"snapshot/exception_snapshot.h\"\n", "#include \"snapshot/process_snapshot.h\"\n", "#include \"snapshot/sanitized/module_snapshot_sanitized.h\"\n", "#include \"snapshot/sanitized/thread_snapshot_sanitized.h\"\n", "#include \"snapshot/thread_snapshot.h\"\n", "#include \"snapshot/unloaded_module_snapshot.h\"\n", "#include \"util/misc/address_types.h\"\n", "#include \"util/misc/initialization_state_dcheck.h\"\n", "#include \"util/misc/range_set.h\"\n", "#include \"util/process/process_id.h\"\n", "#include \"util/process/process_memory_sanitized.h\"\n"]}

@@ -49,6 +49,9 @@
     "base/does_url_match_filter.h": [
       {"after": "#include \"net/base/net_export.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
+    "base/fake_proxy_delegate.h": [
+      {"after": "#include \"net/proxy_resolution/proxy_retry_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "base/features.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"net/socket/tcp_connect_job.h\"\n", "n": 1, "add": ["#include \"net/base/cronet_buildflags.h\"\n", "#include \"net/disk_cache/buildflags.h\"\n", "#include \"net/net_buildflags.h\"\n"]},
       {"after": "#include \"net/socket/tcp_connect_job.h\"\n", "before": "\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/quic/core/quic_constants.h\"\n"]}
@@ -60,7 +63,14 @@
       {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/quiche_text_utils.h\"\n"]}
     ],
     "base/host_mapping_rules.cc": [
-      {"after": "#include \"base/strings/pattern.h\"\n", "before": "#include \"base/strings/string_split.h\"\n", "n": 1, "add": ["#include \"base/strings/string_number_conversions.h\"\n"]}
+      {"after": "#include \"base/strings/pattern.h\"\n", "before": "#include \"base/strings/string_split.h\"\n", "n": 1, "add": ["#include \"base/strings/string_number_conversions.h\"\n"]},
+      {"after": "#include \"net/base/url_util.h\"\n", "before": "#include \"url/scheme_host_port.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n", "#include \"url/third_party/mozilla/url_parse.h\"\n"]}
+    ],
+    "base/host_mapping_rules_unittest.cc": [
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"url/scheme_host_port.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n", "#include \"url/third_party/mozilla/url_parse.h\"\n", "#include \"url/url_canon.h\"\n"]}
+    ],
+    "base/is_potentially_trustworthy.h": [
+      {"after": "#include \"net/base/net_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "base/isolation_info.cc": [
       {"after": "#include \"net/base/isolation_info.h\"\n", "before": "#include \"net/base/network_anonymization_key.h\"\n", "n": 1, "add": ["#include \"net/base/isolation_info.pb.h\"\n"]}
@@ -126,15 +136,25 @@
     "base/scheduler/net_task_priority.cc": [
       {"after": "#include \"base/notreached.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
     ],
+    "base/scheduler/net_task_queues.cc": [
+      {"after": "\n", "before": "#include \"base/memory/raw_ref.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n", "#include \"base/memory/raw_ptr.h\"\n"]}
+    ],
     "base/scheduler/sequence_manager_configurator.cc": [
       {"after": "#include \"base/task/sequence_manager/sequence_manager.h\"\n", "before": "#include \"net/base/scheduler/net_task_priority.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
     ],
     "base/scheme_host_port_matcher_rule.h": [
-      {"after": "\n", "before": "#include \"net/base/ip_address.h\"\n", "n": 1, "add": ["#include \"net/base/cronet_buildflags.h\"\n"]}
+      {"after": "\n", "before": "#include \"net/base/ip_address.h\"\n", "n": 1, "add": ["#include \"net/base/cronet_buildflags.h\"\n"]},
+      {"after": "#include \"net/base/scheme_host_port_matcher_result.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "base/schemeful_site_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"testing/libfuzzer/proto/url_proto_converter.h\"\n", "n": 1, "add": ["#include \"testing/libfuzzer/proto/url.pb.h\"\n"]},
       {"after": "#include \"third_party/abseil-cpp/absl/hash/hash_testing.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
+    ],
+    "base/url_search_params.h": [
+      {"after": "#include \"net/base/net_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
+    "base/url_search_params_view.h": [
+      {"after": "#include \"third_party/abseil-cpp/absl/container/inlined_vector.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "base/url_unescape_iterator_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
@@ -188,7 +208,8 @@
       {"after": "#include \"net/cert/signed_certificate_timestamp.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/base.h\"\n"]}
     ],
     "cert/ct_objects_extractor.cc": [
-      {"after": "#include \"net/cert/x509_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n", "#include \"third_party/boringssl/src/include/openssl/mem.h\"\n"]}
+      {"after": "#include \"net/cert/x509_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n", "#include \"third_party/boringssl/src/include/openssl/mem.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check_op.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "cert/ct_serialization.cc": [
       {"after": "#include \"net/cert/signed_tree_head.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n"]}
@@ -288,7 +309,8 @@
     "cert/internal/trust_store_nss.cc": [
       {"after": "#include \"crypto/nss_util_internal.h\"\n", "before": "#include \"crypto/scoped_nss_types.h\"\n", "n": 1, "add": ["#include \"crypto/obsolete/sha1.h\"\n"]},
       {"after": "#include \"crypto/scoped_nss_types.h\"\n", "before": "#include \"net/cert/internal/platform_trust_store.h\"\n", "n": 1, "add": ["#include \"net/base/features.h\"\n"]},
-      {"after": "#include \"net/cert/x509_util_nss.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n", "#include \"third_party/boringssl/src/pki/trust_store.h\"\n"]}
+      {"after": "#include \"net/cert/x509_util_nss.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n", "#include \"third_party/boringssl/src/pki/trust_store.h\"\n"]},
+      {"after": "#include \"base/logging.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"base/notreached.h\"\n", "#include \"base/strings/string_number_conversions.h\"\n"]}
     ],
     "cert/internal/trust_store_nss.h": [
       {"after": "\n", "before": "#include \"net/base/net_export.h\"\n", "n": 1, "add": ["#include \"crypto/scoped_nss_types.h\"\n"]},
@@ -296,11 +318,14 @@
     ],
     "cert/internal/trust_store_nss_unittest.cc": [
       {"after": "#include \"crypto/scoped_test_nss_db.h\"\n", "before": "#include \"net/cert/internal/cert_issuer_source_sync_unittest.h\"\n", "n": 1, "add": ["#include \"net/base/features.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/pool.h\"\n", "#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n", "#include \"third_party/boringssl/src/pki/trust_store.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/pool.h\"\n", "#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n", "#include \"third_party/boringssl/src/pki/trust_store.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/strings/strcat.h\"\n"]},
+      {"after": "#include \"base/strings/string_view_util.h\"\n", "before": "#include \"crypto/scoped_nss_types.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n"]}
     ],
     "cert/internal/trust_store_win.cc": [
       {"after": "#include \"crypto/obsolete/sha1.h\"\n", "before": "#include \"net/cert/cert_database.h\"\n", "n": 1, "add": ["#include \"net/base/features.h\"\n"]},
-      {"after": "#include \"net/third_party/mozilla_win/cert/win_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n"]}
+      {"after": "#include \"net/third_party/mozilla_win/cert/win_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/cert_errors.h\"\n", "#include \"third_party/boringssl/src/pki/parsed_certificate.h\"\n"]},
+      {"after": "#include \"base/synchronization/lock.h\"\n", "before": "#include \"base/task/sequenced_task_runner.h\"\n", "n": 1, "add": ["#include \"base/synchronization/waitable_event.h\"\n"]}
     ],
     "cert/internal/trust_store_win.h": [
       {"after": "#include \"net/cert/internal/platform_trust_store.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/pki/trust_store.h\"\n"]}
@@ -401,6 +426,12 @@
       {"after": "\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n", "#include \"base/metrics/histogram_macros.h\"\n"]},
       {"after": "#include \"base/notreached.h\"\n", "before": "#include \"base/strings/string_util.h\"\n", "n": 1, "add": ["#include \"base/rand_util.h\"\n"]}
     ],
+    "cookies/cookie_constants.h": [
+      {"after": "#include \"net/base/net_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
+    "cookies/cookie_monster.h": [
+      {"after": "#include \"net/log/net_log_with_source.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "cookies/cookie_partition_key.cc": [
       {"after": "#include \"base/types/optional_util.h\"\n", "before": "#include \"net/base/features.h\"\n", "n": 1, "add": ["#include \"net/base/cronet_buildflags.h\"\n"]}
     ],
@@ -413,6 +444,12 @@
     ],
     "device_bound_sessions/cookie_craving_unittest.cc": [
       {"after": "#include \"net/device_bound_sessions/cookie_craving_display.h\"\n", "before": "#include \"net/test/test_with_task_environment.h\"\n", "n": 1, "add": ["#include \"net/device_bound_sessions/proto/storage.pb.h\"\n"]}
+    ],
+    "device_bound_sessions/registration_fetcher.cc": [
+      {"after": "#include \"base/barrier_closure.h\"\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/check_deref.h\"\n"]}
+    ],
+    "device_bound_sessions/registration_fetcher.h": [
+      {"after": "#include \"net/log/net_log_source.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "device_bound_sessions/registration_fetcher_unittest.cc": [
       {"after": "#include \"net/device_bound_sessions/mock_session_service.h\"\n", "before": "#include \"net/device_bound_sessions/registration_request_param.h\"\n", "n": 1, "add": ["#include \"net/device_bound_sessions/proto/storage.pb.h\"\n"]}
@@ -447,13 +484,15 @@
     "device_bound_sessions/single_sign_on_key_manager_unittest.cc": [
       {"after": "#include \"base/json/json_reader.h\"\n", "before": "#include \"base/strings/string_number_conversions.h\"\n", "n": 1, "add": ["#include \"base/strings/strcat.h\"\n"]},
       {"after": "#include \"net/device_bound_sessions/session_error.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"net/device_bound_sessions/session_params.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/abseil-cpp/absl/strings/str_format.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/abseil-cpp/absl/strings/str_format.h\"\n"]},
+      {"after": "#include \"base/test/gmock_move_support.h\"\n", "before": "#include \"base/test/metrics/histogram_tester.h\"\n", "n": 1, "add": ["#include \"base/test/gtest_util.h\"\n"]}
     ],
     "device_bound_sessions/test_support.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/base.h\"\n", "#include \"third_party/boringssl/src/include/openssl/bn.h\"\n", "#include \"third_party/boringssl/src/include/openssl/curve25519.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ec_key.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ecdsa.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n", "#include \"third_party/boringssl/src/include/openssl/mem.h\"\n"]}
     ],
     "device_bound_sessions/test_support.h": [
-      {"after": "#include \"net/device_bound_sessions/registration_fetcher.h\"\n", "before": "#include \"net/test/embedded_test_server/embedded_test_server.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]}
+      {"after": "#include \"net/device_bound_sessions/registration_fetcher.h\"\n", "before": "#include \"net/test/embedded_test_server/embedded_test_server.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]},
+      {"after": "#include \"net/test/embedded_test_server/embedded_test_server.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "device_bound_sessions/unexportable_key_service_factory.cc": [
       {"after": "#include \"base/logging.h\"\n", "before": "#include \"components/unexportable_keys/background_task_origin.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
@@ -503,6 +542,9 @@
     "disk_cache/sql/sql_persistent_store_backend.cc": [
       {"after": "#include \"sql/transaction.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track.h\"\n"]}
     ],
+    "dns/dns_http_attempt.h": [
+      {"after": "#include \"net/url_request/url_request_context.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "dns/dns_response_result_extractor.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "#include \"base/dcheck_is_on.h\"\n", "n": 1, "add": ["#include \"base/containers/to_vector.h\"\n"]}
     ],
@@ -524,13 +566,17 @@
     "dns/mapped_host_resolver.cc": [
       {"after": "#include \"net/base/network_anonymization_key.h\"\n", "before": "#include \"net/dns/host_resolver.h\"\n", "n": 1, "add": ["#include \"net/base/url_util.h\"\n"]},
       {"after": "#include \"net/log/net_log_with_source.h\"\n", "before": "#include \"url/scheme_host_port.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]},
-      {"after": "#include \"url/scheme_host_port.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/url_canon.h\"\n"]}
+      {"after": "#include \"url/scheme_host_port.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/url_canon.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/strings/string_util.h\"\n"]}
     ],
     "dns/mdns_client_impl.cc": [
       {"after": "#include \"net/socket/datagram_socket.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
     ],
     "dns/record_rdata.h": [
       {"after": "#include \"net/dns/public/dns_protocol.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/sha.h\"\n"]}
+    ],
+    "filter/brotli_source_stream.cc": [
+      {"after": "#include \"net/filter/source_stream_type.h\"\n", "before": "#include \"third_party/brotli/src/c/include/brotli/decode.h\"\n", "n": 1, "add": ["#include \"third_party/brotli/include/brotli/decode.h\"\n"]}
     ],
     "filter/zstd_source_stream.cc": [
       {"after": "#include \"net/filter/source_stream_type.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/zstd/src/lib/zstd.h\"\n", "#include \"third_party/zstd/src/lib/zstd_errors.h\"\n"]}
@@ -587,6 +633,9 @@
     "http/http_auth_unittest.cc": [
       {"after": "#include \"net/log/net_log_with_source.h\"\n", "before": "#include \"net/ssl/ssl_info.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]}
     ],
+    "http/http_basic_state.cc": [
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/containers/flat_set.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+    ],
     "http/http_cache.h": [
       {"after": "#include \"net/http/no_vary_search_cache_storage.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
@@ -617,6 +666,9 @@
     "http/http_no_vary_search_data.cc": [
       {"after": "#include \"net/base/pickle.h\"\n", "before": "#include \"net/base/url_search_params_view.h\"\n", "n": 1, "add": ["#include \"net/base/url_search_params.h\"\n"]}
     ],
+    "http/http_no_vary_search_data.h": [
+      {"after": "#include \"net/http/structured_headers.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "http/http_no_vary_search_data_perftest.cc": [
       {"after": "#include \"base/check_op.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/google_benchmark/src/include/benchmark/benchmark.h\"\n"]}
     ],
@@ -632,7 +684,8 @@
       {"after": "#include \"net/test/test_with_task_environment.h\"\n", "before": "#include \"net/traffic_annotation/network_traffic_annotation_test_helper.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/quic/core/quic_versions.h\"\n"]}
     ],
     "http/http_request_headers.h": [
-      {"after": "\n", "before": "#include \"base/values.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
+      {"after": "\n", "before": "#include \"base/values.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]},
+      {"after": "#include \"net/log/net_log_capture_mode.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "http/http_request_headers_perftest.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"third_party/google_benchmark/src/include/benchmark/benchmark.h\"\n"]}
@@ -743,14 +796,16 @@
       {"after": "\n", "before": "#include \"net/base/net_errors.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n", "#include \"base/strings/strcat.h\"\n", "#include \"base/strings/string_number_conversions.h\"\n"]}
     ],
     "http/structured_headers.cc": [
-      {"after": "\n", "before": "#include \"base/strings/string_view_rust.h\"\n", "n": 1, "add": ["#include \"base/feature.h\"\n", "#include \"base/feature_list.h\"\n", "#include \"base/metrics/histogram_functions.h\"\n"]}
+      {"after": "\n", "before": "#include \"base/strings/string_view_rust.h\"\n", "n": 1, "add": ["#include \"base/feature.h\"\n", "#include \"base/feature_list.h\"\n", "#include \"base/metrics/histogram_functions.h\"\n"]},
+      {"after": "#include \"base/strings/string_view_util.h\"\n", "before": "#include \"third_party/rust/sfv/v0_16/wrapper/functions.h\"\n", "n": 1, "add": ["#include \"base/time/time.h\"\n"]}
     ],
     "http/structured_headers.h": [
       {"after": "\n", "before": "#include \"net/base/net_export.h\"\n", "n": 1, "add": ["#include \"base/feature.h\"\n"]},
       {"after": "#include \"net/base/net_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/structured_headers.h\"\n"]}
     ],
     "http/structured_headers_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]},
+      {"after": "\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n"]}
     ],
     "http/transport_security_state.cc": [
       {"after": "#include \"base/values.h\"\n", "before": "#include \"crypto/hash.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n", "#include \"build/build_config.h\"\n"]},
@@ -760,7 +815,8 @@
     ],
     "http/transport_security_state.h": [
       {"after": "\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]},
-      {"after": "#include \"net/cert/signed_certificate_timestamp_and_status.h\"\n", "before": "#include \"net/http/transport_security_state_source.h\"\n", "n": 1, "add": ["#include \"net/http/transport_security_state_pins_source.h\"\n"]}
+      {"after": "#include \"net/cert/signed_certificate_timestamp_and_status.h\"\n", "before": "#include \"net/http/transport_security_state_source.h\"\n", "n": 1, "add": ["#include \"net/http/transport_security_state_pins_source.h\"\n"]},
+      {"after": "#include \"net/log/net_log_with_source.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/abseil-cpp/absl/container/flat_hash_set.h\"\n"]}
     ],
     "http/transport_security_state_test_util.cc": [
       {"after": "namespace test_default {\n", "before": "}  // namespace test_default\n", "n": 1, "add": ["#include \"net/http/transport_security_state_static_pins_unittest_default.h\"\n", "#include \"net/http/transport_security_state_static_unittest_default.h\"\n"]}
@@ -788,6 +844,9 @@
     "proxy_resolution/configured_proxy_resolution_request.cc": [
       {"after": "#include \"net/log/net_log_event_type.h\"\n", "before": "#include \"net/proxy_resolution/configured_proxy_resolution_service.h\"\n", "n": 1, "add": ["#include \"net/log/net_log_source_type.h\"\n"]}
     ],
+    "proxy_resolution/configured_proxy_resolution_service.h": [
+      {"after": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "proxy_resolution/pac_file_fetcher_impl_unittest.cc": [
       {"after": "#include \"net/http/transport_security_state.h\"\n", "before": "#include \"net/proxy_resolution/configured_proxy_resolution_service.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]}
     ],
@@ -806,8 +865,17 @@
     "proxy_resolution/proxy_config_unittest.cc": [
       {"after": "#include \"net/base/proxy_string_util.h\"\n", "before": "#include \"net/proxy_resolution/proxy_config_service_common_unittest.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]}
     ],
+    "proxy_resolution/proxy_host_matching_rules.h": [
+      {"after": "#include \"net/base/scheme_host_port_matcher_rule.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "proxy_resolution/proxy_list_unittest.cc": [
       {"after": "#include \"net/log/net_log_with_source.h\"\n", "before": "#include \"net/proxy_resolution/proxy_retry_info.h\"\n", "n": 1, "add": ["#include \"net/net_buildflags.h\"\n"]}
+    ],
+    "proxy_resolution/proxy_resolution_service.h": [
+      {"after": "#include \"net/proxy_resolution/proxy_retry_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
+    "proxy_resolution/proxy_resolver.h": [
+      {"after": "#include \"net/proxy_resolution/pac_file_data.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "quic/address_utils.h": [
       {"after": "#include \"net/base/ip_endpoint.h\"\n", "before": "\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/quiche_ip_address.h\"\n", "#include \"net/third_party/quiche/src/quiche/common/quiche_ip_address_family.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/platform/api/quic_socket_address.h\"\n"]}
@@ -1063,7 +1131,8 @@
     ],
     "quic/quic_session_pool.cc": [
       {"after": "#include \"net/spdy/multiplexed_session_creation_initiator.h\"\n", "before": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/quic/core/crypto/crypto_protocol.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/crypto/null_decrypter.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/crypto/proof_verifier.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/crypto/quic_random.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_clock.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_connection.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_tag.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_versions.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/platform/api/quic_flags.h\"\n"]},
-      {"after": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/aead.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ssl.h\"\n"]}
+      {"after": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/aead.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ssl.h\"\n"]},
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/memory/weak_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory_coordinator/memory_coordinator_features.h\"\n"]}
     ],
     "quic/quic_session_pool.h": [
       {"after": "#include \"base/containers/unique_ptr_adapters.h\"\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory/memory_pressure_listener.h\"\n"]},
@@ -1308,6 +1377,9 @@
     "spdy/spdy_http_utils.cc": [
       {"after": "#include \"net/quic/quic_http_utils.h\"\n", "before": "\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/quic/core/quic_stream_priority.h\"\n"]}
     ],
+    "spdy/spdy_http_utils.h": [
+      {"after": "#include \"net/base/request_priority.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
     "spdy/spdy_http_utils_perftest.cc": [
       {"after": "#include \"net/http/http_response_headers.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/http/http_header_block.h\"\n", "#include \"third_party/google_benchmark/src/include/benchmark/benchmark.h\"\n"]}
     ],
@@ -1371,7 +1443,8 @@
       {"after": "#include \"net/base/request_priority.h\"\n", "before": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/http2/core/spdy_protocol.h\"\n"]}
     ],
     "ssl/cert_compression.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/ssl.h\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/ssl.h\"\n"]},
+      {"after": "#if !defined(NET_DISABLE_BROTLI)\n", "before": "#include \"base/compiler_specific.h\"\n", "n": 1, "add": ["#include \"third_party/brotli/include/brotli/decode.h\"\n"]}
     ],
     "ssl/client_cert_identity_test_util.cc": [
       {"after": "#include \"net/test/cert_test_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/evp.h\"\n"]}
@@ -1745,6 +1818,9 @@
     ],
     "websockets/websocket_basic_stream_adapters_test.cc": [
       {"after": "#include \"net/test/test_with_task_environment.h\"\n", "before": "#include \"net/traffic_annotation/network_traffic_annotation_test_helper.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/http/http_header_block.h\"\n", "#include \"net/third_party/quiche/src/quiche/common/platform/api/quiche_flags.h\"\n", "#include \"net/third_party/quiche/src/quiche/common/quiche_buffer_allocator.h\"\n", "#include \"net/third_party/quiche/src/quiche/common/simple_buffer_allocator.h\"\n", "#include \"net/third_party/quiche/src/quiche/http2/core/spdy_protocol.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_client_config.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/frames/quic_blocked_frame.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/frames/quic_window_update_frame.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/http/http_constants.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/http/http_encoder.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/qpack/qpack_decoder.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_connection.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_connection_id.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_constants.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_error_codes.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_packets.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_time.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_types.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_versions.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/platform/api/quic_socket_address.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/platform/api/quic_test.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/crypto_test_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_clock.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_connection_id_generator.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_random.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/qpack/qpack_test_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/quic_flow_controller_peer.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/quic_stream_peer.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/quic_test_utils.h\"\n"]}
+    ],
+    "websockets/websocket_extension_parser.cc": [
+      {"after": "\n", "before": "#include <stddef.h>\n", "n": 1, "add": ["#include \"base/check_op.h\"\n"]}
     ],
     "websockets/websocket_handshake_stream_create_helper_test.cc": [
       {"after": "#include \"net/test/test_with_task_environment.h\"\n", "before": "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "n": 1, "add": ["#include \"net/third_party/quiche/src/quiche/common/http/http_header_block.h\"\n", "#include \"net/third_party/quiche/src/quiche/common/platform/api/quiche_flags.h\"\n", "#include \"net/third_party/quiche/src/quiche/http2/core/spdy_protocol.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_client_config.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/http/http_constants.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/http/http_encoder.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/http/http_frames.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/qpack/qpack_decoder.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_connection.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_connection_id.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_error_codes.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_packets.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_stream_priority.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_time.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_types.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/core/quic_versions.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/platform/api/quic_socket_address.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/crypto_test_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_clock.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_connection_id_generator.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/mock_random.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/qpack/qpack_test_utils.h\"\n", "#include \"net/third_party/quiche/src/quiche/quic/test_tools/quic_test_utils.h\"\n"]}

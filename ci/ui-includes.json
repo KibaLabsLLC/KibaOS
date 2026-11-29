@@ -450,6 +450,9 @@
     "accessibility/platform/browser_accessibility_manager_win.cc": [
       {"after": "#include \"base/trace_event/typed_macros.h\"\n", "before": "#include \"base/win/scoped_bstr.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
     ],
+    "accessibility/platform/browser_accessibility_manager_win.h": [
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"third_party/abseil-cpp/absl/container/flat_hash_set.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
+    ],
     "accessibility/platform/compute_attributes.cc": [
       {"after": "\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom.h\"\n"]}
     ],
@@ -536,6 +539,9 @@
     "android/overscroll_refresh_handler.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/android/overscroll_refresh.h\"\n", "#include \"ui/android/ui_android_jni_headers/OverscrollRefreshHandler_jni.h\"\n", "#include \"ui/events/back_gesture_event.h\"\n"]}
     ],
+    "android/overscroll_refresh_handler.h": [
+      {"after": "\n", "before": "#include <optional>\n", "n": 1, "add": ["#include \"base/android/jni_weak_ref.h\"\n"]}
+    ],
     "android/progress_bar_config.h": [
       {"after": "\n", "before": "#include \"ui/android/ui_android_export.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
@@ -565,6 +571,9 @@
     ],
     "android/test_view_android_delegate.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/android/ui_javatest_jni_headers/TestViewAndroidDelegate_jni.h\"\n"]}
+    ],
+    "android/test_view_android_delegate.h": [
+      {"after": "\n", "before": "#include \"base/android/scoped_java_ref.h\"\n", "n": 1, "add": ["#include \"base/android/jni_android.h\"\n"]}
     ],
     "android/ui_android_feature_map.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/android/ui_android_feature_map_jni/UiAndroidFeatureMap_jni.h\"\n"]}
@@ -617,7 +626,8 @@
       {"after": "#include \"base/run_loop.h\"\n", "before": "#include \"base/synchronization/waitable_event.h\"\n", "n": 1, "add": ["#include \"base/scoped_observation.h\"\n"]},
       {"after": "#include \"base/task/single_thread_task_runner.h\"\n", "before": "#include \"base/test/scoped_feature_list.h\"\n", "n": 1, "add": ["#include \"base/test/bind.h\"\n"]},
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/base/ui_base_features.h\"\n", "n": 1, "add": ["#include \"ui/aura/test/aura_test_base.h\"\n", "#include \"ui/aura/window.h\"\n", "#include \"ui/aura/window_tree_host_observer.h\"\n", "#include \"ui/aura/window_tree_host_platform.h\"\n"]},
-      {"after": "#include \"ui/gfx/win/window_impl.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/platform_window/stub/stub_window.h\"\n"]}
+      {"after": "#include \"ui/gfx/win/window_impl.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/platform_window/stub/stub_window.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/functional/callback_helpers.h\"\n", "n": 1, "add": ["#include \"base/functional/callback.h\"\n"]}
     ],
     "aura/scoped_keyboard_hook.cc": [
       {"after": "#include \"ui/aura/window_tree_host.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/events/keycodes/dom/dom_code.h\"\n"]}
@@ -865,7 +875,9 @@
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/base/l10n/chromium_language_matcher.h\"\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/rbbi.h\"\n", "#include \"third_party/icu/source/common/unicode/uloc.h\"\n", "#include \"ui/base/buildflags.h\"\n"]}
     ],
     "base/l10n/l10n_util_android.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/ui_base_jni_headers/LocalizationUtils_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/ui_base_jni_headers/LocalizationUtils_jni.h\"\n"]},
+      {"after": "#include \"base/android/jni_string.h\"\n", "before": "#include \"base/i18n/icubridge/default_icu_locale.h\"\n", "n": 1, "add": ["#include \"base/android/scoped_java_ref.h\"\n", "#include \"base/check.h\"\n"]},
+      {"after": "#include \"base/i18n/rtl.h\"\n", "before": "#include \"third_party/jni_zero/jni_zero.h\"\n", "n": 1, "add": ["#include \"base/numerics/safe_conversions.h\"\n", "#include \"base/strings/string_util.h\"\n"]}
     ],
     "base/l10n/l10n_util_collator.h": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/i18n/unicode/coll.h\"\n"]}
@@ -909,6 +921,9 @@
     "base/models/table_model.h": [
       {"after": "#include \"base/types/pass_key.h\"\n", "before": "#include \"ui/gfx/text_constants.h\"\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/uversion.h\"\n"]}
     ],
+    "base/models/tree_model.cc": [
+      {"after": "\n", "before": "#include <algorithm>\n", "n": 1, "add": ["#include \"base/notreached.h\"\n"]}
+    ],
     "base/models/tree_node_model.h": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n", "#include \"ui/base/models/tree_model.h\"\n"]}
     ],
@@ -929,7 +944,8 @@
     ],
     "base/resource/resource_bundle.cc": [
       {"after": "#include \"third_party/zlib/google/compression_utils.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"ui/base/buildflags.h\"\n"]},
-      {"after": "#include \"ui/gfx/image/image_skia_source.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"ui/strings/grit/app_locale_settings.h\"\n"]}
+      {"after": "#include \"ui/gfx/image/image_skia_source.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"ui/strings/grit/app_locale_settings.h\"\n"]},
+      {"after": "#include \"skia/ext/image_operations.h\"\n", "before": "#include \"third_party/brotli/src/c/include/brotli/decode.h\"\n", "n": 1, "add": ["#include \"third_party/brotli/include/brotli/decode.h\"\n"]}
     ],
     "base/resource/resource_bundle_android.cc": [
       {"after": "#include \"base/path_service.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"ui/base/buildflags.h\"\n"]},
@@ -993,11 +1009,18 @@
       {"after": "#include \"base/component_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/window_open_disposition.h\"\n"]}
     ],
     "base/x/selection_owner.cc": [
-      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/events/platform/x11/x11_event_source.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
+    ],
+    "base/x/selection_requester.cc": [
+      {"after": "#include \"ui/base/x/x11_util.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/selection_requester_unittest.cc": [
       {"after": "#include \"ui/base/x/x11_util.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]},
       {"after": "#include \"ui/gfx/x/event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+    ],
+    "base/x/selection_utils.cc": [
+      {"after": "#include \"ui/base/clipboard/clipboard_constants.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/selection_utils.h": [
       {"after": "#include \"base/memory/ref_counted_memory.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -1006,13 +1029,15 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
     ],
     "base/x/test/x11_property_change_waiter.cc": [
-      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/events/platform/scoped_event_dispatcher.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/test/x11_ui_controls_test_helper.cc": [
       {"after": "#include \"ui/gfx/x/keysyms/keysyms.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
     ],
     "base/x/x11_clipboard_helper.cc": [
-      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xfixes.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xfixes.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/base/x/x11_util.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/x11_clipboard_helper.h": [
       {"after": "#include \"ui/gfx/x/connection.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -1041,7 +1066,8 @@
       {"after": "#include \"ui/gfx/x/property_cache.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/render.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
     ],
     "base/x/x11_display_manager.cc": [
-      {"after": "#include \"ui/gfx/x/future.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/randr.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/future.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/randr.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/display/types/display_config.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/x11_display_util.cc": [
       {"after": "#include \"ui/gfx/switches.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]},
@@ -1070,7 +1096,8 @@
       {"after": "#include \"ui/events/platform/platform_event_dispatcher.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
     ],
     "base/x/x11_idle_query.cc": [
-      {"after": "#include \"ui/gfx/x/future.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/screensaver.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/future.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/screensaver.h\"\n"]},
+      {"after": "\n", "before": "#include <stdint.h>\n", "n": 1, "add": ["#include \"ui/gfx/x/connection.h\"\n"]}
     ],
     "base/x/x11_os_exchange_data_provider.cc": [
       {"after": "#include \"ui/base/x/x11_util.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
@@ -1122,7 +1149,8 @@
       {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
     ],
     "base/x/x11_workspace_handler.cc": [
-      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/window_event_manager.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/base/x/x11_util.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "base/x/x11_workspace_handler.h": [
       {"after": "#include \"ui/gfx/x/event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -1413,11 +1441,15 @@
     "display/types/display_color_management.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"ui/display/types/display_types_export.h\"\n", "n": 1, "add": ["#include \"third_party/skia/modules/skcms/skcms.h\"\n"]}
     ],
+    "display/util/edid_parser.cc": [
+      {"after": "#include \"base/strings/stringprintf.h\"\n", "before": "#include \"crypto/hash.h\"\n", "n": 1, "add": ["#include \"crypto/obsolete/md5.h\"\n"]}
+    ],
     "display/util/edid_parser.h": [
       {"after": "#include \"base/containers/flat_set.h\"\n", "before": "#include \"ui/display/types/display_constants.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColorSpace.h\"\n"]}
     ],
     "display/util/edid_parser_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/display/types/display_constants.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColorSpace.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/display/types/display_constants.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColorSpace.h\"\n"]},
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#include \"base/strings/string_view_util.h\"\n", "n": 1, "add": ["#include \"crypto/obsolete/md5.h\"\n"]}
     ],
     "display/win/screen_win.h": [
       {"after": "#include \"ui/gfx/geometry/vector2d_f.h\"\n", "before": "#include \"ui/gfx/native_ui_types.h\"\n", "n": 1, "add": ["#include \"ui/gfx/mojom/dxgi_info.mojom.h\"\n"]}
@@ -1482,6 +1514,9 @@
     "events/devices/input_device_observer_ios_unittest.cc": [
       {"after": "\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
     ],
+    "events/devices/x11/device_data_manager_x11.cc": [
+      {"after": "#include \"ui/gfx/geometry/point3_f.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
+    ],
     "events/devices/x11/device_data_manager_x11.h": [
       {"after": "#include \"ui/gfx/x/event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xinput.h\"\n"]}
     ],
@@ -1541,8 +1576,14 @@
       {"after": "#include \"ui/events/android/motion_event_android_factory.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/events/mojom/motion_event_android.mojom.h\"\n"]},
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/android/motion_event_test_utils_jni_headers/MotionEventTestUtils_jni.h\"\n", "#include \"ui/events/motionevent_jni_headers/MotionEvent_jni.h\"\n"]}
     ],
+    "events/ozone/chromeos/cursor_controller.h": [
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"base/memory/singleton.h\"\n"]}
+    ],
     "events/ozone/chromeos/cursor_controller_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/events/ozone/chromeos/cursor_controller.h\"\n"]}
+    ],
+    "events/ozone/evdev/event_converter_evdev_impl.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "events/ozone/evdev/event_converter_evdev_impl_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/events/event.h\"\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
@@ -1559,6 +1600,9 @@
     ],
     "events/ozone/evdev/libgestures_glue/gesture_properties_service.h": [
       {"after": "#include \"ui/events/ozone/evdev/libgestures_glue/gesture_property_provider.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/ozone/public/mojom/gesture_properties_service.mojom.h\"\n"]}
+    ],
+    "events/ozone/evdev/pen_tablet_event_converter_evdev.cc": [
+      {"after": "\n", "before": "#include <array>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "events/ozone/evdev/pen_tablet_event_converter_evdev_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/display/screen.h\"\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
@@ -1588,6 +1632,9 @@
     ],
     "events/test/keyboard_layout_mac.cc": [
       {"after": "#include \"base/check_op.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/notreached.h\"\n", "#include \"base/strings/sys_string_conversions.h\"\n"]}
+    ],
+    "events/test/x11_event_waiter.cc": [
+      {"after": "#include \"base/task/single_thread_task_runner.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "events/x/events_x_utils.cc": [
       {"after": "#include \"ui/gfx/geometry/rect.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n", "#include \"ui/gfx/x/extension_manager.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -1638,7 +1685,8 @@
       {"after": "#include \"base/i18n/rtl.h\"\n", "before": "#include \"ui/gfx/ubidi_deleter.h\"\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/ubidi.h\"\n", "#include \"third_party/icu/source/common/unicode/uchar.h\"\n"]}
     ],
     "gfx/blit_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/blit.h\"\n", "#include \"ui/gfx/geometry/point.h\"\n", "#include \"ui/gfx/geometry/rect.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/blit.h\"\n", "#include \"ui/gfx/geometry/point.h\"\n", "#include \"ui/gfx/geometry/rect.h\"\n"]},
+      {"after": "#include \"base/memory/platform_shared_memory_region.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
     ],
     "gfx/break_list_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/range/range.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
@@ -2146,7 +2194,8 @@
     ],
     "gfx/x/connection.h": [
       {"after": "#include \"ui/gfx/x/event_observer.h\"\n", "before": "#include \"ui/gfx/x/future.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/extension_manager.h\"\n"]},
-      {"after": "#include \"ui/gfx/x/xlib_support.h\"\n", "before": "#include \"ui/gfx/x/xproto_types.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/xlib_support.h\"\n", "before": "#include \"ui/gfx/x/xproto_types.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"base/sequence_checker.h\"\n", "before": "#include \"base/supports_user_data.h\"\n", "n": 1, "add": ["#include \"ui/events/platform/platform_event_source.h\"\n"]}
     ],
     "gfx/x/event.cc": [
       {"after": "#include \"ui/gfx/x/connection.h\"\n", "before": "#include \"ui/gfx/x/xproto_internal.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -2189,7 +2238,8 @@
       {"after": "#include \"ui/gfx/geometry/vector2d.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/randr.h\"\n"]}
     ],
     "gfx/x/visual_manager.cc": [
-      {"after": "#include \"ui/gfx/x/visual_picker_glx.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xfixes.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/visual_picker_glx.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xfixes.h\"\n"]},
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "gfx/x/visual_manager.h": [
       {"after": "#include \"ui/gfx/x/connection.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -2395,9 +2445,13 @@
     "gtk/window_frame_provider_gtk.cc": [
       {"after": "#include \"base/numerics/safe_conversions.h\"\n", "before": "#include \"ui/gfx/canvas.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkRRect.h\"\n"]}
     ],
+    "gtk/window_frame_provider_gtk.h": [
+      {"after": "\n", "before": "#include \"base/component_export.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
+    ],
     "gtk/x/gtk_ui_platform_x11.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "#include \"ui/base/x/x11_util.h\"\n", "n": 1, "add": ["#include \"base/environment.h\"\n"]},
-      {"after": "#include \"ui/gfx/x/xlib_support.h\"\n", "before": "#include \"ui/gtk/gtk_compat.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/xlib_support.h\"\n", "before": "#include \"ui/gtk/gtk_compat.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/gfx/native_ui_types.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "latency/latency_info.cc": [
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "#include \"services/tracing/public/cpp/perfetto/flow_event_utils.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]}
@@ -2631,6 +2685,9 @@
     "ozone/demo/software_renderer.cc": [
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "#include \"ui/gfx/vsync_provider.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkCanvas.h\"\n", "#include \"third_party/skia/include/core/SkSurface.h\"\n"]}
     ],
+    "ozone/gl/native_pixmap_gl_binding_unittest.cc": [
+      {"after": "#include \"ui/gl/init/gl_factory.h\"\n", "before": "#include \"ui/gl/test/gl_surface_test_support.h\"\n", "n": 1, "add": ["#include \"ui/gl/test/gl_test_support.h\"\n"]}
+    ],
     "ozone/platform/cast/gl_ozone_egl_cast.cc": [
       {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"ui/gfx/vsync_provider.h\"\n", "n": 1, "add": ["#include \"chromecast/base/chromecast_switches.h\"\n", "#include \"chromecast/public/cast_egl_platform.h\"\n", "#include \"chromecast/public/graphics_types.h\"\n"]}
     ],
@@ -2788,13 +2845,15 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/ozone/platform/flatland/flatland_surface_factory.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkCanvas.h\"\n"]}
     ],
     "ozone/platform/flatland/flatland_surface_factory.cc": [
-      {"after": "#include \"gpu/vulkan/vulkan_device_queue.h\"\n", "before": "#include \"ui/gfx/geometry/skia_conversions.h\"\n", "n": 1, "add": ["#include \"third_party/angle/src/common/fuchsia_egl/fuchsia_egl.h\"\n"]}
+      {"after": "#include \"gpu/vulkan/vulkan_device_queue.h\"\n", "before": "#include \"ui/gfx/geometry/skia_conversions.h\"\n", "n": 1, "add": ["#include \"third_party/angle/src/common/fuchsia_egl/fuchsia_egl.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/fixed_flat_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "ozone/platform/flatland/flatland_surface_factory.h": [
       {"after": "#include \"ui/ozone/platform/flatland/flatland_sysmem_buffer_manager.h\"\n", "before": "#include \"ui/ozone/public/gl_ozone.h\"\n", "n": 1, "add": ["#include \"ui/ozone/platform/flatland/mojom/scenic_gpu_host.mojom.h\"\n"]}
     ],
     "ozone/platform/flatland/flatland_sysmem_buffer_collection.cc": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"gpu/vulkan/vulkan_device_queue.h\"\n", "n": 1, "add": ["#include \"flatland_sysmem_buffer_collection.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"gpu/vulkan/vulkan_device_queue.h\"\n", "n": 1, "add": ["#include \"flatland_sysmem_buffer_collection.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/fixed_flat_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "ozone/platform/flatland/ozone_platform_flatland.cc": [
       {"after": "#include \"ui/ozone/platform/flatland/flatland_window_manager.h\"\n", "before": "#include \"ui/ozone/platform/flatland/overlay_manager_flatland.h\"\n", "n": 1, "add": ["#include \"ui/ozone/platform/flatland/mojom/scenic_gpu_service.mojom.h\"\n"]},
@@ -2931,7 +2990,8 @@
       {"after": "#include \"ui/ozone/platform/wayland/host/wayland_window.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/platform_window/platform_window_init_properties.h\"\n"]}
     ],
     "ozone/platform/wayland/host/xdg_toplevel.cc": [
-      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"ui/base/hit_test.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]}
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"ui/base/hit_test.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]},
+      {"after": "#include \"base/notimplemented.h\"\n", "before": "#include \"base/strings/string_util.h\"\n", "n": 1, "add": ["#include \"base/notreached.h\"\n"]}
     ],
     "ozone/platform/wayland/host/xdg_toplevel_icon_unittest.cc": [
       {"after": "\n", "before": "#include \"ui/ozone/platform/wayland/test/wayland_test.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]}
@@ -2980,8 +3040,12 @@
     "ozone/platform/x11/native_pixmap_egl_x11_binding.h": [
       {"after": "#include \"ui/gfx/x/connection.h\"\n", "before": "#include \"ui/ozone/public/native_pixmap_gl_binding.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/glx.h\"\n"]}
     ],
+    "ozone/platform/x11/os_exchange_data_provider_x11.cc": [
+      {"after": "#include \"ui/events/platform/platform_event_source.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
+    ],
     "ozone/platform/x11/ozone_platform_x11.cc": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/base/cursor/cursor_factory.h\"\n", "n": 1, "add": ["#include \"ui/base/buildflags.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/base/cursor/cursor_factory.h\"\n", "n": 1, "add": ["#include \"ui/base/buildflags.h\"\n"]},
+      {"after": "#include \"ui/gfx/switches.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "ozone/platform/x11/test/os_exchange_data_provider_x11_unittest.cc": [
       {"after": "#include \"ui/events/platform/x11/x11_event_source.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
@@ -3012,6 +3076,9 @@
     "ozone/platform/x11/x11_canvas_surface.h": [
       {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"ui/base/x/x11_software_bitmap_presenter.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkRefCnt.h\"\n", "#include \"third_party/skia/include/core/SkSurface.h\"\n"]}
     ],
+    "ozone/platform/x11/x11_clipboard_ozone.cc": [
+      {"after": "#include \"ui/base/clipboard/clipboard_util_linux.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
+    ],
     "ozone/platform/x11/x11_clipboard_ozone_unittest.cc": [
       {"after": "#include \"ui/events/platform/x11/x11_event_source.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]},
       {"after": "#include \"ui/gfx/x/event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/x/xfixes.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
@@ -3031,11 +3098,15 @@
     "ozone/platform/x11/x11_window.cc": [
       {"after": "#include \"net/base/network_interfaces.h\"\n", "before": "#include \"ui/base/cursor/cursor.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkPath.h\"\n", "#include \"third_party/skia/include/core/SkRegion.h\"\n", "#include \"ui/base/buildflags.h\"\n"]},
       {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/base/dragdrop/os_exchange_data.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom.h\"\n"]},
-      {"after": "#include \"ui/gfx/x/x11_path.h\"\n", "before": "#include \"ui/ozone/platform/x11/hit_test_x11.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]}
+      {"after": "#include \"ui/gfx/x/x11_path.h\"\n", "before": "#include \"ui/ozone/platform/x11/hit_test_x11.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/xproto.h\"\n"]},
+      {"after": "#include \"ui/gfx/image/image_skia_rep.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "ozone/platform/x11/x11_window.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"ui/base/x/x11_desktop_window_move_client.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom-forward.h\"\n"]},
       {"after": "#include \"ui/gfx/x/event.h\"\n", "before": "#include \"ui/platform_window/extensions/workspace_extension.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/sync.h\"\n", "#include \"ui/gfx/x/xfixes.h\"\n", "#include \"ui/gfx/x/xproto.h\"\n"]}
+    ],
+    "ozone/platform/x11/x11_window_ozone_unittest.cc": [
+      {"after": "#include \"ui/events/test/events_test_utils_x11.h\"\n", "before": "#include \"ui/gfx/x/connection.h\"\n", "n": 1, "add": ["#include \"ui/gfx/x/atom_cache.h\"\n"]}
     ],
     "ozone/platform_constructor_list.h": [
       {"after": "\n", "before": "\n", "n": 2, "add": ["#include \"ui/ozone/platform_list.h\"\n"]}
@@ -3072,6 +3143,9 @@
     ],
     "platform_window/extensions/x11_extension_delegate.h": [
       {"after": "#include \"base/component_export.h\"\n", "before": "#include \"ui/gfx/geometry/rect.h\"\n", "n": 1, "add": ["#include \"ui/base/buildflags.h\"\n"]}
+    ],
+    "platform_window/fuchsia/initialize_presenter_api_view.cc": [
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/fuchsia/fuchsia_logging.h\"\n", "#include \"base/fuchsia/process_context.h\"\n"]}
     ],
     "platform_window/platform_window_delegate.cc": [
       {"after": "#include \"base/notreached.h\"\n", "before": "#include \"ui/base/owned_window_anchor.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkPath.h\"\n"]}
@@ -3531,7 +3605,8 @@
       {"after": "\n", "before": "#include \"ui/gfx/color_palette.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
     "views/controls/menu/menu_controller.cc": [
-      {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/base/dragdrop/os_exchange_data.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom.h\"\n"]}
+      {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/base/dragdrop/os_exchange_data.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom.h\"\n"]},
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/containers/fixed_flat_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "views/controls/menu/menu_controller.h": [
       {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/events/event.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom-forward.h\"\n", "#include \"ui/base/mojom/menu_source_type.mojom-shared.h\"\n"]}
@@ -3556,7 +3631,8 @@
     "views/controls/menu/menu_item_view.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/accessibility/ax_action_data.h\"\n", "n": 1, "add": ["#include \"components/vector_icons/vector_icons.h\"\n"]},
       {"after": "#include \"ui/accessibility/ax_action_data.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom.h\"\n"]},
-      {"after": "#include \"ui/views/style/typography_provider.h\"\n", "before": "#include \"ui/views/view_class_properties.h\"\n", "n": 1, "add": ["#include \"ui/views/vector_icons.h\"\n"]}
+      {"after": "#include \"ui/views/style/typography_provider.h\"\n", "before": "#include \"ui/views/view_class_properties.h\"\n", "n": 1, "add": ["#include \"ui/views/vector_icons.h\"\n"]},
+      {"after": "#include \"ui/views/view_class_properties.h\"\n", "before": "#include \"ui/views/view_guard.h\"\n", "n": 1, "add": ["#include \"ui/views/view_tracker.h\"\n"]}
     ],
     "views/controls/menu/menu_item_view.h": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/base/interaction/element_identifier.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
@@ -3600,7 +3676,8 @@
     ],
     "views/controls/menu/menu_scroll_view_container.cc": [
       {"after": "#include \"cc/paint/paint_flags.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkPath.h\"\n", "#include \"ui/accessibility/ax_enums.mojom.h\"\n"]},
-      {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/base/metadata/metadata_header_macros.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom.h\"\n"]}
+      {"after": "#include \"ui/base/dragdrop/drag_drop_types.h\"\n", "before": "#include \"ui/base/metadata/metadata_header_macros.h\"\n", "n": 1, "add": ["#include \"ui/base/dragdrop/mojom/drag_drop_types.mojom.h\"\n"]},
+      {"after": "#include \"ui/views/controls/menu/submenu_view.h\"\n", "before": "#include \"ui/views/controls/scrollbar/base_scroll_bar_thumb.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]}
     ],
     "views/controls/menu/menu_separator.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n", "#include \"ui/accessibility/ax_enums.mojom.h\"\n"]}
@@ -3631,7 +3708,8 @@
       {"after": "\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n"]},
       {"after": "#include \"ui/base/cursor/cursor.h\"\n", "before": "#include \"ui/compositor/layer.h\"\n", "n": 1, "add": ["#include \"ui/base/cursor/mojom/cursor_type.mojom-shared.h\"\n"]},
       {"after": "#include \"ui/views/controls/native/native_view_host.h\"\n", "before": "#include \"ui/views/controls/native/native_view_host_test_base.h\"\n", "n": 1, "add": ["#include \"ui/views/controls/native/native_view_host_aura_with_clip_window.h\"\n"]},
-      {"after": "#include \"ui/views/view.h\"\n", "before": "#include \"ui/views/widget/widget.h\"\n", "n": 1, "add": ["#include \"ui/views/view_constants_aura.h\"\n", "#include \"ui/views/views_features.h\"\n"]}
+      {"after": "#include \"ui/views/view.h\"\n", "before": "#include \"ui/views/widget/widget.h\"\n", "n": 1, "add": ["#include \"ui/views/view_constants_aura.h\"\n", "#include \"ui/views/views_features.h\"\n"]},
+      {"after": "#include \"base/test/icu_test_util.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n"]}
     ],
     "views/controls/native/native_view_host_aura_with_clip_window.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"ui/aura/client/aura_constants.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]},
@@ -3773,7 +3851,8 @@
       {"after": "\n", "before": "#include \"ui/views/views_export.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
     "views/controls/tree/tree_view_unittest.cc": [
-      {"after": "#include \"ui/accessibility/ax_action_data.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom.h\"\n"]}
+      {"after": "#include \"ui/accessibility/ax_action_data.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom.h\"\n"]},
+      {"after": "#include \"ui/accessibility/platform/ax_platform_node_delegate.h\"\n", "before": "#include \"ui/base/models/tree_model.h\"\n", "n": 1, "add": ["#include \"ui/base/models/tree_node_model.h\"\n"]}
     ],
     "views/controls/views_text_services_context_menu_base.cc": [
       {"after": "#include \"ui/menus/simple_menu_model.h\"\n", "before": "#include \"ui/views/controls/textfield/textfield.h\"\n", "n": 1, "add": ["#include \"ui/resources/grit/ui_resources.h\"\n", "#include \"ui/strings/grit/ui_strings.h\"\n"]}
@@ -3953,6 +4032,9 @@
     "views/examples/tree_view_example.cc": [
       {"after": "#include \"ui/base/l10n/l10n_util.h\"\n", "before": "#include \"ui/views/controls/button/label_button.h\"\n", "n": 1, "add": ["#include \"ui/base/mojom/menu_source_type.mojom-forward.h\"\n"]},
       {"after": "#include \"ui/views/controls/tree/tree_view_drawing_provider.h\"\n", "before": "#include \"ui/views/layout/flex_layout.h\"\n", "n": 1, "add": ["#include \"ui/views/examples/grit/views_examples_resources.h\"\n"]}
+    ],
+    "views/examples/tree_view_example.h": [
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"ui/base/models/tree_model.h\"\n", "n": 1, "add": ["#include \"ui/base/models/tree_node_model.h\"\n"]}
     ],
     "views/examples/typography_example.cc": [
       {"after": "#include \"ui/views/controls/scroll_view.h\"\n", "before": "#include \"ui/views/layout/box_layout_view.h\"\n", "n": 1, "add": ["#include \"ui/views/examples/grit/views_examples_resources.h\"\n"]}

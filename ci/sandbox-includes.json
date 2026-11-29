@@ -69,7 +69,8 @@
       {"after": "#include \"base/posix/eintr_wrapper.h\"\n", "before": "\n", "n": 1, "add": ["#include \"sandbox/policy/mac/audio.sb.h\"\n", "#include \"sandbox/policy/mac/cdm.sb.h\"\n", "#include \"sandbox/policy/mac/common.sb.h\"\n", "#include \"sandbox/policy/mac/gpu.sb.h\"\n", "#include \"sandbox/policy/mac/mirroring.sb.h\"\n", "#include \"sandbox/policy/mac/network.sb.h\"\n", "#include \"sandbox/policy/mac/on_device_model_execution.sb.h\"\n", "#include \"sandbox/policy/mac/on_device_translation.sb.h\"\n", "#include \"sandbox/policy/mac/print_backend.sb.h\"\n", "#include \"sandbox/policy/mac/print_compositor.sb.h\"\n", "#include \"sandbox/policy/mac/proxy_resolver.sb.h\"\n", "#include \"sandbox/policy/mac/renderer.sb.h\"\n", "#include \"sandbox/policy/mac/screen_ai.sb.h\"\n", "#include \"sandbox/policy/mac/speech_recognition.sb.h\"\n", "#include \"sandbox/policy/mac/utility.sb.h\"\n", "#include \"sandbox/policy/mac/webnn_model_compilation.sb.h\"\n", "#include \"sandbox/policy/mojom/sandbox.mojom.h\"\n"]}
     ],
     "policy/sandbox.cc": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"sandbox/policy/switches.h\"\n", "n": 1, "add": ["#include \"sandbox/policy/mojom/sandbox.mojom.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"sandbox/policy/switches.h\"\n", "n": 1, "add": ["#include \"sandbox/policy/mojom/sandbox.mojom.h\"\n"]},
+      {"after": "#include \"base/android/jni_android.h\"\n", "before": "#include \"third_party/jni_zero/jni_zero.h\"\n", "n": 1, "add": ["#include \"third_party/jni_zero/common_apis.h\"\n"]}
     ],
     "policy/sandbox_type.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"sandbox/policy/switches.h\"\n", "n": 1, "add": ["#include \"sandbox/policy/mojom/sandbox.mojom.h\"\n"]},
@@ -87,6 +88,9 @@
     ],
     "policy/win/sandbox_win_unittest.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"sandbox/policy/sandbox_type.h\"\n", "n": 1, "add": ["#include \"sandbox/policy/features.h\"\n", "#include \"sandbox/policy/mojom/sandbox.mojom.h\"\n"]}
+    ],
+    "win/src/process_mitigations_extensionpoints_unittest.cc": [
+      {"after": "\n", "before": "#include <string_view>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "win/tests/basic_process/shim/dll_main.cc": [
       {"after": "\n", "before": "#include \"sandbox/win/tests/basic_process/shim/logging.h\"\n", "n": 1, "add": ["#include \"sandbox/win/tests/basic_process/nocrt.h\"\n"]}

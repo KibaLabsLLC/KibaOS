@@ -1401,7 +1401,8 @@
     ],
     "google/protobuf/compiler/rust/extension.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"google/protobuf/compiler/rust/extension.h\"\n"]},
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/strings/str_cat.h\"\n", "#include \"google/protobuf/compiler/cpp/names.h\"\n", "#include \"google/protobuf/compiler/rust/accessors/default_value.h\"\n", "#include \"google/protobuf/compiler/rust/context.h\"\n", "#include \"google/protobuf/compiler/rust/naming.h\"\n", "#include \"google/protobuf/descriptor.h\"\n", "#include \"upb/reflection/def.hpp\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"absl/strings/str_cat.h\"\n", "#include \"google/protobuf/compiler/cpp/names.h\"\n", "#include \"google/protobuf/compiler/rust/accessors/default_value.h\"\n", "#include \"google/protobuf/compiler/rust/context.h\"\n", "#include \"google/protobuf/compiler/rust/naming.h\"\n", "#include \"google/protobuf/descriptor.h\"\n", "#include \"upb/reflection/def.hpp\"\n"]},
+      {"after": "\n", "before": "#include \"google/protobuf/compiler/rust/extension.h\"\n", "n": 1, "add": ["#include \"absl/strings/ascii.h\"\n"]}
     ],
     "google/protobuf/compiler/rust/extension.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"google/protobuf/compiler/rust/context.h\"\n", "#include \"google/protobuf/descriptor.h\"\n", "#include \"upb/reflection/def.hpp\"\n"]}

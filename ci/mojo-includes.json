@@ -3,6 +3,19 @@
   "directory": "mojo",
   "include": "^\\s*#\\s*include\\s+\"",
   "files": {
+    "core/broker.h": [
+      {"after": "#include \"base/synchronization/lock.h\"\n", "before": "#include \"base/thread_annotations.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/platform/platform_handle.h\"\n"]}
+    ],
+    "core/broker_host.cc": [
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"base/logging.h\"\n"]},
+      {"after": "#include \"base/memory/platform_shared_memory_region.h\"\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/memory/ref_counted.h\"\n", "#include \"base/task/single_thread_task_runner.h\"\n", "#include \"mojo/core/broker_messages.h\"\n", "#include \"mojo/core/connection_params.h\"\n", "#include \"mojo/core/ipcz_driver/envelope.h\"\n", "#include \"mojo/core/platform_handle_in_transit.h\"\n"]}
+    ],
+    "core/broker_host.h": [
+      {"after": "#include \"base/task/current_thread.h\"\n", "before": "#include \"mojo/core/broker_messages.h\"\n", "n": 1, "add": ["#include \"mojo/core/channel.h\"\n", "#include \"mojo/public/cpp/platform/platform_channel_endpoint.h\"\n", "#include \"mojo/public/cpp/platform/platform_handle.h\"\n"]}
+    ],
+    "core/broker_messages.h": [
+      {"after": "\n", "before": "#include <stdint.h>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"mojo/core/channel.h\"\n"]}
+    ],
     "core/broker_posix.cc": [
       {"after": "#include \"mojo/core/broker_messages.h\"\n", "before": "#include \"mojo/public/cpp/platform/socket_utils_posix.h\"\n", "n": 1, "add": ["#include \"mojo/core/channel.h\"\n"]}
     ],
@@ -280,7 +293,8 @@
       {"after": "#include \"mojo/public/cpp/bindings/struct_traits.h\"\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/mojom/base/wstring.mojom-shared.h\"\n"]}
     ],
     "public/cpp/bindings/associated_receiver.h": [
-      {"after": "#include \"mojo/public/cpp/bindings/connection_error_callback.h\"\n", "before": "#include \"mojo/public/cpp/bindings/lib/sync_method_traits.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/interface_endpoint_client.h\"\n"]}
+      {"after": "#include \"mojo/public/cpp/bindings/connection_error_callback.h\"\n", "before": "#include \"mojo/public/cpp/bindings/lib/sync_method_traits.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/interface_endpoint_client.h\"\n"]},
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/memory/ptr_util.h\"\n"]}
     ],
     "public/cpp/bindings/binder_map.h": [
       {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"mojo/public/cpp/bindings/generic_pending_receiver.h\"\n", "n": 1, "add": ["#include \"build/chromecast_buildflags.h\"\n"]}
@@ -296,7 +310,8 @@
     ],
     "public/cpp/bindings/lib/associated_interface_ptr_state.h": [
       {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/functional/callback_forward.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]},
-      {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"mojo/public/cpp/bindings/associated_interface_ptr_info.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/associated_group.h\"\n"]}
+      {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"mojo/public/cpp/bindings/associated_interface_ptr_info.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/associated_group.h\"\n"]},
+      {"after": "#include \"mojo/public/cpp/bindings/connection_error_callback.h\"\n", "before": "#include \"mojo/public/cpp/bindings/message.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/interface_endpoint_client.h\"\n"]}
     ],
     "public/cpp/bindings/lib/binding_state.cc": [
       {"after": "#include \"mojo/public/cpp/bindings/lib/task_runner_helper.h\"\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/mojo_buildflags.h\"\n"]}
@@ -305,6 +320,9 @@
       {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]},
       {"after": "#include \"mojo/public/cpp/bindings/connection_error_callback.h\"\n", "before": "#include \"mojo/public/cpp/bindings/lib/multiplex_router.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/interface_endpoint_client.h\"\n"]},
       {"after": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/scoped_interface_endpoint_handle.h\"\n"]}
+    ],
+    "public/cpp/bindings/lib/buffer.h": [
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr_exclusion.h\"\n"]}
     ],
     "public/cpp/bindings/lib/connector.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/metrics/field_trial_params.h\"\n"]},
@@ -538,17 +556,22 @@
     "public/cpp/platform/platform_channel_endpoint.h": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"mojo/public/cpp/platform/platform_handle.h\"\n", "n": 1, "add": ["#include \"mojo/buildflags.h\"\n"]}
     ],
+    "public/cpp/system/functions.h": [
+      {"after": "\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_forward.h\"\n"]}
+    ],
     "public/cpp/system/simple_watcher.cc": [
       {"after": "#include \"mojo/public/c/system/trap.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/protos/perfetto/trace/track_event/chrome_mojo_event_info.pbzero.h\"\n"]}
     ],
     "public/cpp/system/tests/data_pipe_drainer_unittest.cc": [
-      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]}
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]},
+      {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"mojo/public/c/system/types.h\"\n", "n": 1, "add": ["#include \"base/values.h\"\n"]}
     ],
     "public/cpp/system/tests/data_pipe_unittest.cc": [
       {"after": "#include \"mojo/public/cpp/system/data_pipe.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"partition_alloc/buildflags.h\"\n"]}
     ],
     "public/java/system/base_run_loop.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/java/system/system_impl_java_jni_headers/BaseRunLoop_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/java/system/system_impl_java_jni_headers/BaseRunLoop_jni.h\"\n"]},
+      {"after": "#include \"base/task/single_thread_task_runner.h\"\n", "before": "#include \"third_party/jni_zero/jni_zero.h\"\n", "n": 1, "add": ["#include \"third_party/jni_zero/common_apis.h\"\n"]}
     ],
     "public/java/system/core_impl.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/java/system/system_impl_java_jni_headers/CoreImpl_jni.h\"\n"]}
@@ -589,6 +612,9 @@
     ],
     "public/rust/tests/interop_tests/interop_test.h": [
       {"after": "#include \"mojo/public/cpp/system/message_pipe.h\"\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/rust/mojom_value_parser/test_util/parser_unittests.test-mojom.h\"\n", "#include \"mojo/public/rust/tests/interop_tests/interop_test.test-mojom.h\"\n"]}
+    ],
+    "public/tools/bindings/generators/cpp_templates/module-shared.cc.tmpl": [
+      {"after": "{%- if all_enums %}\n", "before": "#include \"mojo/public/cpp/bindings/lib/enum_util.h\"\n", "n": 1, "add": ["#include \"base/strings/stringprintf.h\"\n"]}
     ],
     "public/tools/bindings/generators/cpp_templates/module.cc.tmpl": [
       {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/trace_event/trace_event.h\"\n", "n": 1, "add": ["#include \"base/task/thread_pool/thread_pool_instance.h\"\n"]},

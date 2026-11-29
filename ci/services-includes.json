@@ -103,6 +103,9 @@
     "audio/input_stream_unittest.cc": [
       {"after": "#include \"media/audio/test_audio_thread.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"media/mojo/mojom/audio_processing.mojom.h\"\n"]}
     ],
+    "audio/input_sync_writer_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"base/containers/span_writer.h\"\n"]}
+    ],
     "audio/local_muter.h": [
       {"after": "#include \"base/unguessable_token.h\"\n", "before": "#include \"mojo/public/cpp/bindings/associated_receiver_set.h\"\n", "n": 1, "add": ["#include \"media/mojo/mojom/audio_stream_factory.mojom.h\"\n"]}
     ],
@@ -679,6 +682,9 @@
     ],
     "device/hid/hid_report_descriptor_fuzzer.cc": [
       {"after": "#include \"base/compiler_specific.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/device/public/mojom/hid.mojom.h\"\n"]}
+    ],
+    "device/hid/hid_report_descriptor_item.cc": [
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/check_op.h\"\n", "#include \"base/compiler_specific.h\"\n", "#include \"base/logging.h\"\n"]}
     ],
     "device/hid/hid_report_descriptor_unittest.cc": [
       {"after": "#include \"services/device/public/cpp/test/test_report_descriptors.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"services/device/public/mojom/hid.mojom.h\"\n"]}
@@ -1563,7 +1569,8 @@
       {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/strings/string_number_conversions.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
     ],
     "network/public/cpp/client_hints.h": [
-      {"after": "#include \"net/nqe/effective_connection_type.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/web_client_hints_types.mojom-shared.h\"\n"]}
+      {"after": "#include \"net/nqe/effective_connection_type.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/web_client_hints_types.mojom-shared.h\"\n"]},
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "network/public/cpp/client_hints_unittest.cc": [
       {"after": "#include \"base/test/gtest_util.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/web_client_hints_types.mojom-shared.h\"\n"]}
@@ -2000,6 +2007,14 @@
     ],
     "network/public/cpp/orb/orb_mimetypes.cc": [
       {"after": "#include \"services/network/public/cpp/initiator_lock_compatibility.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/network_context.mojom.h\"\n", "#include \"services/network/public/mojom/network_service.mojom.h\"\n", "#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
+    ],
+    "network/public/cpp/orb/orb_sniffers.cc": [
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/check_op.h\"\n", "#include \"base/command_line.h\"\n", "#include \"base/containers/fixed_flat_set.h\"\n"]},
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/feature_list.h\"\n", "n": 1, "add": ["#include \"base/lazy_instance.h\"\n", "#include \"base/notreached.h\"\n"]},
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#include \"base/strings/whitespace_constants.h\"\n", "n": 1, "add": ["#include \"net/base/mime_sniffer.h\"\n"]}
+    ],
+    "network/public/cpp/orb/orb_sniffers_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"net/base/mime_sniffer.h\"\n", "#include \"testing/gmock/include/gmock/gmock.h\"\n"]}
     ],
     "network/public/cpp/origin_agent_cluster_parser.h": [
       {"after": "#include \"base/component_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/parsed_headers.mojom.h\"\n"]}
@@ -2877,7 +2892,8 @@
       {"after": "#include \"services/network/public/cpp/resource_request.h\"\n", "before": "#include \"services/network/test/test_url_loader_client.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/network_context.mojom.h\"\n", "#include \"services/network/public/mojom/web_bundle_handle.mojom.h\"\n"]}
     ],
     "network/web_bundle/web_bundle_url_loader_factory.cc": [
-      {"after": "#include \"services/network/public/cpp/unencoded_digests.h\"\n", "before": "#include \"services/network/web_bundle/web_bundle_chunked_buffer.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/early_hints.mojom.h\"\n", "#include \"services/network/public/mojom/http_raw_headers.mojom.h\"\n", "#include \"services/network/public/mojom/url_loader.mojom.h\"\n", "#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
+      {"after": "#include \"services/network/public/cpp/unencoded_digests.h\"\n", "before": "#include \"services/network/web_bundle/web_bundle_chunked_buffer.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/early_hints.mojom.h\"\n", "#include \"services/network/public/mojom/http_raw_headers.mojom.h\"\n", "#include \"services/network/public/mojom/url_loader.mojom.h\"\n", "#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]},
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/strings/string_view_util.h\"\n", "n": 1, "add": ["#include \"base/strings/string_util.h\"\n"]}
     ],
     "network/web_bundle/web_bundle_url_loader_factory.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_remote.h\"\n", "n": 1, "add": ["#include \"components/web_package/mojom/web_bundle_parser.mojom.h\"\n"]},
@@ -3081,6 +3097,9 @@
     "on_device_model/safety/safety_model_holder.h": [
       {"after": "#include \"mojo/public/cpp/bindings/unique_receiver_set.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n", "#include \"services/on_device_model/public/mojom/on_device_model_service.mojom.h\"\n"]}
     ],
+    "on_device_model/safety/safety_util.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"services/on_device_model/public/cpp/features.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_features.h\"\n"]}
+    ],
     "passage_embeddings/passage_embedder.h": [
       {"after": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/passage_embeddings/public/mojom/passage_embeddings.mojom.h\"\n"]}
     ],
@@ -3141,7 +3160,8 @@
     "proxy_resolver/host_resolver_mojo.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"base/memory/weak_ptr.h\"\n"]},
       {"after": "#include \"net/base/net_errors.h\"\n", "before": "#include \"net/proxy_resolution/proxy_resolve_dns_operation.h\"\n", "n": 1, "add": ["#include \"net/base/network_anonymization_key.h\"\n", "#include \"net/dns/public/dns_query_type.h\"\n", "#include \"net/dns/public/host_resolver_source.h\"\n"]},
-      {"after": "#include \"net/proxy_resolution/proxy_resolve_dns_operation.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/proxy_resolver/proxy_host_resolver_cache.h\"\n"]}
+      {"after": "#include \"net/proxy_resolution/proxy_resolve_dns_operation.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/proxy_resolver/proxy_host_resolver_cache.h\"\n"]},
+      {"after": "#include \"base/functional/bind.h\"\n", "before": "#include \"base/logging.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_helpers.h\"\n"]}
     ],
     "proxy_resolver/host_resolver_mojo.h": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/threading/thread_checker.h\"\n", "n": 1, "add": ["#include \"base/memory/weak_ptr.h\"\n"]},
@@ -3283,7 +3303,8 @@
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/resource_coordinator/public/mojom/memory_instrumentation/memory_instrumentation.mojom.h\"\n"]}
     ],
     "resource_coordinator/public/cpp/memory_instrumentation/os_metrics_linux.cc": [
-      {"after": "#include \"base/android/library_loader/anchor_functions.h\"\n", "before": "#endif  // BUILDFLAG(IS_ANDROID)\n", "n": 1, "add": ["#include \"base/android/library_loader/anchor_functions_buildflags.h\"\n"]}
+      {"after": "#include \"base/android/library_loader/anchor_functions.h\"\n", "before": "#endif  // BUILDFLAG(IS_ANDROID)\n", "n": 1, "add": ["#include \"base/android/library_loader/anchor_functions_buildflags.h\"\n"]},
+      {"after": "#include \"base/memory/page_size.h\"\n", "before": "#include \"base/metrics/histogram_functions.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_macros.h\"\n"]}
     ],
     "resource_coordinator/public/cpp/memory_instrumentation/registry.h": [
       {"after": "#include \"base/process/process_handle.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/resource_coordinator/public/mojom/memory_instrumentation/memory_instrumentation.mojom.h\"\n"]}
@@ -4261,6 +4282,9 @@
     "webnn/coreml/utils_coreml.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"mojo/public/cpp/base/big_buffer.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_forward.h\"\n"]}
     ],
+    "webnn/coreml/utils_coreml.mm": [
+      {"after": "#include \"base/containers/span_writer.h\"\n", "before": "#include \"base/numerics/checked_math.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n", "#include \"base/functional/callback.h\"\n", "#include \"base/functional/callback_helpers.h\"\n", "#include \"base/memory/ref_counted.h\"\n", "#include \"base/task/bind_post_task.h\"\n"]}
+    ],
     "webnn/error.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"services/webnn/public/mojom/webnn_error.mojom.h\"\n"]}
     ],
@@ -4415,7 +4439,8 @@
       {"after": "#include \"mojo/public/cpp/bindings/self_owned_receiver.h\"\n", "before": "#include \"services/webnn/error.h\"\n", "n": 1, "add": ["#include \"services/webnn/buildflags.h\"\n"]},
       {"after": "#include \"services/webnn/public/cpp/webnn_types.h\"\n", "before": "#include \"services/webnn/tflite/buffer_content_tflite.h\"\n", "n": 1, "add": ["#include \"services/webnn/public/mojom/webnn_context_provider.mojom.h\"\n", "#include \"services/webnn/public/mojom/webnn_device.mojom.h\"\n", "#include \"services/webnn/public/mojom/webnn_error.mojom.h\"\n", "#include \"services/webnn/public/mojom/webnn_graph.mojom.h\"\n", "#include \"services/webnn/queueable_resource_state.h\"\n", "#include \"services/webnn/queueable_resource_state_base.h\"\n", "#include \"services/webnn/resource_task.h\"\n"]},
       {"after": "#if BUILDFLAG(BUILD_LITERT_WITH_XNNPACK)\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/litert/src/tflite/delegates/xnnpack/xnnpack_delegate.h\"\n", "#include \"third_party/xnnpack/src/include/xnnpack.h\"  // nogncheck\n"]},
-      {"after": "#if BUILDFLAG(WEBNN_ENABLE_TFLITE_PROFILER)\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/litert/src/litert/cc/litert_profiler.h\"\n"]}
+      {"after": "#if BUILDFLAG(WEBNN_ENABLE_TFLITE_PROFILER)\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/litert/src/litert/cc/litert_profiler.h\"\n"]},
+      {"after": "#include \"base/logging.h\"\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr_exclusion.h\"\n", "#include \"base/memory/raw_ref.h\"\n"]}
     ],
     "webnn/tflite/graph_impl_litert.h": [
       {"after": "#include \"services/webnn/public/cpp/webnn_types.h\"\n", "before": "#include \"services/webnn/tflite/graph_builder_tflite.h\"\n", "n": 1, "add": ["#include \"services/webnn/public/mojom/webnn_context_provider.mojom-forward.h\"\n", "#include \"services/webnn/public/mojom/webnn_error.mojom-forward.h\"\n", "#include \"services/webnn/queueable_resource_state.h\"\n"]}
@@ -4508,6 +4533,12 @@
     ],
     "webnn/webnn_test_environment.cc": [
       {"after": "#include \"mojo/public/cpp/bindings/self_owned_receiver.h\"\n", "before": "#include \"services/webnn/host/weights_file_provider.h\"\n", "n": 1, "add": ["#include \"services/webnn/buildflags.h\"\n"]}
+    ],
+    "webnn/webnn_test_environment.h": [
+      {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "n": 1, "add": ["#include \"gpu/command_buffer/service/scheduler.h\"\n"]}
+    ],
+    "webnn/webnn_test_utils.cc": [
+      {"after": "\n", "before": "#include <memory>\n", "n": 1, "add": ["#include \"base/test/test_future.h\"\n"]}
     ],
     "webnn/webnn_utils.cc": [
       {"after": "#include \"services/webnn/public/cpp/webnn_errors.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/webnn/public/mojom/webnn_graph.mojom.h\"\n", "#include \"third_party/tflite/buildflags.h\"\n"]},

@@ -295,6 +295,9 @@
     "ambient/model/ambient_backend_model_unittest.cc": [
       {"after": "#include \"ash/public/cpp/ambient/ambient_ui_model.h\"\n", "before": "#include \"ash/session/session_controller_impl.h\"\n", "n": 1, "add": ["#include \"ash/public/cpp/ambient/proto/photo_cache_entry.pb.h\"\n"]}
     ],
+    "ambient/model/ambient_photo_config.h": [
+      {"after": "#include \"ash/ash_export.h\"\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
+    ],
     "ambient/model/ambient_topic_queue.cc": [
       {"after": "#include \"ash/ambient/ambient_constants.h\"\n", "before": "#include \"ash/public/cpp/shell_window_ids.h\"\n", "n": 1, "add": ["#include \"ash/public/cpp/ambient/proto/photo_cache_entry.pb.h\"\n"]}
     ],
@@ -373,7 +376,8 @@
     ],
     "ambient/util/ambient_util.cc": [
       {"after": "#include \"ash/public/cpp/ambient/ambient_client.h\"\n", "before": "#include \"ash/style/ash_color_id.h\"\n", "n": 1, "add": ["#include \"ash/public/cpp/ambient/proto/photo_cache_entry.pb.h\"\n"]},
-      {"after": "#include \"ash/utility/lottie_util.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"ash/webui/personalization_app/mojom/personalization_app.mojom-shared.h\"\n"]}
+      {"after": "#include \"ash/utility/lottie_util.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"ash/webui/personalization_app/mojom/personalization_app.mojom-shared.h\"\n"]},
+      {"after": "#include \"base/no_destructor.h\"\n", "before": "#include \"base/strings/string_util.h\"\n", "n": 1, "add": ["#include \"base/strings/strcat.h\"\n"]}
     ],
     "ambient/util/ambient_util.h": [
       {"after": "#include \"ash/public/cpp/ambient/ambient_backend_controller.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ash/public/cpp/ambient/proto/photo_cache_entry.pb.h\"\n", "#include \"ash/webui/personalization_app/mojom/personalization_app.mojom-shared.h\"\n"]}
@@ -693,6 +697,9 @@
     "birch/birch_icon_cache.cc": [
       {"after": "\n", "before": "#include \"ui/gfx/image/image_skia.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
+    "birch/birch_icon_cache.h": [
+      {"after": "#include \"ash/ash_export.h\"\n", "before": "#include \"base/containers/lru_cache.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
+    ],
     "birch/birch_item.cc": [
       {"after": "#include \"ash/public/cpp/new_window_delegate.h\"\n", "before": "#include \"ash/session/session_controller_impl.h\"\n", "n": 1, "add": ["#include \"ash/public/cpp/resources/grit/ash_public_unscaled_resources.h\"\n", "#include \"ash/resources/vector_icons/vector_icons.h\"\n"]},
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"base/i18n/time_formatting.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]},
@@ -741,7 +748,9 @@
       {"after": "#include \"ui/views/controls/label.h\"\n", "before": "#include \"ui/views/layout/box_layout.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]}
     ],
     "capture_mode/camera_video_frame_renderer.cc": [
-      {"after": "#include \"ui/aura/window_tree_host.h\"\n", "before": "#include \"ui/compositor/layer_surface.h\"\n", "n": 1, "add": ["#include \"ui/compositor/compositor.h\"\n"]}
+      {"after": "#include \"ui/aura/window_tree_host.h\"\n", "before": "#include \"ui/compositor/layer_surface.h\"\n", "n": 1, "add": ["#include \"ui/compositor/compositor.h\"\n"]},
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/check_op.h\"\n", "n": 1, "add": ["#include \"cc/trees/layer_tree_frame_sink.h\"\n", "#include \"components/viz/common/hit_test/hit_test_region_list.h\"\n"]},
+      {"after": "#include \"components/viz/common/resources/resource_id.h\"\n", "before": "#include \"media/base/video_frame.h\"\n", "n": 1, "add": ["#include \"components/viz/common/resources/returned_resource.h\"\n", "#include \"gpu/ipc/client/client_shared_image_interface.h\"\n"]}
     ],
     "capture_mode/camera_video_frame_renderer.h": [
       {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"components/capture_mode/camera_video_frame_handler.h\"\n", "n": 1, "add": ["#include \"cc/trees/layer_tree_frame_sink_client.h\"\n"]},
@@ -962,7 +971,8 @@
     ],
     "clipboard/clipboard_history_util.cc": [
       {"after": "#include \"ash/metrics/histogram_macros.h\"\n", "before": "#include \"ash/session/session_controller_impl.h\"\n", "n": 1, "add": ["#include \"ash/resources/vector_icons/vector_icons.h\"\n"]},
-      {"after": "#include \"cc/paint/paint_flags.h\"\n", "before": "#include \"chromeos/ui/clipboard_history/clipboard_history_types.h\"\n", "n": 1, "add": ["#include \"chromeos/ui/base/file_icon_util.h\"\n"]}
+      {"after": "#include \"cc/paint/paint_flags.h\"\n", "before": "#include \"chromeos/ui/clipboard_history/clipboard_history_types.h\"\n", "n": 1, "add": ["#include \"chromeos/ui/base/file_icon_util.h\"\n"]},
+      {"after": "#include \"ash/shell.h\"\n", "before": "#include \"base/check_op.h\"\n", "n": 1, "add": ["#include \"base/files/file_path.h\"\n"]}
     ],
     "clipboard/clipboard_nudge_controller.cc": [
       {"after": "#include \"ash/constants/notifier_catalogs.h\"\n", "before": "#include \"ash/public/cpp/system/anchored_nudge_data.h\"\n", "n": 1, "add": ["#include \"ash/public/cpp/resources/grit/ash_public_unscaled_resources.h\"\n"]},
@@ -2197,8 +2207,14 @@
     "quick_pair/repository/fake_fast_pair_repository.h": [
       {"after": "#include \"ash/quick_pair/common/device.h\"\n", "before": "#include \"ash/quick_pair/repository/fast_pair/device_metadata.h\"\n", "n": 1, "add": ["#include \"ash/quick_pair/proto/fastpair.pb.h\"\n"]}
     ],
+    "quick_pair/repository/fast_pair/device_address_map.cc": [
+      {"after": "\n", "before": "#include \"base/check_deref.h\"\n", "n": 1, "add": ["#include \"ash/shell.h\"\n"]}
+    ],
     "quick_pair/repository/fast_pair/device_address_map_unittest.cc": [
       {"after": "#include \"ash/quick_pair/common/protocol.h\"\n", "before": "#include \"ash/test/ash_test_base.h\"\n", "n": 1, "add": ["#include \"ash/shell.h\"\n"]}
+    ],
+    "quick_pair/repository/fast_pair/device_image_store.cc": [
+      {"after": "#include \"ash/quick_pair/repository/fast_pair/fast_pair_image_decoder.h\"\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"ash/shell.h\"\n"]}
     ],
     "quick_pair/repository/fast_pair/device_image_store_unittest.cc": [
       {"after": "\n", "before": "#include \"ash/quick_pair/repository/fast_pair/device_metadata.h\"\n", "n": 1, "add": ["#include \"ash/quick_pair/proto/fastpair.pb.h\"\n", "#include \"ash/quick_pair/proto/fastpair_data.pb.h\"\n"]},
@@ -2247,6 +2263,9 @@
     ],
     "quick_pair/repository/fast_pair_repository_impl.cc": [
       {"after": "#include \"ash/quick_pair/common/fast_pair/fast_pair_metrics.h\"\n", "before": "#include \"ash/quick_pair/repository/fast_pair/device_address_map.h\"\n", "n": 1, "add": ["#include \"ash/quick_pair/proto/fastpair.pb.h\"\n", "#include \"ash/quick_pair/proto/fastpair_data.pb.h\"\n"]}
+    ],
+    "quick_pair/repository/fast_pair_repository_impl.h": [
+      {"after": "#include \"ash/quick_pair/repository/fast_pair_repository.h\"\n", "before": "#include \"base/containers/lru_cache.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "quick_pair/repository/fast_pair_repository_impl_unittest.cc": [
       {"after": "#include \"ash/quick_pair/repository/fast_pair_repository.h\"\n", "before": "#include \"ash/test/ash_test_base.h\"\n", "n": 1, "add": ["#include \"ash/shell.h\"\n"]}
@@ -2838,7 +2857,8 @@
       {"after": "#include \"ash/bubble/bubble_constants.h\"\n", "before": "#include \"ash/shell.h\"\n", "n": 1, "add": ["#include \"ash/resources/vector_icons/vector_icons.h\"\n"]},
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"ash/system/accessibility/switch_access/switch_access_menu_button.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]},
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n", "#include \"ui/accessibility/accessibility_features.h\"\n"]},
-      {"after": "#include \"ui/accessibility/ax_node_data.h\"\n", "before": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/mojom/ax_node_data.mojom-shared.h\"\n"]}
+      {"after": "#include \"ui/accessibility/ax_node_data.h\"\n", "before": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/mojom/ax_node_data.mojom-shared.h\"\n"]},
+      {"after": "#include \"ash/system/tray/tray_constants.h\"\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "system/accessibility/unified_accessibility_detailed_view_controller.cc": [
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"ash/system/accessibility/accessibility_detailed_view.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]}
@@ -4715,7 +4735,8 @@
       {"after": "#include \"ash/public/cpp/shelf_config.h\"\n", "before": "#include \"ash/shelf/shelf.h\"\n", "n": 1, "add": ["#include \"ash/session/session_controller_impl.h\"\n"]},
       {"after": "#include \"ash/shelf/shelf.h\"\n", "before": "#include \"ash/system/tray/tray_constants.h\"\n", "n": 1, "add": ["#include \"ash/shelf/shelf_widget.h\"\n", "#include \"ash/shell.h\"\n", "#include \"ash/system/tray/tray_background_view.h\"\n"]},
       {"after": "#include \"ash/system/tray/tray_constants.h\"\n", "before": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "n": 1, "add": ["#include \"chromeos/constants/chromeos_features.h\"\n"]},
-      {"after": "#include \"ui/views/border.h\"\n", "before": "#include \"ui/views/layout/box_layout.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]}
+      {"after": "#include \"ui/views/border.h\"\n", "before": "#include \"ui/views/layout/box_layout.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]},
+      {"after": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "before": "#include \"ui/compositor/layer_type.h\"\n", "n": 1, "add": ["#include \"ui/compositor/layer.h\"\n"]}
     ],
     "system/tray/tray_detailed_view.cc": [
       {"after": "#include \"ash/public/cpp/ash_view_ids.h\"\n", "before": "#include \"ash/style/typography.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]},
@@ -5041,6 +5062,9 @@
     "touch/touch_hud_renderer.cc": [
       {"after": "#include \"base/time/time.h\"\n", "before": "#include \"ui/base/metadata/metadata_header_macros.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/effects/SkGradient.h\"\n"]}
     ],
+    "touch/touch_observer_hud.h": [
+      {"after": "#include \"ui/events/event_handler.h\"\n", "before": "#include \"ui/views/widget/widget.h\"\n", "n": 1, "add": ["#include \"ui/views/widget/widget_observer.h\"\n"]}
+    ],
     "touch/touch_selection_pixeltest.cc": [
       {"after": "#include \"ash/test/pixel/ash_pixel_test_init_params.h\"\n", "before": "#include \"ui/gfx/geometry/point.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
@@ -5199,6 +5223,9 @@
     "wallpaper/wallpaper_utils/sea_pen_metadata_utils_unittest.cc": [
       {"after": "\n", "before": "#include \"base/files/file_path.h\"\n", "n": 1, "add": ["#include \"ash/webui/common/mojom/sea_pen.mojom.h\"\n"]}
     ],
+    "wallpaper/wallpaper_utils/sea_pen_utils_generated.cc": [
+      {"after": "\n", "before": "#include <algorithm>\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+    ],
     "wallpaper/wallpaper_utils/wallpaper_calculated_colors.h": [
       {"after": "#include \"ash/ash_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
@@ -5211,8 +5238,12 @@
     "wallpaper/wallpaper_utils/wallpaper_file_utils.cc": [
       {"after": "#include \"base/threading/thread_restrictions.h\"\n", "before": "#include \"ui/gfx/codec/jpeg_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkData.h\"\n", "#include \"third_party/skia/include/core/SkPixmap.h\"\n", "#include \"third_party/skia/include/encode/SkJpegEncoder.h\"\n"]}
     ],
+    "wallpaper/wallpaper_utils/wallpaper_language.cc": [
+      {"after": "\n", "before": "#include \"base/i18n/icubridge/default_icu_locale.h\"\n", "n": 1, "add": ["#include \"base/check.h\"\n"]}
+    ],
     "wallpaper/wallpaper_utils/wallpaper_language_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/utypes.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/utypes.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/i18n/language_tag.h\"\n", "n": 1, "add": ["#include \"base/logging.h\"\n", "#include \"testing/gmock/include/gmock/gmock.h\"\n"]}
     ],
     "wallpaper/wallpaper_utils/wallpaper_resizer.cc": [
       {"after": "#include \"cc/paint/record_paint_canvas.h\"\n", "before": "#include \"ui/gfx/canvas.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBlendMode.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n", "#include \"third_party/skia/include/core/SkImage.h\"\n"]}
@@ -5669,6 +5700,9 @@
     "webui/eche_app_ui/eche_connection_metrics_recorder.cc": [
       {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"chromeos/ash/services/secure_channel/public/mojom/secure_channel.mojom.h\"\n"]}
     ],
+    "webui/eche_app_ui/eche_connection_status_handler.cc": [
+      {"after": "\n", "before": "#include \"base/time/time.h\"\n", "n": 1, "add": ["#include \"ash/constants/ash_features.h\"\n"]}
+    ],
     "webui/eche_app_ui/eche_connection_status_handler.h": [
       {"after": "#include \"ash/webui/eche_app_ui/feature_status.h\"\n", "before": "#include \"base/observer_list.h\"\n", "n": 1, "add": ["#include \"ash/webui/eche_app_ui/mojom/eche_app.mojom.h\"\n"]}
     ],
@@ -5889,6 +5923,9 @@
     ],
     "webui/media_app_ui/media_app_guest_ui.h": [
       {"after": "\n", "before": "#include \"base/files/file_path.h\"\n", "n": 1, "add": ["#include \"ash/webui/media_app_ui/media_app_ui_untrusted.mojom.h\"\n"]}
+    ],
+    "webui/media_app_ui/media_app_page_handler.cc": [
+      {"after": "#include \"base/functional/bind.h\"\n", "before": "#include \"base/strings/string_util.h\"\n", "n": 1, "add": ["#include \"base/strings/strcat.h\"\n"]}
     ],
     "webui/media_app_ui/media_app_page_handler.h": [
       {"after": "\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"ash/webui/media_app_ui/media_app_ui.mojom.h\"\n"]},
@@ -6516,6 +6553,9 @@
     "wm/float/tablet_mode_tuck_education.cc": [
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"ash/style/rounded_label.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]}
     ],
+    "wm/float/tablet_mode_tuck_education.h": [
+      {"after": "#include \"ui/aura/window_observer.h\"\n", "before": "#include \"ui/views/widget/widget.h\"\n", "n": 1, "add": ["#include \"ui/views/widget/unique_widget_ptr.h\"\n"]}
+    ],
     "wm/fullscreen_window_finder_unittest.cc": [
       {"after": "#include \"ui/aura/window.h\"\n", "before": "#include \"ui/base/ui_base_types.h\"\n", "n": 1, "add": ["#include \"ui/base/mojom/window_show_state.mojom.h\"\n"]}
     ],
@@ -6637,7 +6677,16 @@
       {"after": "\n", "before": "#include <string>\n", "n": 1, "add": ["#include \"ash/wm/pip/pip_window_resizer.h\"\n"]}
     ],
     "wm/resize_shadow.cc": [
-      {"after": "#include \"ui/gfx/canvas.h\"\n", "before": "#include \"ui/gfx/geometry/insets.h\"\n", "n": 1, "add": ["#include \"ui/gfx/color_palette.h\"\n"]}
+      {"after": "#include \"ui/gfx/canvas.h\"\n", "before": "#include \"ui/gfx/geometry/insets.h\"\n", "n": 1, "add": ["#include \"ui/gfx/color_palette.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"ash/root_window_controller.h\"\n", "#include \"base/no_destructor.h\"\n", "#include \"base/time/time.h\"\n", "#include \"ui/aura/window.h\"\n", "#include \"ui/color/color_provider.h\"\n", "#include \"ui/color/color_provider_source.h\"\n", "#include \"ui/compositor/layer_nine_patch.h\"\n", "#include \"ui/compositor/scoped_layer_animation_settings.h\"\n"]},
+      {"after": "#include \"ui/gfx/geometry/insets.h\"\n", "before": "#include \"ui/gfx/geometry/outsets.h\"\n", "n": 1, "add": ["#include \"ui/gfx/image/canvas_image_source.h\"\n"]}
+    ],
+    "wm/resize_shadow.h": [
+      {"after": "#include \"ash/public/cpp/resize_shadow_type.h\"\n", "before": "#include \"base/export_template.h\"\n", "n": 1, "add": ["#include \"ash/style/ash_color_id.h\"\n", "#include \"base/memory/raw_ptr.h\"\n"]},
+      {"after": "#include \"ui/base/hit_test.h\"\n", "before": "#include \"ui/decoration/decoration_details.h\"\n", "n": 1, "add": ["#include \"ui/color/color_provider_source_observer.h\"\n", "#include \"ui/color/color_variant.h\"\n"]}
+    ],
+    "wm/resize_shadow_controller.h": [
+      {"after": "#include \"ui/base/hit_test.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/color_palette.h\"\n"]}
     ],
     "wm/snap_group/snap_group_pixeltest.cc": [
       {"after": "#include \"chromeos/constants/chromeos_features.h\"\n", "before": "#include \"ui/aura/window_tree_host.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
@@ -6651,7 +6700,8 @@
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"ash/system/overview/overview_button_tray.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]}
     ],
     "wm/splitview/split_view_divider_view.cc": [
-      {"after": "#include \"ui/views/controls/focus_ring.h\"\n", "before": "#include \"ui/views/view.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]}
+      {"after": "#include \"ui/views/controls/focus_ring.h\"\n", "before": "#include \"ui/views/view.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]},
+      {"after": "#include \"ui/base/metadata/metadata_impl_macros.h\"\n", "before": "#include \"ui/compositor/layer_type.h\"\n", "n": 1, "add": ["#include \"ui/compositor/layer_solid_color.h\"\n", "#include \"ui/compositor/scoped_layer_animation_settings.h\"\n"]}
     ],
     "wm/splitview/split_view_drag_indicators.cc": [
       {"after": "#include \"ash/shell.h\"\n", "before": "#include \"ash/wm/overview/overview_controller.h\"\n", "n": 1, "add": ["#include \"ash/strings/grit/ash_strings.h\"\n"]},
@@ -6682,6 +6732,9 @@
     ],
     "wm/tablet_mode/tablet_mode_multitask_menu.cc": [
       {"after": "#include \"ui/views/background.h\"\n", "before": "#include \"ui/views/layout/box_layout.h\"\n", "n": 1, "add": ["#include \"ui/views/highlight_border.h\"\n"]}
+    ],
+    "wm/tablet_mode/tablet_mode_multitask_menu.h": [
+      {"after": "#include \"ui/views/focus/native_view_focus_manager.h\"\n", "before": "#include \"ui/views/widget/widget.h\"\n", "n": 1, "add": ["#include \"ui/views/widget/unique_widget_ptr.h\"\n"]}
     ],
     "wm/tablet_mode/tablet_mode_window_manager_unittest.cc": [
       {"after": "#include \"ui/base/hit_test.h\"\n", "before": "#include \"ui/compositor/layer.h\"\n", "n": 1, "add": ["#include \"ui/base/mojom/window_show_state.mojom.h\"\n"]}

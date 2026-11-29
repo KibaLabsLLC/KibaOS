@@ -27,6 +27,12 @@
     "activity_reporter/activity_reporter_disabled.cc": [
       {"after": "#include \"components/activity_reporter/activity_reporter.h\"\n", "before": "#include \"components/update_client/network.h\"\n", "n": 1, "add": ["#include \"components/prefs/pref_service.h\"\n"]}
     ],
+    "activity_reporter/activity_reporter_impl.cc": [
+      {"after": "#include \"base/functional/callback_helpers.h\"\n", "before": "#include \"base/location.h\"\n", "n": 1, "add": ["#include \"base/memory/ref_counted.h\"\n"]}
+    ],
+    "activity_reporter/configurator.cc": [
+      {"after": "\n", "before": "#include \"base/containers/flat_map.h\"\n", "n": 1, "add": ["#include \"base/enterprise_util.h\"\n"]}
+    ],
     "activity_reporter/constants.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"components/activity_reporter/buildflags.h\"\n"]},
       {"after": "// Delegate to the internal constants header.\n", "before": "\n", "n": 1, "add": ["#include \"components/activity_reporter/internal/constants.h\"\n"]}
@@ -60,6 +66,12 @@
     ],
     "actor/public/mojom/actor_types_mojom_traits.h": [
       {"after": "#include \"components/actor/core/task_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/struct_traits.h\"\n", "n": 1, "add": ["#include \"components/actor/public/mojom/actor_types.mojom-shared.h\"\n"]}
+    ],
+    "actor/transport/actuation_transport_handler.cc": [
+      {"after": "#include \"base/functional/callback_helpers.h\"\n", "before": "#include \"base/logging.h\"\n", "n": 1, "add": ["#include \"base/notimplemented.h\"\n", "#include \"base/strings/string_number_conversions.h\"\n"]}
+    ],
+    "actor/transport/actuation_transport_handler.h": [
+      {"after": "\n", "before": "#include \"base/containers/flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "affiliations/core/browser/affiliation_backend_unittest.cc": [
       {"after": "#include \"base/time/clock.h\"\n", "before": "#include \"base/time/tick_clock.h\"\n", "n": 1, "add": ["#include \"base/test/run_until.h\"\n"]}
@@ -146,7 +158,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/android_autofill/browser/jni_headers/FormData_jni.h\"\n"]}
     ],
     "android_autofill/browser/form_field_data_android_bridge_impl.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/android_autofill/browser/jni_headers/FormFieldData_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/android_autofill/browser/jni_headers/FormFieldData_jni.h\"\n"]},
+      {"after": "#include \"base/android/scoped_java_ref.h\"\n", "before": "#include \"components/android_autofill/browser/select_option_android.h\"\n", "n": 1, "add": ["#include \"base/containers/span.h\"\n", "#include \"base/containers/to_vector.h\"\n"]}
     ],
     "android_autofill/browser/test_support/autofill_provider_test_helper.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/android_autofill/browser/test_support/jni_headers/AutofillProviderTestHelper_jni.h\"\n"]}
@@ -266,7 +279,8 @@
       {"after": "#include \"components/autofill/core/common/form_data.h\"\n", "before": "#include \"third_party/blink/public/platform/web_string.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/devtools/inspector_issue.mojom.h\"\n"]}
     ],
     "autofill/content/renderer/form_autofill_util.cc": [
-      {"after": "#include \"components/autofill/core/common/metrics_enums.h\"\n", "before": "#include \"components/autofill/core/common/unique_ids.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]}
+      {"after": "#include \"components/autofill/core/common/metrics_enums.h\"\n", "before": "#include \"components/autofill/core/common/unique_ids.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]},
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/autofill/content/renderer/custom_form_control_util.h\"\n", "n": 1, "add": ["#include \"components/autofill/content/renderer/synchronous_form_cache.h\"\n"]}
     ],
     "autofill/content/renderer/form_autofill_util.h": [
       {"after": "#include \"components/autofill/core/common/form_field_data.h\"\n", "before": "#include \"components/autofill/core/common/unique_ids.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]}
@@ -284,7 +298,8 @@
       {"after": "#include \"components/autofill/content/renderer/timing.h\"\n", "before": "#include \"components/autofill/core/common/unique_ids.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom.h\"\n"]}
     ],
     "autofill/content/renderer/form_submission_tracker_browsertest.cc": [
-      {"after": "#include \"components/autofill/core/common/form_data_test_api.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]}
+      {"after": "#include \"components/autofill/core/common/form_data_test_api.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]},
+      {"after": "#include \"base/task/single_thread_task_runner.h\"\n", "before": "#include \"base/test/gmock_callback_support.h\"\n", "n": 1, "add": ["#include \"base/test/run_until.h\"\n"]}
     ],
     "autofill/content/renderer/form_submission_tracker_test_api.h": [
       {"after": "#include \"components/autofill/content/renderer/form_submission_tracker.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]}
@@ -329,6 +344,12 @@
     ],
     "autofill/content/renderer/renderer_save_password_progress_logger_unittest.cc": [
       {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"components/autofill/core/common/unique_ids.h\"\n", "n": 1, "add": ["#include \"components/autofill/content/common/mojom/autofill_driver.mojom.h\"\n"]}
+    ],
+    "autofill/content/renderer/synchronous_form_cache.cc": [
+      {"after": "#include \"base/containers/map_util.h\"\n", "before": "#include \"base/functional/function_ref.h\"\n", "n": 1, "add": ["#include \"base/debug/dump_without_crashing.h\"\n", "#include \"base/feature_list.h\"\n", "#include \"base/types/optional_ref.h\"\n", "#include \"components/autofill/content/renderer/form_autofill_util.h\"\n", "#include \"components/autofill/core/common/autofill_features.h\"\n"]}
+    ],
+    "autofill/content/renderer/synchronous_form_cache.h": [
+      {"after": "\n", "before": "#include \"base/functional/function_ref.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"base/types/optional_ref.h\"\n", "#include \"components/autofill/content/renderer/form_autofill_util.h\"\n"]}
     ],
     "autofill/core/browser/actor/actor_form_filling_service_impl.cc": [
       {"after": "#include \"components/autofill/core/browser/integrators/actor/actor_form_filling_types.h\"\n", "before": "#include \"components/autofill/core/browser/logging/log_manager.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/integrators/optimization_guide/autofill_optimization_guide_decider.h\"\n"]},
@@ -617,6 +638,9 @@
     "autofill/core/browser/filling/filling_product.cc": [
       {"after": "#include \"base/android/scoped_java_ref.h\"\n", "before": "#endif  // BUILDFLAG(IS_ANDROID)\n", "n": 1, "add": ["#include \"components/autofill/android/main_autofill_jni_headers/FillingProductBridge_jni.h\"\n"]}
     ],
+    "autofill/core/browser/filling/form_autofill_history_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/to_vector.h\"\n"]}
+    ],
     "autofill/core/browser/filling/form_filler.cc": [
       {"after": "#include \"components/autofill/core/common/logging/log_macros.h\"\n", "before": "#include \"components/autofill/core/common/signatures.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/mojom/autofill_types.mojom-shared.h\"\n"]}
     ],
@@ -704,7 +728,8 @@
       {"after": "#include \"base/feature_list.h\"\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
     ],
     "autofill/core/browser/form_structure_rationalization_engine.h": [
-      {"after": "#include \"components/autofill/core/browser/autofill_field.h\"\n", "before": "#include \"components/autofill/core/browser/field_types.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/country_type.h\"\n"]}
+      {"after": "#include \"components/autofill/core/browser/autofill_field.h\"\n", "before": "#include \"components/autofill/core/browser/field_types.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/country_type.h\"\n"]},
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/memory/raw_span.h\"\n", "n": 1, "add": ["#include \"base/feature.h\"\n", "#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "autofill/core/browser/form_structure_rationalizer.cc": [
       {"after": "#include \"components/autofill/core/browser/logging/log_manager.h\"\n", "before": "#include \"components/autofill/core/common/autofill_features.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/proto/server.pb.h\"\n"]}
@@ -824,14 +849,16 @@
       {"after": "#include \"components/autofill/core/browser/geo/mock_alternative_state_name_map_updater.h\"\n", "before": "#include \"components/autofill/core/browser/test_utils/autofill_test_util.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/proto/states.pb.h\"\n"]}
     ],
     "autofill/core/browser/geo/autofill_country.cc": [
-      {"after": "#include \"components/autofill/core/common/logging/log_buffer.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n", "#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/uloc.h\"\n", "#include \"third_party/icu/source/common/unicode/urename.h\"\n", "#include \"third_party/icu/source/common/unicode/utypes.h\"\n", "#include \"third_party/libaddressinput/messages.h\"\n", "#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_field.h\"\n", "#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_metadata.h\"\n"]}
+      {"after": "#include \"components/autofill/core/common/logging/log_buffer.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n", "#include \"third_party/icu/source/common/unicode/locid.h\"\n", "#include \"third_party/icu/source/common/unicode/uloc.h\"\n", "#include \"third_party/icu/source/common/unicode/urename.h\"\n", "#include \"third_party/icu/source/common/unicode/utypes.h\"\n", "#include \"third_party/libaddressinput/messages.h\"\n", "#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_field.h\"\n", "#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_metadata.h\"\n"]},
+      {"after": "#include \"base/containers/fixed_flat_map.h\"\n", "before": "#include \"base/containers/map_util.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "autofill/core/browser/geo/autofill_country_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#if defined(ANDROID)\n", "n": 1, "add": ["#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_field.h\"\n", "#include \"third_party/libaddressinput/src/cpp/include/libaddressinput/address_metadata.h\"\n"]}
     ],
     "autofill/core/browser/geo/country_data.cc": [
       {"after": "\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/check.h\"\n", "#include \"base/compiler_specific.h\"\n"]},
-      {"after": "#include \"base/memory/singleton.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n"]}
+      {"after": "#include \"base/memory/singleton.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/locid.h\"\n"]},
+      {"after": "#include \"base/containers/fixed_flat_map.h\"\n", "before": "#include \"base/containers/map_util.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n", "#include \"base/containers/span.h\"\n", "#include \"base/containers/to_vector.h\"\n"]}
     ],
     "autofill/core/browser/geo/country_data.h": [
       {"after": "#include \"base/containers/fixed_flat_map.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/containers/fixed_flat_set.h\"\n", "#include \"base/containers/flat_map.h\"\n"]}
@@ -1299,6 +1326,9 @@
     "autofill/core/browser/policy/autofill_gen_ai_settings_policy_handler_unittest.cc": [
       {"after": "#include \"components/policy/core/common/policy_types.h\"\n", "before": "#include \"components/prefs/pref_value_map.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants.h\"\n"]}
     ],
+    "autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager.cc": [
+      {"after": "#include \"base/version_info/version_info.h\"\n", "before": "#include \"components/autofill/core/browser/autofill_type.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/at_memory/at_memory_enablement_util.h\"\n"]}
+    ],
     "autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager_unittest.cc": [
       {"after": "#include \"components/autofill/core/browser/webdata/mock_autofill_webdata_service.h\"\n", "before": "#include \"components/autofill/core/common/autofill_features.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/common/autofill_debug_features.h\"\n"]},
       {"after": "#include \"components/autofill/core/common/html_field_types.h\"\n", "before": "#include \"components/prefs/testing_pref_service.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/feature_registry/feature_registration.h\"\n", "#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n", "#include \"components/personal_context/core/mock_personal_context_eligibility_service.h\"\n", "#include \"components/personal_context/core/personal_context_prefs.h\"\n"]}
@@ -1359,6 +1389,9 @@
     ],
     "autofill/core/browser/suggestions/payments/credit_card_suggestion_generator.cc": [
       {"after": "#include \"components/feature_engagement/public/feature_constants.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
+    ],
+    "autofill/core/browser/suggestions/payments/credit_card_suggestion_generator.h": [
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/memory/raw_span.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ref.h\"\n"]}
     ],
     "autofill/core/browser/suggestions/payments/credit_card_suggestion_generator_unittest.cc": [
       {"after": "#include \"components/feature_engagement/public/feature_constants.h\"\n", "before": "#include \"components/sync/test/test_sync_service.h\"\n", "n": 1, "add": ["#include \"components/grit/components_scaled_resources.h\"\n", "#include \"components/strings/grit/components_strings.h\"\n"]},
@@ -1783,7 +1816,8 @@
       {"after": "#include \"components/signin/public/base/signin_switches.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
     ],
     "bookmarks/browser/bookmark_model_unittest.cc": [
-      {"after": "#include \"base/uuid.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/android_buildflags.h\"\n"]}
+      {"after": "#include \"base/uuid.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/android_buildflags.h\"\n"]},
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"third_party/abseil-cpp/absl/container/flat_hash_set.h\"\n", "n": 1, "add": ["#include \"ui/base/models/tree_node_iterator.h\"\n"]}
     ],
     "bookmarks/browser/bookmark_node.cc": [
       {"after": "#include \"components/bookmarks/common/bookmark_features.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
@@ -1823,6 +1857,19 @@
     ],
     "breadcrumbs/core/application_breadcrumbs_not_user_action_unittest.cc": [
       {"after": "\n", "before": "#include \"testing/platform_test.h\"\n", "n": 1, "add": ["#include \"components/breadcrumbs/core/application_breadcrumbs_not_user_action_test.inc\"\n"]}
+    ],
+    "browser_actuator/internal/browser_actuator_service_impl.cc": [
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n", "#include \"base/functional/bind.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/browser_actuator/internal/browser_actuator_service_impl.h\"\n", "n": 1, "add": ["#include \"components/browser_actuator/public/features.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/browser_actuator/public/features.h\"\n", "n": 1, "add": ["#include \"components/signin/public/base/oauth_consumer_id.h\"\n", "#include \"components/signin/public/identity_manager/identity_manager.h\"\n", "#include \"net/traffic_annotation/network_traffic_annotation.h\"\n", "#include \"services/network/public/cpp/shared_url_loader_factory.h\"\n", "#include \"url/gurl.h\"\n"]}
+    ],
+    "browser_actuator/internal/browser_actuator_service_impl.h": [
+      {"after": "\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/memory/scoped_refptr.h\"\n"]}
+    ],
+    "browser_actuator/internal/browser_actuator_service_impl_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n", "#include \"base/test/task_environment.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/browser_actuator/internal/browser_actuator_service_impl.h\"\n", "n": 1, "add": ["#include \"components/browser_actuator/public/features.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/browser_actuator/public/features.h\"\n", "n": 1, "add": ["#include \"components/signin/public/identity_manager/identity_test_environment.h\"\n", "#include \"services/network/public/cpp/weak_wrapper_shared_url_loader_factory.h\"\n", "#include \"services/network/test/test_url_loader_factory.h\"\n", "#include \"testing/gmock/include/gmock/gmock.h\"\n"]}
     ],
     "browser_apis/bookmarks/bookmark_event_translator.h": [
       {"after": "#include \"base/uuid.h\"\n", "before": "#include \"components/browser_apis/bookmarks/bookmarks_view.h\"\n", "n": 1, "add": ["#include \"components/browser_apis/bookmarks/bookmarks_api.mojom.h\"\n"]}
@@ -1991,7 +2038,8 @@
     ],
     "browser_ui/accessibility/android/font_size_prefs_android.cc": [
       {"after": "#include \"components/prefs/pref_service.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/user_prefs/user_prefs.h\"\n", "#include \"content/public/browser/android/browser_context_handle.h\"\n", "#include \"content/public/browser/browser_context.h\"\n"]},
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/browser_ui/accessibility/android/accessibility_jni_headers/FontSizePrefs_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/browser_ui/accessibility/android/accessibility_jni_headers/FontSizePrefs_jni.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/prefs/android/pref_service_android.h\"\n", "n": 1, "add": ["#include \"base/functional/bind.h\"\n"]}
     ],
     "browser_ui/accessibility/android/font_size_prefs_android.h": [
       {"after": "\n", "before": "namespace browser_ui {\n", "n": 1, "add": ["#include \"base/android/scoped_java_ref.h\"\n", "#include \"base/memory/raw_ptr.h\"\n"]}
@@ -2067,7 +2115,9 @@
     ],
     "browsing_data/content/browsing_data_quota_helper_impl.cc": [
       {"after": "#include \"components/browsing_data/content/browsing_data_helper.h\"\n", "before": "#include \"content/public/browser/browser_thread.h\"\n", "n": 1, "add": ["#include \"content/public/browser/browser_context.h\"\n", "#include \"content/public/browser/browser_task_traits.h\"\n"]},
-      {"after": "#include \"third_party/blink/public/common/storage_key/storage_key.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/quota/quota_types.mojom.h\"\n"]}
+      {"after": "#include \"third_party/blink/public/common/storage_key/storage_key.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/quota/quota_types.mojom.h\"\n"]},
+      {"after": "#include \"base/functional/concurrent_callbacks.h\"\n", "before": "#include \"base/memory/weak_ptr.h\"\n", "n": 1, "add": ["#include \"base/notreached.h\"\n"]},
+      {"after": "#include \"content/public/browser/storage_partition.h\"\n", "before": "#include \"mojo/public/cpp/bindings/callback_helpers.h\"\n", "n": 1, "add": ["#include \"storage/browser/quota/quota_manager.h\"\n"]}
     ],
     "browsing_data/content/browsing_data_quota_helper_impl.h": [
       {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"components/browsing_data/content/browsing_data_quota_helper.h\"\n", "n": 1, "add": ["#include \"base/memory/weak_ptr.h\"\n"]},
@@ -2932,7 +2982,8 @@
     "content_settings/renderer/content_settings_agent_impl_browsertest.cc": [
       {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/test/metrics/histogram_tester.h\"\n", "n": 1, "add": ["#include \"base/run_loop.h\"\n"]},
       {"after": "#include \"base/test/metrics/histogram_tester.h\"\n", "before": "#include \"base/test/scoped_feature_list.h\"\n", "n": 1, "add": ["#include \"base/test/run_until.h\"\n"]},
-      {"after": "#include \"third_party/blink/public/common/navigation/navigation_params.h\"\n", "before": "#include \"third_party/blink/public/platform/browser_interface_broker_proxy.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/loader/code_cache.mojom.h\"\n"]}
+      {"after": "#include \"third_party/blink/public/common/navigation/navigation_params.h\"\n", "before": "#include \"third_party/blink/public/platform/browser_interface_broker_proxy.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/loader/code_cache.mojom.h\"\n"]},
+      {"after": "#include \"content/public/test/render_view_test.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/self_owned_receiver.h\"\n"]}
     ],
     "contextual_cueing/contextual_cueing_utils.cc": [
       {"after": "#include \"base/no_destructor.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
@@ -3110,7 +3161,8 @@
       {"after": "#include \"content/public/common/content_descriptors.h\"\n", "before": "\n", "n": 1, "add": ["#include \"partition_alloc/oom.h\"\n", "#include \"third_party/breakpad/breakpad/src/client/linux/crash_generation/crash_generation_client.h\"\n", "#include \"third_party/breakpad/breakpad/src/client/linux/handler/exception_handler.h\"\n", "#include \"third_party/breakpad/breakpad/src/client/linux/minidump_writer/directory_reader.h\"\n", "#include \"third_party/breakpad/breakpad/src/common/linux/linux_libc_support.h\"\n", "#include \"third_party/breakpad/breakpad/src/common/memory_allocator.h\"\n", "#include \"third_party/lss/linux_syscall_support.h\"\n"]}
     ],
     "crash/core/app/crash_export_thunks.cc": [
-      {"after": "#include \"components/crash/core/app/crashpad.h\"\n", "before": "#include \"third_party/crashpad/crashpad/client/crashpad_client.h\"\n", "n": 1, "add": ["#include \"components/crash/core/app/dump_hung_process_with_ptype.h\"\n"]}
+      {"after": "#include \"components/crash/core/app/crashpad.h\"\n", "before": "#include \"third_party/crashpad/crashpad/client/crashpad_client.h\"\n", "n": 1, "add": ["#include \"components/crash/core/app/dump_hung_process_with_ptype.h\"\n"]},
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/process/process.h\"\n"]}
     ],
     "crash/core/app/crashpad.cc": [
       {"after": "#include \"base/time/time.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
@@ -3176,7 +3228,9 @@
       {"after": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/credentialmanagement/credential_manager.mojom.h\"\n"]}
     ],
     "critical_actions/core/browser/critical_action_service.cc": [
-      {"after": "#include \"components/critical_actions/core/browser/features.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/page_transition_types.h\"\n"]}
+      {"after": "#include \"components/critical_actions/core/browser/features.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/page_transition_types.h\"\n"]},
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/logging.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n"]},
+      {"after": "#include \"base/notreached.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"base/strings/strcat.h\"\n"]}
     ],
     "critical_actions/core/browser/critical_action_types.cc": [
       {"after": "#include \"base/values.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
@@ -3473,7 +3527,8 @@
       {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/strings/grit/components_branded_strings.h\"\n", "#include \"components/strings/grit/components_strings.h\"\n"]}
     ],
     "device_signals/core/browser/android/android_signals_collector_unittest.cc": [
-      {"after": "#include \"components/policy/core/common/cloud/mock_cloud_policy_store.h\"\n", "before": "#include \"components/safe_browsing/android/safe_browsing_api_handler_bridge.h\"\n", "n": 1, "add": ["#include \"components/policy/proto/device_management_backend.pb.h\"\n"]}
+      {"after": "#include \"components/policy/core/common/cloud/mock_cloud_policy_store.h\"\n", "before": "#include \"components/safe_browsing/android/safe_browsing_api_handler_bridge.h\"\n", "n": 1, "add": ["#include \"components/policy/proto/device_management_backend.pb.h\"\n"]},
+      {"after": "#include \"base/android/android_info.h\"\n", "before": "#include \"base/android/device_info_test_support.h\"\n", "n": 1, "add": ["#include \"base/android/device_info.h\"\n"]}
     ],
     "device_signals/core/browser/browser_utils.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
@@ -3506,6 +3561,11 @@
     "device_signals/core/browser/system_signals_service_host.h": [
       {"after": "#include \"base/observer_list_types.h\"\n", "before": "#include \"components/keyed_service/core/keyed_service.h\"\n", "n": 1, "add": ["#include \"components/device_signals/core/common/mojom/system_signals.mojom-forward.h\"\n"]}
     ],
+    "device_signals/core/browser/user_permission_service_impl_unittest.cc": [
+      {"after": "#include \"base/test/scoped_feature_list.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"base/test/task_environment.h\"\n"]},
+      {"after": "#include \"components/device_signals/core/browser/pref_names.h\"\n", "before": "#include \"components/device_signals/core/browser/user_permission_service.h\"\n", "n": 1, "add": ["#include \"components/device_signals/core/browser/user_delegate.h\"\n"]},
+      {"after": "#include \"components/policy/core/common/management/scoped_management_service_override_for_testing.h\"\n", "before": "#include \"components/policy/core/common/policy_types.h\"\n", "n": 1, "add": ["#include \"components/prefs/pref_registry.h\"\n", "#include \"components/prefs/pref_service.h\"\n"]}
+    ],
     "device_signals/core/browser/win/win_signals_collector.cc": [
       {"after": "#include \"components/device_signals/core/browser/user_permission_service.h\"\n", "before": "#include \"components/device_signals/core/common/win/win_types.h\"\n", "n": 1, "add": ["#include \"components/device_signals/core/common/mojom/system_signals.mojom.h\"\n"]}
     ],
@@ -3521,8 +3581,14 @@
     "device_signals/core/common/signals_features.h": [
       {"after": "#include \"base/feature_list.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/metrics/field_trial_params.h\"\n"]}
     ],
+    "discardable_memory/client/client_discardable_shared_memory_manager.cc": [
+      {"after": "#include \"base/memory_coordinator/utils.h\"\n", "before": "#include \"base/numerics/checked_math.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n", "#include \"base/metrics/histogram_macros.h\"\n"]}
+    ],
     "discardable_memory/client/client_discardable_shared_memory_manager.h": [
       {"after": "#include \"components/discardable_memory/common/discardable_shared_memory_heap.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_remote.h\"\n", "n": 1, "add": ["#include \"components/discardable_memory/public/mojom/discardable_shared_memory_manager.mojom.h\"\n"]}
+    ],
+    "discardable_memory/client/client_discardable_shared_memory_manager_unittest.cc": [
+      {"after": "#include \"base/task/single_thread_task_runner.h\"\n", "before": "#include \"base/test/bind.h\"\n", "n": 1, "add": ["#include \"base/test/metrics/histogram_tester.h\"\n"]}
     ],
     "discardable_memory/common/discardable_shared_memory_heap.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n"]}
@@ -3614,7 +3680,8 @@
       {"after": "#include \"net/base/io_buffer.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track.h\"\n"]}
     ],
     "download/internal/common/download_file_unittest.cc": [
-      {"after": "#include \"components/download/public/common/mock_input_stream.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"components/services/quarantine/public/mojom/quarantine.mojom.h\"\n"]}
+      {"after": "#include \"components/download/public/common/mock_input_stream.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"components/services/quarantine/public/mojom/quarantine.mojom.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "download/internal/common/download_item_impl.cc": [
       {"after": "#include \"services/network/public/cpp/shared_url_loader_factory.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track.h\"\n"]}
@@ -4243,6 +4310,9 @@
     "enterprise/device_trust/core/attestation/crypto_utility.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/enterprise/device_trust/core/attestation/proto/device_trust_attestation_ca.pb.h\"\n", "#include \"third_party/boringssl/src/include/openssl/rsa.h\"\n"]}
     ],
+    "enterprise/device_trust/core/attestation/google_keys.cc": [
+      {"after": "\n", "before": "#include <string>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "enterprise/device_trust/core/attestation/google_keys.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"components/enterprise/device_trust/core/attestation/proto/device_trust_google_key.pb.h\"\n", "#include \"components/enterprise/device_trust/core/attestation/proto/device_trust_interface.pb.h\"\n"]}
     ],
@@ -4260,6 +4330,9 @@
     "enterprise/idle/idle_timeout_policy_handler_unittest.cc": [
       {"after": "#include \"components/policy/core/common/policy_types.h\"\n", "before": "#include \"components/prefs/pref_value_map.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants.h\"\n"]},
       {"after": "#include \"components/prefs/pref_value_map.h\"\n", "before": "#include \"components/sync/base/pref_names.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
+    ],
+    "enterprise/net/content/enterprise_proxy_tab_helper.cc": [
+      {"after": "\n", "before": "#include <optional>\n", "n": 1, "add": ["#include \"components/enterprise/net/core/enterprise_proxy_error_service.h\"\n"]}
     ],
     "enterprise/net/core/enterprise_proxy_error_service_unittest.cc": [
       {"after": "#include \"components/signin/public/identity_manager/identity_test_environment.h\"\n", "before": "#include \"components/version_info/channel.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
@@ -4285,6 +4358,9 @@
     "enterprise/net/core/proxy_provisioning_domains_policy_handler_unittest.cc": [
       {"after": "#include \"components/policy/core/common/schema.h\"\n", "before": "#include \"components/prefs/pref_value_map.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants.h\"\n"]},
       {"after": "#include \"components/prefs/pref_value_map.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
+    ],
+    "enterprise/net/core/utils.cc": [
+      {"after": "#include \"components/enterprise/net/core/auth_scope_metadata.h\"\n", "before": "#include \"components/enterprise/net/core/features.h\"\n", "n": 1, "add": ["#include \"components/policy/core/common/values_util.h\"\n"]}
     ],
     "enterprise/network_header_injection/core/features.cc": [
       {"after": "\n", "before": "namespace enterprise_custom_headers {\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
@@ -4678,6 +4754,9 @@
     "favicon/core/favicon_backend_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
+    "favicon/core/favicon_database_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "favicon/core/favicon_handler_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/base/resource/resource_scale_factor.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n"]}
     ],
@@ -4709,6 +4788,9 @@
     ],
     "favicon_base/fallback_icon_style.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
+    ],
+    "favicon_base/favicon_types.h": [
+      {"after": "\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "favicon_base/favicon_util.cc": [
       {"after": "#include \"skia/ext/image_operations.h\"\n", "before": "#include \"ui/base/resource/resource_scale_factor.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkCanvas.h\"\n", "#include \"third_party/skia/include/core/SkImage.h\"\n"]}
@@ -5097,6 +5179,10 @@
       {"after": "#include \"components/fcm/crypto/fcm_decryption_result.h\"\n", "before": "#include \"google_apis/gcm/base/encryptor.h\"\n", "n": 1, "add": ["#include \"components/fcm/engine/chrome_build_info.h\"\n"]},
       {"after": "#include \"google_apis/gcm/base/encryptor.h\"\n", "before": "\n", "n": 1, "add": ["#include \"google_apis/gcm/engine/account_mapping.h\"\n", "#include \"net/base/ip_endpoint.h\"\n"]}
     ],
+    "gcm_driver/fake_gcm_client.h": [
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/functional/callback_forward.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]},
+      {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"base/observer_list.h\"\n", "n": 1, "add": ["#include \"base/timer/timer.h\"\n"]}
+    ],
     "gcm_driver/gcm_client.h": [
       {"after": "#include \"components/gcm_driver/registration_info.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"google_apis/gaia/core_account_id.h\"\n"]},
       {"after": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/proxy_resolving_socket.mojom-forward.h\"\n"]}
@@ -5123,7 +5209,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/gcm_driver/android/jni_headers/GCMDriver_jni.h\"\n"]}
     ],
     "gcm_driver/gcm_driver_desktop.cc": [
-      {"after": "#include \"components/os_crypt/async/common/encryptor.h\"\n", "before": "#include \"services/network/public/cpp/network_connection_tracker.h\"\n", "n": 1, "add": ["#include \"google_apis/gcm/engine/account_mapping.h\"\n", "#include \"net/base/ip_endpoint.h\"\n"]}
+      {"after": "#include \"components/os_crypt/async/common/encryptor.h\"\n", "before": "#include \"services/network/public/cpp/network_connection_tracker.h\"\n", "n": 1, "add": ["#include \"google_apis/gcm/engine/account_mapping.h\"\n", "#include \"net/base/ip_endpoint.h\"\n"]},
+      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/task/bind_post_task.h\"\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n"]}
     ],
     "gcm_driver/gcm_driver_desktop.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"base/time/time.h\"\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n"]},
@@ -5145,6 +5232,9 @@
     ],
     "gcm_driver/instance_id/fake_gcm_driver_for_instance_id.cc": [
       {"after": "#include \"components/gcm_driver/gcm_client.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/gcm_driver/gcm_connection_observer.h\"\n", "#include \"net/base/ip_endpoint.h\"\n"]}
+    ],
+    "gcm_driver/instance_id/fake_gcm_driver_for_instance_id.h": [
+      {"after": "#include \"base/files/file_path.h\"\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/memory/weak_ptr.h\"\n", "#include \"base/observer_list.h\"\n"]}
     ],
     "gcm_driver/instance_id/instance_id_android.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/gcm_driver/instance_id/android/jni_headers/InstanceIDBridge_jni.h\"\n"]}
@@ -5611,6 +5701,9 @@
     "image_fetcher/core/cache/image_cache_unittest.cc": [
       {"after": "#include \"components/image_fetcher/core/cache/image_metadata_store_leveldb.h\"\n", "before": "#include \"components/image_fetcher/core/image_fetcher_metrics_reporter.h\"\n", "n": 1, "add": ["#include \"components/image_fetcher/core/cache/proto/cached_image_metadata.pb.h\"\n"]}
     ],
+    "image_fetcher/core/cache/image_data_store_disk.cc": [
+      {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"components/image_fetcher/core/image_fetcher_metrics_reporter.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
+    ],
     "image_fetcher/core/cache/image_metadata_store_leveldb.cc": [
       {"after": "#include \"base/time/time.h\"\n", "before": "#include \"components/image_fetcher/core/image_fetcher_metrics_reporter.h\"\n", "n": 1, "add": ["#include \"components/image_fetcher/core/cache/proto/cached_image_metadata.pb.h\"\n"]}
     ],
@@ -5619,7 +5712,8 @@
     ],
     "image_fetcher/core/cached_image_fetcher.cc": [
       {"after": "\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/containers/span.h\"\n"]},
-      {"after": "#include \"components/image_fetcher/core/request_metadata.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]}
+      {"after": "#include \"components/image_fetcher/core/request_metadata.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]},
+      {"after": "#include \"base/functional/callback_helpers.h\"\n", "before": "#include \"base/memory/ref_counted_memory.h\"\n", "n": 1, "add": ["#include \"base/strings/string_view_util.h\"\n"]}
     ],
     "image_fetcher/core/cached_image_fetcher_unittest.cc": [
       {"after": "#include \"components/image_fetcher/core/cache/image_metadata_store_leveldb.h\"\n", "before": "#include \"components/image_fetcher/core/fake_image_decoder.h\"\n", "n": 1, "add": ["#include \"components/image_fetcher/core/cache/proto/cached_image_metadata.pb.h\"\n"]}
@@ -5704,6 +5798,9 @@
     ],
     "input/input_router.h": [
       {"after": "#include \"third_party/blink/public/common/input/web_input_event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/input/input_event_result.mojom-shared.h\"\n", "#include \"third_party/blink/public/mojom/input/input_handler.mojom.h\"\n", "#include \"third_party/blink/public/mojom/input/touch_event.mojom.h\"\n"]}
+    ],
+    "input/input_router_client.h": [
+      {"after": "#include \"third_party/blink/public/common/input/web_input_event.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/gfx/geometry/vector2d_f.h\"\n"]}
     ],
     "input/input_router_impl.cc": [
       {"after": "#include \"base/trace_event/trace_event.h\"\n", "before": "#include \"components/input/gesture_event_queue.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]},
@@ -5919,6 +6016,9 @@
     "language_detection/content/browser/content_language_detection_driver.h": [
       {"after": "#include \"base/supports_user_data.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"components/language_detection/content/common/language_detection.mojom.h\"\n"]}
     ],
+    "language_detection/content/renderer/language_detection_agent.h": [
+      {"after": "#include \"components/language_detection/content/renderer/language_detection_model_manager.h\"\n", "before": "#include \"third_party/blink/public/web/web_local_frame_observer.h\"\n", "n": 1, "add": ["#include \"content/public/renderer/render_frame_observer.h\"\n"]}
+    ],
     "language_detection/content/renderer/language_detection_model_manager.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"components/language_detection/core/language_detection_model.h\"\n", "n": 1, "add": ["#include \"components/language_detection/content/common/language_detection.mojom.h\"\n"]}
     ],
@@ -6120,7 +6220,8 @@
       {"after": "\n", "before": "#include \"components/security_state/core/security_state.h\"\n", "n": 1, "add": ["#include \"components/lookalikes/core/safety_tips.pb.h\"\n"]}
     ],
     "manta/anchovy/anchovy_proto_helper.cc": [
-      {"after": "#include \"components/manta/manta_service_callbacks.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/manta/proto/anchovy.pb.h\"\n"]}
+      {"after": "#include \"components/manta/manta_service_callbacks.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/manta/proto/anchovy.pb.h\"\n"]},
+      {"after": "#include \"base/functional/callback.h\"\n", "before": "#include \"base/strings/string_util.h\"\n", "n": 1, "add": ["#include \"base/logging.h\"\n"]}
     ],
     "manta/anchovy/anchovy_proto_helper.h": [
       {"after": "#include \"components/manta/manta_status.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/manta/proto/manta.pb.h\"\n"]}
@@ -6505,6 +6606,9 @@
     "memory_pressure/system_memory_pressure_evaluator_mac.cc": [
       {"after": "#include \"base/time/time.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/memory_pressure/multi_source_memory_pressure_monitor.h\"\n"]}
     ],
+    "memory_pressure/threshold_memory_pressure_evaluator.cc": [
+      {"after": "#if BUILDFLAG(IS_WIN)\n", "before": "#include \"base/metrics/histogram_macros.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n"]}
+    ],
     "memory_system/memory_system.cc": [
       {"after": "#include \"base/debug/crash_logging.h\"\n", "before": "#include \"base/feature_list.h\"\n", "n": 1, "add": ["#include \"base/debug/debugging_buildflags.h\"\n"]},
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/memory_system/memory_system_features.h\"\n", "n": 1, "add": ["#include \"components/gwp_asan/buildflags/buildflags.h\"\n"]},
@@ -6522,7 +6626,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/messages/android/jni_headers/MessageDispatcherBridge_jni.h\"\n"]}
     ],
     "messages/android/message_wrapper.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/messages/android/jni_headers/MessageWrapper_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/messages/android/jni_headers/MessageWrapper_jni.h\"\n"]},
+      {"after": "#include \"content/public/browser/web_contents.h\"\n", "before": "#include \"third_party/jni_zero/jni_zero.h\"\n", "n": 1, "add": ["#include \"ui/android/window_android.h\"\n"]}
     ],
     "messages/android/message_wrapper.h": [
       {"after": "#include \"components/messages/android/message_enums.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n"]}
@@ -6612,6 +6717,9 @@
     ],
     "metrics/content/gpu_metrics_provider.cc": [
       {"after": "#include \"gpu/config/gpu_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
+    ],
+    "metrics/content/gpu_metrics_provider.h": [
+      {"after": "\n", "before": "#include \"components/metrics/cached_metrics_provider.h\"\n", "n": 1, "add": ["#include \"components/metrics/metrics_provider.h\"\n"]}
     ],
     "metrics/cpu_metrics_provider.cc": [
       {"after": "#include \"base/system/sys_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
@@ -6711,7 +6819,8 @@
     ],
     "metrics/file_metrics_provider_unittest.cc": [
       {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/chrome_user_metrics_extension.pb.h\"\n", "#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/chrome_user_metrics_extension.pb.h\"\n", "#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]},
+      {"after": "#include \"base/functional/callback_helpers.h\"\n", "before": "#include \"base/memory/raw_span.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "metrics/histogram_child_process.h": [
       {"after": "\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"components/metrics/public/mojom/histogram_fetcher.mojom-forward.h\"\n"]}
@@ -6733,6 +6842,9 @@
     ],
     "metrics/log_decoder_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"third_party/zlib/google/compression_utils.h\"\n", "n": 1, "add": ["#include \"third_party/metrics_proto/chrome_user_metrics_extension.pb.h\"\n"]}
+    ],
+    "metrics/mapping/metrics_name_mapper.cc": [
+      {"after": "#include \"base/metrics/field_trial_params.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"base/strings/string_util.h\"\n"]}
     ],
     "metrics/mapping/metrics_name_mapper.h": [
       {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/metrics/mapping/metrics_name_mapping.pb.h\"\n"]}
@@ -6781,7 +6893,8 @@
       {"after": "#include \"components/metrics/motherboard.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
     ],
     "metrics/motherboard_metrics_provider.h": [
-      {"after": "#include \"components/metrics/motherboard.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
+      {"after": "#include \"components/metrics/motherboard.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]},
+      {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"components/metrics/cached_metrics_provider.h\"\n", "n": 1, "add": ["#include \"components/metrics/metrics_provider.h\"\n"]}
     ],
     "metrics/motherboard_metrics_provider_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
@@ -6915,6 +7028,9 @@
     "metrics/structured/mojom/mojom_traits_unittest.cc": [
       {"after": "#include \"components/metrics/structured/event.h\"\n", "before": "#include \"components/metrics/structured/mojom/event_mojom_traits.h\"\n", "n": 1, "add": ["#include \"components/metrics/structured/mojom/event.mojom.h\"\n"]}
     ],
+    "metrics/structured/project_validator.cc": [
+      {"after": "\n", "before": "#include \"base/types/to_address.h\"\n", "n": 1, "add": ["#include \"components/metrics/structured/enums.h\"\n", "#include \"project_validator.h\"\n"]}
+    ],
     "metrics/structured/project_validator.h": [
       {"after": "#include \"components/metrics/structured/event_validator.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/structured_data.pb.h\"\n"]}
     ],
@@ -6942,7 +7058,8 @@
       {"after": "#include \"components/metrics/unsent_log_store.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/chrome_user_metrics_extension.pb.h\"\n"]}
     ],
     "metrics/structured/structured_metrics_service_unittest.cc": [
-      {"after": "#include \"components/metrics/structured/reporting/structured_metrics_reporting_service.h\"\n", "before": "#include \"components/metrics/structured/structured_metrics_client.h\"\n", "n": 1, "add": ["#include \"components/metrics/structured/structured_events.h\"\n"]}
+      {"after": "#include \"components/metrics/structured/reporting/structured_metrics_reporting_service.h\"\n", "before": "#include \"components/metrics/structured/structured_metrics_client.h\"\n", "n": 1, "add": ["#include \"components/metrics/structured/structured_events.h\"\n"]},
+      {"after": "#include \"components/metrics/unsent_log_store.h\"\n", "before": "#include \"components/metrics/unsent_log_store_metrics.h\"\n", "n": 1, "add": ["#include \"components/metrics/unsent_log_store_metrics_impl.h\"\n"]}
     ],
     "metrics/structured/test/test_event_storage.h": [
       {"after": "#include \"components/metrics/structured/lib/event_storage.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/metrics/structured/proto/event_storage.pb.h\"\n", "#include \"third_party/metrics_proto/structured_data.pb.h\"\n"]}
@@ -6953,6 +7070,13 @@
     "metrics/system_profile_user_stream.cc": [
       {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]},
       {"after": "#include \"base/numerics/safe_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/crash/core/common/shared_memory_user_stream_writer.h\"\n"]}
+    ],
+    "metrics/system_profile_user_stream.h": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/memory/read_only_shared_memory_region.h\"\n", "#include \"base/no_destructor.h\"\n", "#include \"base/sequence_checker.h\"\n", "#include \"components/crash/core/common/shared_memory_user_stream_writer.h\"\n"]}
+    ],
+    "metrics/system_profile_user_stream_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/memory/read_only_shared_memory_region.h\"\n"]},
+      {"after": "#include \"base/test/metrics/histogram_tester.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/crash/core/common/shared_memory_user_stream_reader.h\"\n"]}
     ],
     "metrics/test/test_metrics_log_uploader.h": [
       {"after": "#include \"components/metrics/metrics_log_uploader.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/reporting_info.pb.h\"\n"]}
@@ -6974,6 +7098,9 @@
     ],
     "metrics/ui/screen_info_metrics_provider.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"ui/display/display.h\"\n", "n": 1, "add": ["#include \"third_party/metrics_proto/system_profile.pb.h\"\n"]}
+    ],
+    "metrics/ui/screen_info_metrics_provider.h": [
+      {"after": "\n", "before": "#include \"components/metrics/cached_metrics_provider.h\"\n", "n": 1, "add": ["#include \"components/metrics/metrics_provider.h\"\n"]}
     ],
     "metrics/ui/screen_info_metrics_provider_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/geometry/size.h\"\n", "n": 1, "add": ["#include \"third_party/metrics_proto/chrome_user_metrics_extension.pb.h\"\n"]}
@@ -7025,6 +7152,9 @@
     ],
     "mirroring/service/fake_video_capture_host.cc": [
       {"after": "#include \"media/base/video_frame.h\"\n", "before": "#include \"media/cast/test/utility/video_utility.h\"\n", "n": 1, "add": ["#include \"media/capture/mojom/video_capture_buffer.mojom.h\"\n", "#include \"media/capture/mojom/video_capture_types.mojom.h\"\n"]}
+    ],
+    "mirroring/service/media_remoter.h": [
+      {"after": "#include \"base/functional/callback_forward.h\"\n", "before": "#include \"base/memory/raw_ref.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "mirroring/service/media_remoter_unittest.cc": [
       {"after": "#include \"base/time/default_tick_clock.h\"\n", "before": "#include \"components/mirroring/service/mirror_settings.h\"\n", "n": 1, "add": ["#include \"components/mirroring/mojom/cast_message_channel.mojom.h\"\n", "#include \"components/mirroring/mojom/session_parameters.mojom.h\"\n"]}
@@ -7521,6 +7651,9 @@
       {"after": "\n", "before": "#include \"components/omnibox/browser/autocomplete_scheme_classifier.h\"\n", "n": 1, "add": ["#include \"base/android/jni_android.h\"\n", "#include \"base/android/scoped_java_ref.h\"\n"]},
       {"after": "#include \"components/omnibox/browser/autocomplete_scheme_classifier.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/omnibox/browser/scheme_classifier_jni/AutocompleteSchemeClassifier_jni.h\"\n"]}
     ],
+    "omnibox/browser/autocomplete_scheme_classifier_android.h": [
+      {"after": "\n", "before": "#include <jni.h>\n", "n": 1, "add": ["#include \"base/android/scoped_java_ref.h\"\n"]}
+    ],
     "omnibox/browser/autocomplete_scoring_model_executor.cc": [
       {"after": "#include \"base/notreached.h\"\n", "before": "#include \"third_party/tflite_support/src/tensorflow_lite_support/cc/task/core/task_utils.h\"\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/c/common.h\"\n"]}
     ],
@@ -7782,12 +7915,21 @@
     "omnibox/browser/omnibox_text_util_unittest.cc": [
       {"after": "#include \"components/contextual_tasks/public/features.h\"\n", "before": "#include \"components/omnibox/browser/autocomplete_controller.h\"\n", "n": 1, "add": ["#include \"components/dom_distiller/core/url_constants.h\"\n", "#include \"components/dom_distiller/core/url_utils.h\"\n"]}
     ],
+    "omnibox/browser/omnibox_triggered_feature_service.cc": [
+      {"after": "\n", "before": "#include \"components/omnibox/browser/omnibox_triggered_feature_service.h\"\n", "n": 1, "add": ["#include \"omnibox_triggered_feature_service.h\"\n"]},
+      {"after": "\n", "before": "#include \"omnibox_triggered_feature_service.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_functions.h\"\n"]}
+    ],
+    "omnibox/browser/omnibox_triggered_feature_service.h": [
+      {"after": "\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"components/omnibox/browser/autocomplete_match.h\"\n"]}
+    ],
     "omnibox/browser/omnibox_triggered_feature_service_unittest.cc": [
       {"after": "\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"base/test/metrics/histogram_tester.h\"\n", "#include \"components/omnibox/browser/autocomplete_match.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/omnibox_event.pb.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/omnibox_event.pb.h\"\n"]},
+      {"after": "\n", "before": "#include \"components/omnibox/browser/omnibox_triggered_feature_service.h\"\n", "n": 1, "add": ["#include \"omnibox_triggered_feature_service.h\"\n"]}
     ],
     "omnibox/browser/omnibox_url_emphasizer.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/omnibox/browser/scheme_classifier_jni/OmniboxUrlEmphasizer_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/omnibox/browser/scheme_classifier_jni/OmniboxUrlEmphasizer_jni.h\"\n"]},
+      {"after": "\n", "before": "#include <stdint.h>\n", "n": 1, "add": ["#include \"base/android/jni_array.h\"\n", "#include \"base/android/jni_string.h\"\n", "#include \"base/android/scoped_java_ref.h\"\n"]}
     ],
     "omnibox/browser/omnibox_word_boundary.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/omnibox/browser/scheme_classifier_jni/OmniboxWordBoundary_jni.h\"\n"]}
@@ -7890,7 +8032,8 @@
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/metrics_proto/omnibox_event.pb.h\"\n", "#include \"third_party/metrics_proto/omnibox_focus_type.pb.h\"\n", "#include \"third_party/omnibox_proto/suggest_inventory.pb.h\"\n"]}
     ],
     "omnibox/browser/suggest_template_info_mojo_utils.cc": [
-      {"after": "#include \"components/omnibox/browser/autocomplete_match.h\"\n", "before": "#include \"components/omnibox/browser/fusebox_action_mojo_utils.h\"\n", "n": 1, "add": ["#include \"components/omnibox/browser/autocomplete_match_type.h\"\n", "#include \"components/omnibox/browser/fusebox_action.mojom.h\"\n"]}
+      {"after": "#include \"components/omnibox/browser/autocomplete_match.h\"\n", "before": "#include \"components/omnibox/browser/fusebox_action_mojo_utils.h\"\n", "n": 1, "add": ["#include \"components/omnibox/browser/autocomplete_match_type.h\"\n", "#include \"components/omnibox/browser/fusebox_action.mojom.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/strings/utf_string_conversions.h\"\n", "n": 1, "add": ["#include \"base/containers/to_vector.h\"\n"]}
     ],
     "omnibox/browser/suggest_template_info_mojo_utils.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"components/omnibox/browser/suggest_template_info.mojom.h\"\n"]}
@@ -8168,7 +8311,8 @@
       {"after": "#include \"services/service_manager/public/cpp/interface_provider.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h\"\n"]}
     ],
     "optimization_guide/content/browser/no_response_ai_page_content_agent.h": [
-      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom-test-utils.h\"\n", "#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h\"\n"]}
+      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom-test-utils.h\"\n", "#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h\"\n"]},
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver_set.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/receiver.h\"\n"]}
     ],
     "optimization_guide/content/browser/page_content_image_extractor.cc": [
       {"after": "#include \"services/service_manager/public/cpp/interface_provider.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h\"\n"]}
@@ -8490,10 +8634,12 @@
     ],
     "optimization_guide/core/model_execution/android/model_broker_android.h": [
       {"after": "#include \"components/optimization_guide/core/model_execution/usage_tracker.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_receiver.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/model_execution.pb.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom.h\"\n"]},
-      {"after": "#include \"services/on_device_model/on_device_model_mojom_impl.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/download_observer.mojom.h\"\n", "#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]}
+      {"after": "#include \"services/on_device_model/on_device_model_mojom_impl.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/download_observer.mojom.h\"\n", "#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]},
+      {"after": "#include \"base/feature_list.h\"\n", "before": "#include \"base/functional/callback_forward.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/delivery/optimization_guide_model_provider.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/android/model_broker_android_unittest.cc": [
-      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_model_adaptation_loader.h\"\n"]}
+      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_model_adaptation_loader.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_prefs.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/test/fake_model_assets.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/component_download_observer.h": [
       {"after": "#include \"mojo/public/cpp/bindings/remote_set.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/download_observer.mojom.h\"\n"]}
@@ -8539,10 +8685,14 @@
     ],
     "optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager.cc": [
       {"after": "#include \"base/version.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/component_download_observer.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]},
-      {"after": "#include \"components/optimization_guide/core/model_execution/manifest_broker/manifest.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n", "#include \"components/optimization_guide/core/model_execution/model_execution_util.h\"\n"]}
+      {"after": "#include \"components/optimization_guide/core/model_execution/manifest_broker/manifest.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n", "#include \"components/optimization_guide/core/model_execution/model_execution_util.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_prefs.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_features.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager.h": [
       {"after": "#include \"components/optimization_guide/core/optimization_guide_features.h\"\n", "before": "#include \"components/prefs/pref_change_registrar.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/manifest.pb.h\"\n"]}
+    ],
+    "optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager_delegate.h": [
+      {"after": "#include \"base/byte_size.h\"\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"base/callback_list.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager_unittest.cc": [
       {"after": "#include \"components/optimization_guide/core/model_execution/manifest_broker/test/test_manifest_asset_manager_component_state.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]},
@@ -8671,18 +8821,22 @@
     ],
     "optimization_guide/core/model_execution/on_device_execution.cc": [
       {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/notimplemented.h\"\n"]},
-      {"after": "#include \"base/uuid.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/multimodal_message.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_util.h\"\n"]}
+      {"after": "#include \"base/uuid.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/multimodal_message.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_util.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/repetition_checker.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/substitution.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_features.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/on_device_execution.h": [
       {"after": "#include \"base/functional/callback_forward.h\"\n", "before": "#include \"base/memory/weak_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory/scoped_refptr.h\"\n"]},
       {"after": "#include \"components/optimization_guide/core/model_execution/on_device_context.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_telemetry_logger.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_model_feature_adapter.h\"\n"]},
-      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]}
+      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]},
+      {"after": "#include \"base/memory/weak_ptr.h\"\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/timer/timer.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/repetition_checker.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/response_parser.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/substitution.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/on_device_features.h": [
       {"after": "#include \"base/containers/enum_set.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/model_execution.pb.h\"\n", "#include \"components/optimization_guide/proto/models.pb.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom-shared.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/on_device_model_access_controller.cc": [
-      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_capability.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]}
+      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_capability.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_validator.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_prefs.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_features.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/on_device_model_access_controller.h": [
       {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_validator.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_enums.h\"\n"]}
@@ -8717,7 +8871,8 @@
       {"after": "\n", "before": "#include \"net/http/http_status_code.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/model_execution.pb.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/performance_class.cc": [
-      {"after": "#include \"base/version_info/version_info.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
+      {"after": "#include \"base/version_info/version_info.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]},
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_prefs.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_features.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/performance_class.h": [
       {"after": "#include \"services/on_device_model/public/cpp/service_client.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom-shared.h\"\n"]}
@@ -8790,7 +8945,9 @@
       {"after": "#include \"components/optimization_guide/core/model_execution/usage_tracker.h\"\n", "before": "#include \"components/optimization_guide/core/optimization_guide_features.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_enums.h\"\n"]},
       {"after": "#include \"components/optimization_guide/core/optimization_guide_util.h\"\n", "before": "#include \"components/prefs/testing_pref_service.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/features/compose.pb.h\"\n", "#include \"components/optimization_guide/proto/features/example_for_testing.pb.h\"\n", "#include \"components/optimization_guide/proto/manifest.pb.h\"\n", "#include \"components/optimization_guide/proto/model_execution.pb.h\"\n", "#include \"components/optimization_guide/proto/models.pb.h\"\n", "#include \"components/optimization_guide/proto/on_device_base_model_metadata.pb.h\"\n", "#include \"components/optimization_guide/proto/on_device_model_execution_config.pb.h\"\n", "#include \"components/optimization_guide/proto/redaction.pb.h\"\n", "#include \"components/optimization_guide/proto/substitution.pb.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom-shared.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom.h\"\n"]},
       {"after": "#include \"services/on_device_model/public/cpp/capabilities.h\"\n", "before": "#include \"services/on_device_model/public/cpp/service_client.h\"\n", "n": 1, "add": ["#include \"services/on_device_model/public/cpp/features.h\"\n"]},
-      {"after": "#include \"services/on_device_model/public/cpp/test_support/fake_service.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]}
+      {"after": "#include \"services/on_device_model/public/cpp/test_support/fake_service.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"services/on_device_model/public/mojom/on_device_model.mojom.h\"\n"]},
+      {"after": "#include \"base/test/power_monitor_test.h\"\n", "before": "#include \"base/test/run_until.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_execution_proto_value_utils.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/optimization_guide_model_execution_error.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/simple_response_parser.cc": [
       {"after": "#include \"components/optimization_guide/core/optimization_guide_proto_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/common_types.pb.h\"\n"]}
@@ -8815,14 +8972,19 @@
     ],
     "optimization_guide/core/model_execution/test/fake_model_assets.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "#include \"components/optimization_guide/core/model_execution/on_device_model_feature_adapter.h\"\n"]},
-      {"after": "#include \"services/on_device_model/public/cpp/test_support/fake_service.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/dawn/include/dawn/dawn_proc.h\"\n"]}
+      {"after": "#include \"services/on_device_model/public/cpp/test_support/fake_service.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/dawn/include/dawn/dawn_proc.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/test/feature_config_builder.h\"\n", "before": "#include \"services/on_device_model/public/cpp/model_assets.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/optimization_guide_proto_util.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/test/fake_model_assets.h": [
       {"after": "#include \"base/values.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/delivery/model_info.h\"\n"]},
       {"after": "#include \"components/optimization_guide/core/model_execution/on_device_model_names.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/on_device_base_model_metadata.pb.h\"\n", "#include \"components/optimization_guide/proto/on_device_model_execution_config.pb.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom-forward.h\"\n"]}
     ],
+    "optimization_guide/core/model_execution/test/fake_model_broker_android.cc": [
+      {"after": "\n", "before": "#include <memory>\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n"]}
+    ],
     "optimization_guide/core/model_execution/test/fake_model_broker_android.h": [
-      {"after": "#include \"base/test/scoped_feature_list.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/android/model_broker_android.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/delivery/model_provider_registry.h\"\n", "#include \"components/optimization_guide/core/delivery/optimization_guide_model_provider.h\"\n"]}
+      {"after": "#include \"base/test/scoped_feature_list.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/android/model_broker_android.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/delivery/model_provider_registry.h\"\n", "#include \"components/optimization_guide/core/delivery/optimization_guide_model_provider.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/model_execution/android/model_broker_android.h\"\n", "before": "#include \"components/optimization_guide/core/model_execution/manifest_provider.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/test/fake_model_assets.h\"\n"]}
     ],
     "optimization_guide/core/model_execution/test/feature_config_builder.cc": [
       {"after": "#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/descriptors.pb.h\"\n", "#include \"components/optimization_guide/proto/features/compose.pb.h\"\n", "#include \"components/optimization_guide/proto/features/example_for_testing.pb.h\"\n", "#include \"components/optimization_guide/proto/model_execution.pb.h\"\n", "#include \"components/optimization_guide/proto/on_device_model_execution_config.pb.h\"\n", "#include \"components/optimization_guide/proto/substitution.pb.h\"\n", "#include \"components/optimization_guide/public/mojom/model_broker.mojom-shared.h\"\n"]}
@@ -8912,7 +9074,9 @@
       {"after": "#include \"base/feature_list.h\"\n", "before": "#include \"base/metrics/field_trial_params.h\"\n", "n": 1, "add": ["#include \"base/logging.h\"\n", "#include \"base/metrics/field_trial.h\"\n"]},
       {"after": "#include \"base/metrics/field_trial_params.h\"\n", "before": "#include \"base/rand_util.h\"\n", "n": 1, "add": ["#include \"base/numerics/safe_conversions.h\"\n"]},
       {"after": "#include \"base/strings/string_split.h\"\n", "before": "#include \"base/system/sys_info.h\"\n", "n": 1, "add": ["#include \"base/strings/string_util.h\"\n", "#include \"base/strings/to_string.h\"\n"]},
-      {"after": "#include \"components/optimization_guide/core/feature_registry/mqls_feature_registry.h\"\n", "before": "#include \"google_apis/google_api_keys.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "#include \"components/optimization_guide/core/optimization_guide_enums.h\"\n", "#include \"components/optimization_guide/proto/common_types.pb.h\"\n", "#include \"components/variations/hashing.h\"\n", "#include \"google_apis/gaia/gaia_constants.h\"\n"]}
+      {"after": "#include \"components/optimization_guide/core/feature_registry/mqls_feature_registry.h\"\n", "before": "#include \"google_apis/google_api_keys.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/on_device_features.h\"\n", "#include \"components/optimization_guide/core/optimization_guide_enums.h\"\n", "#include \"components/optimization_guide/proto/common_types.pb.h\"\n", "#include \"components/variations/hashing.h\"\n", "#include \"google_apis/gaia/gaia_constants.h\"\n"]},
+      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/feature_registry/feature_keys.h\"\n"]},
+      {"after": "#include \"google_apis/google_api_keys.h\"\n", "before": "#include \"url/url_constants.h\"\n", "n": 1, "add": ["#include \"net/base/url_util.h\"\n", "#include \"ui/base/l10n/l10n_util.h\"\n"]}
     ],
     "optimization_guide/core/optimization_guide_features.h": [
       {"after": "\n", "before": "#include \"base/component_export.h\"\n", "n": 1, "add": ["#include \"base/byte_size.h\"\n"]},
@@ -9069,6 +9233,12 @@
     "page_content_annotations/content/mock_page_content_services.cc": [
       {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"components/passage_embeddings/core/passage_embeddings_types.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/proto/features/common_quality_data.pb.h\"\n"]}
     ],
+    "page_content_annotations/content/page_category_classifier_bridge_impl.cc": [
+      {"after": "\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"components/page_content_annotations/content/page_embeddings_service.h\"\n"]}
+    ],
+    "page_content_annotations/content/page_category_classifier_bridge_impl.h": [
+      {"after": "#include \"base/memory/raw_ref.h\"\n", "before": "#include \"base/memory/weak_ptr.h\"\n", "n": 1, "add": ["#include \"base/scoped_observation.h\"\n", "#include \"components/page_content_annotations/content/page_embeddings_service.h\"\n"]}
+    ],
     "page_content_annotations/content/page_content_annotations_web_contents_observer.cc": [
       {"after": "#include \"components/continuous_search/browser/search_result_extractor_client.h\"\n", "before": "#include \"components/google/core/common/google_util.h\"\n", "n": 1, "add": ["#include \"components/continuous_search/common/public/mojom/continuous_search.mojom.h\"\n"]}
     ],
@@ -9107,6 +9277,9 @@
     ],
     "page_content_annotations/content/pdf_content_fetcher.h": [
       {"after": "#include \"components/page_content_annotations/content/page_context_fetcher_options.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"pdf/mojom/pdf.mojom.h\"\n"]}
+    ],
+    "page_content_annotations/content/renderer/page_stability_monitor.cc": [
+      {"after": "#include \"content/public/renderer/render_frame.h\"\n", "before": "#include \"third_party/blink/public/web/web_local_frame.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/web/web_local_frame_client.h\"\n"]}
     ],
     "page_content_annotations/content/renderer/page_stability_monitor.h": [
       {"after": "#include \"base/time/time.h\"\n", "before": "#include \"components/page_content_annotations/core/page_stability_state.h\"\n", "n": 1, "add": ["#include \"components/page_content_annotations/content/mojom/page_stability.mojom.h\"\n"]}
@@ -9205,7 +9378,8 @@
     ],
     "page_info/android/page_info_controller_android.cc": [
       {"after": "#include \"content/public/common/content_switches.h\"\n", "before": "#include \"media/base/media_switches.h\"\n", "n": 1, "add": ["#include \"device/vr/buildflags/buildflags.h\"\n"]},
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/page_info/android/jni_headers/PageInfoController_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/page_info/android/jni_headers/PageInfoController_jni.h\"\n"]},
+      {"after": "#include \"third_party/blink/public/common/features.h\"\n", "before": "#include \"third_party/jni_zero/jni_zero.h\"\n", "n": 1, "add": ["#include \"ui/base/window_open_disposition.h\"\n"]}
     ],
     "page_info/core/about_this_site_service.cc": [
       {"after": "#include \"components/page_info/core/features.h\"\n", "before": "#include \"components/search/search.h\"\n", "n": 1, "add": ["#include \"components/page_info/core/proto/about_this_site_metadata.pb.h\"\n"]},
@@ -9257,7 +9431,8 @@
       {"after": "#include \"components/ssl_errors/error_info.h\"\n", "before": "#include \"components/subresource_filter/core/browser/subresource_filter_features.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]},
       {"after": "#include \"services/device/public/cpp/device_features.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]},
       {"after": "#include \"third_party/blink/public/common/features.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/ssl.h\"\n"]},
-      {"after": "#include \"components/resources/android/theme_resources.h\"\n", "before": "#else\n", "n": 1, "add": ["#include \"components/strings/grit/components_branded_strings.h\"\n"]}
+      {"after": "#include \"components/resources/android/theme_resources.h\"\n", "before": "#else\n", "n": 1, "add": ["#include \"components/strings/grit/components_branded_strings.h\"\n"]},
+      {"after": "#include \"components/permissions/request_type.h\"\n", "before": "#include \"components/safe_browsing/core/browser/metrics_collector/safe_browsing_metrics_collector.h\"\n", "n": 1, "add": ["#include \"components/privacy_sandbox/privacy_sandbox_features.h\"\n"]}
     ],
     "page_info/page_info.h": [
       {"after": "#include \"components/page_info/core/page_info_action.h\"\n", "before": "#include \"components/security_state/core/security_state.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/buildflags.h\"\n"]}
@@ -9503,6 +9678,10 @@
     "page_load_metrics/google/browser/from_gws_abandoned_page_load_metrics_observer.cc": [
       {"after": "#include \"services/metrics/public/cpp/metrics_utils.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]}
     ],
+    "page_load_metrics/google/browser/gws_abandoned_page_load_metrics_observer.cc": [
+      {"after": "\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]},
+      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+    ],
     "page_load_metrics/google/browser/gws_page_load_metrics_observer.cc": [
       {"after": "#include \"net/http/http_response_headers.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]},
       {"after": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "before": "#include \"third_party/blink/public/common/loader/loading_behavior_flag.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/device_bound_sessions.mojom.h\"\n"]},
@@ -9532,7 +9711,8 @@
       {"after": "#include \"services/network/public/cpp/url_loader_completion_status.h\"\n", "before": "#include \"third_party/blink/public/common/features.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
     ],
     "page_load_metrics/renderer/page_timing_metrics_sender.h": [
-      {"after": "#include \"components/page_load_metrics/renderer/page_timing_metadata_recorder.h\"\n", "before": "#include \"third_party/blink/public/common/loader/loading_behavior_flag.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom-forward.h\"\n"]}
+      {"after": "#include \"components/page_load_metrics/renderer/page_timing_metadata_recorder.h\"\n", "before": "#include \"third_party/blink/public/common/loader/loading_behavior_flag.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom-forward.h\"\n"]},
+      {"after": "#include \"third_party/blink/public/common/use_counter/use_counter_feature_tracker.h\"\n", "before": "#include \"third_party/blink/public/web/web_performance_metrics_for_reporting.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/web/web_local_frame_client.h\"\n"]}
     ],
     "page_load_metrics/renderer/page_timing_metrics_sender_unittest.cc": [
       {"after": "#include \"components/page_load_metrics/common/page_load_timing.h\"\n", "before": "#include \"components/page_load_metrics/renderer/fake_page_timing_sender.h\"\n", "n": 1, "add": ["#include \"components/page_load_metrics/common/page_load_metrics.mojom.h\"\n"]},
@@ -9854,6 +10034,12 @@
     "password_manager/core/browser/hsts_query.cc": [
       {"after": "#include \"mojo/public/cpp/bindings/callback_helpers.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/network_context.mojom.h\"\n"]}
     ],
+    "password_manager/core/browser/import/csv_field_parser.cc": [
+      {"after": "\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/check_op.h\"\n", "#include \"base/notreached.h\"\n", "#include \"base/strings/string_util.h\"\n"]}
+    ],
+    "password_manager/core/browser/import/csv_password.cc": [
+      {"after": "\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/check_op.h\"\n", "#include \"base/strings/string_util.h\"\n", "#include \"base/strings/utf_string_conversions.h\"\n", "#include \"base/time/time.h\"\n", "#include \"components/affiliations/core/browser/affiliation_utils.h\"\n", "#include \"components/password_manager/core/browser/form_parsing/form_data_parser.h\"\n", "#include \"components/password_manager/core/browser/import/csv_field_parser.h\"\n"]}
+    ],
     "password_manager/core/browser/import/csv_password.h": [
       {"after": "\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
@@ -9863,11 +10049,26 @@
     "password_manager/core/browser/import/csv_password_sequence.h": [
       {"after": "#include \"components/password_manager/core/browser/import/csv_password.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/import/csv_password_iterator.h\"\n"]}
     ],
+    "password_manager/core/browser/import/csv_password_sequence_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/test/gmock_expected_support.h\"\n", "n": 1, "add": ["#include \"base/strings/utf_string_conversions.h\"\n"]}
+    ],
+    "password_manager/core/browser/import/password_csv_reader_fuzzer.cc": [
+      {"after": "\n", "before": "#include \"base/base_paths.h\"\n", "n": 1, "add": ["#include \"base/at_exit.h\"\n", "#include \"base/i18n/icu_util.h\"\n", "#include \"base/no_destructor.h\"\n"]}
+    ],
     "password_manager/core/browser/import/password_importer.cc": [
       {"after": "#include \"components/password_manager/core/browser/import/csv_password.h\"\n", "before": "#include \"components/password_manager/core/browser/import/import_results.h\"\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/import/csv_password_sequence.h\"\n"]}
     ],
     "password_manager/core/browser/import/password_importer.h": [
       {"after": "#include \"components/password_manager/services/csv_password/csv_password_parser_service.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/password_manager/services/csv_password/public/mojom/csv_password_parser.mojom.h\"\n"]}
+    ],
+    "password_manager/core/browser/import/password_importer_unittest.cc": [
+      {"after": "#include \"components/affiliations/core/browser/fake_affiliation_service.h\"\n", "before": "#include \"components/password_manager/core/browser/import/csv_password.h\"\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/import/csv_password_sequence.h\"\n"]}
+    ],
+    "password_manager/core/browser/leak_detection/fuzzer/cypher_decrypt_fuzzer.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
+    "password_manager/core/browser/leak_detection/fuzzer/cypher_encrypt_with_key_fuzzer.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "password_manager/core/browser/leak_detection/leak_detection_request.cc": [
       {"after": "#include \"components/password_manager/core/browser/leak_detection/encryption_utils.h\"\n", "before": "#include \"components/password_manager/core/browser/leak_detection/leak_detection_request_utils.h\"\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/leak_detection/leak_detection_api.pb.h\"\n"]},
@@ -9882,11 +10083,15 @@
     ],
     "password_manager/core/browser/leak_detection_dialog_utils.h": [
       {"after": "\n", "before": "#include \"base/types/strong_alias.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n"]},
-      {"after": "#include \"components/password_manager/core/browser/password_ui_utils.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
+      {"after": "#include \"components/password_manager/core/browser/password_ui_utils.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]},
+      {"after": "#include \"base/types/strong_alias.h\"\n", "before": "#include \"components/affiliations/core/browser/affiliation_service.h\"\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/features/password_features.h\"\n"]}
     ],
     "password_manager/core/browser/leak_detection_dialog_utils_unittest.cc": [
       {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n", "#include \"build/branding_buildflags.h\"\n"]},
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/url_formatter/elide_url.h\"\n", "n": 1, "add": ["#include \"components/password_manager/core/browser/features/password_features.h\"\n", "#include \"components/strings/grit/components_strings.h\"\n"]}
+    ],
+    "password_manager/core/browser/ode/on_device_encryption_data_type_specific_metrics_reporter_unittest.cc": [
+      {"after": "#include \"components/password_manager/core/browser/ode/on_device_encryption_state_tracker.h\"\n", "before": "#include \"components/password_manager/core/common/password_manager_pref_names.h\"\n", "n": 1, "add": ["#include \"components/prefs/pref_registry_simple.h\"\n"]}
     ],
     "password_manager/core/browser/ode/passkey_on_device_encryption_state_tracker_unittest.cc": [
       {"after": "#include \"components/sync/base/user_selectable_type.h\"\n", "before": "#include \"components/sync/test/test_sync_service.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/webauthn_credential_specifics.pb.h\"\n"]}
@@ -10060,7 +10265,8 @@
     ],
     "password_manager/core/browser/ui/saved_passwords_presenter_unittest.cc": [
       {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/test/gmock_callback_support.h\"\n", "n": 1, "add": ["#include \"base/strings/utf_string_conversions.h\"\n", "#include \"base/test/bind.h\"\n"]},
-      {"after": "#include \"components/password_manager/core/browser/ui/credential_ui_entry.h\"\n", "before": "#include \"components/sync/test/test_sync_service.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/webauthn_credential_specifics.pb.h\"\n"]}
+      {"after": "#include \"components/password_manager/core/browser/ui/credential_ui_entry.h\"\n", "before": "#include \"components/sync/test/test_sync_service.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/webauthn_credential_specifics.pb.h\"\n"]},
+      {"after": "#include \"base/test/metrics/histogram_tester.h\"\n", "before": "#include \"base/test/run_until.h\"\n", "n": 1, "add": ["#include \"base/test/mock_callback.h\"\n"]}
     ],
     "password_manager/core/browser/vote_uploads_test_matchers.h": [
       {"after": "\n", "before": "#include \"components/autofill/core/browser/test_utils/vote_uploads_test_matchers.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/proto/server.pb.h\"\n"]}
@@ -10197,6 +10403,9 @@
     ],
     "payments/content/browser_binding/browser_bound_key_store_android.cc": [
       {"after": "// Must come after all headers that specialize ToJniType()/FromJniType()\n", "before": "\n", "n": 1, "add": ["#include \"components/payments/content/android/spc/browser_binding_jni/BrowserBoundKeyStore_jni.h\"\n"]}
+    ],
+    "payments/content/browser_binding/fake_browser_bound_key_store.cc": [
+      {"after": "\n", "before": "#include <algorithm>\n", "n": 1, "add": ["#include \"base/memory/weak_ptr.h\"\n"]}
     ],
     "payments/content/developer_console_logger.cc": [
       {"after": "#include \"content/public/browser/web_contents.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/devtools/console_message.mojom.h\"\n"]}
@@ -10407,7 +10616,8 @@
       {"after": "\n", "before": "#include \"components/autofill/core/browser/data_manager/personal_data_manager.h\"\n", "n": 1, "add": ["#include \"base/strings/utf_string_conversions.h\"\n"]}
     ],
     "payments/core/test_payment_request_delegate.h": [
-      {"after": "#include \"components/autofill/core/browser/data_quality/addresses/test_address_normalizer.h\"\n", "before": "#include \"components/payments/core/payment_request_delegate.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/foundations/test_autofill_client.h\"\n", "#include \"components/autofill/core/browser/payments/full_card_request.h\"\n", "#include \"components/autofill/core/browser/payments/payments_network_interface.h\"\n"]}
+      {"after": "#include \"components/autofill/core/browser/data_quality/addresses/test_address_normalizer.h\"\n", "before": "#include \"components/payments/core/payment_request_delegate.h\"\n", "n": 1, "add": ["#include \"components/autofill/core/browser/foundations/test_autofill_client.h\"\n", "#include \"components/autofill/core/browser/payments/full_card_request.h\"\n", "#include \"components/autofill/core/browser/payments/payments_network_interface.h\"\n"]},
+      {"after": "#include \"components/payments/core/payment_request_delegate.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"services/network/public/cpp/shared_url_loader_factory.h\"\n", "#include \"services/network/public/cpp/weak_wrapper_shared_url_loader_factory.h\"\n", "#include \"services/network/test/test_url_loader_factory.h\"\n"]}
     ],
     "payments/core/web_payments_telemetry.cc": [
       {"after": "#include \"base/values.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]}
@@ -10423,7 +10633,8 @@
       {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "#include \"ui/gfx/geometry/point_f.h\"\n", "n": 1, "add": ["#include \"pdf/buildflags.h\"\n", "#include \"pdf/mojom/pdf.mojom.h\"\n", "#include \"services/screen_ai/buildflags/buildflags.h\"\n"]}
     ],
     "pdf/browser/pdf_document_helper_browsertest.cc": [
-      {"after": "#include \"base/test/test_future.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"base/test/with_feature_override.h\"\n"]}
+      {"after": "#include \"base/test/test_future.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"base/test/with_feature_override.h\"\n"]},
+      {"after": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "before": "#include \"mojo/public/cpp/bindings/scoped_interface_endpoint_handle.h\"\n", "n": 1, "add": ["#include \"pdf/pdf_features.h\"\n"]}
     ],
     "pdf/browser/pdf_document_helper_client.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"services/screen_ai/buildflags/buildflags.h\"\n"]}
@@ -10484,7 +10695,8 @@
     ],
     "pdf/renderer/pdf_accessibility_tree_builder_heuristic.cc": [
       {"after": "#include \"third_party/abseil-cpp/absl/cleanup/cleanup.h\"\n", "before": "#include \"ui/accessibility/accessibility_features.h\"\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/uchar.h\"\n", "#include \"third_party/icu/source/common/unicode/uscript.h\"\n"]},
-      {"after": "#include \"ui/accessibility/accessibility_features.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom-shared.h\"\n"]}
+      {"after": "#include \"ui/accessibility/accessibility_features.h\"\n", "before": "#include \"ui/accessibility/ax_node_data.h\"\n", "n": 1, "add": ["#include \"ui/accessibility/ax_enums.mojom-shared.h\"\n"]},
+      {"after": "#include \"base/strings/utf_string_conversion_utils.h\"\n", "before": "#include \"base/types/optional_ref.h\"\n", "n": 1, "add": ["#include \"base/timer/elapsed_timer.h\"\n"]}
     ],
     "pdf/renderer/pdf_accessibility_tree_builder_heuristic.h": [
       {"after": "#include \"pdf/accessibility_structs.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/screen_ai/buildflags/buildflags.h\"\n", "#include \"ui/accessibility/ax_enums.mojom-forward.h\"\n"]}
@@ -10519,7 +10731,8 @@
       {"after": "#include \"components/performance_manager/public/decorators/site_data_recorder.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/favicon/favicon_url.mojom.h\"\n"]}
     ],
     "performance_manager/freezing/freezing_policy.cc": [
-      {"after": "#include \"services/metrics/public/cpp/metrics_utils.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]}
+      {"after": "#include \"services/metrics/public/cpp/metrics_utils.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]},
+      {"after": "#if BUILDFLAG(IS_WIN)\n", "before": "#include \"base/win/windows_version.h\"\n", "n": 1, "add": ["#include \"components/memory_pressure/threshold_memory_pressure_evaluator.h\"\n"]}
     ],
     "performance_manager/freezing/freezing_policy.h": [
       {"after": "#include \"base/gtest_prod_util.h\"\n", "before": "#include \"base/memory/raw_ptr.h\"\n", "n": 1, "add": ["#include \"base/memory/memory_pressure_level.h\"\n"]}
@@ -10555,7 +10768,8 @@
     ],
     "performance_manager/metrics/page_resource_monitor.cc": [
       {"after": "#include \"base/functional/bind.h\"\n", "before": "#include \"components/performance_manager/public/graph/page_node.h\"\n", "n": 1, "add": ["#include \"base/functional/callback.h\"\n", "#include \"base/scoped_observation.h\"\n"]},
-      {"after": "#include \"components/performance_manager/public/resource_attribution/resource_types.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"components/system_cpu/cpu_probe.h\"\n", "#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]}
+      {"after": "#include \"components/performance_manager/public/resource_attribution/resource_types.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"components/system_cpu/cpu_probe.h\"\n", "#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]},
+      {"after": "#include \"components/performance_manager/public/graph/page_node.h\"\n", "before": "#include \"components/performance_manager/public/resource_attribution/resource_contexts.h\"\n", "n": 1, "add": ["#include \"components/performance_manager/public/resource_attribution/cpu_proportion_tracker.h\"\n"]}
     ],
     "performance_manager/metrics/page_resource_monitor_unittest.cc": [
       {"after": "#include \"base/test/test_timeouts.h\"\n", "before": "#include \"base/time/time.h\"\n", "n": 1, "add": ["#include \"base/threading/platform_thread.h\"\n"]},
@@ -10596,6 +10810,9 @@
     ],
     "performance_manager/power/battery_level_provider_chromeos.cc": [
       {"after": "#include \"chromeos/dbus/power/power_manager_client.h\"\n", "before": "\n", "n": 1, "add": ["#include \"chromeos/dbus/power_manager/power_supply_properties.pb.h\"\n"]}
+    ],
+    "performance_manager/priority/loading_page_voter.cc": [
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"components/performance_manager/public/decorators/page_live_state_decorator.h\"\n"]}
     ],
     "performance_manager/priority/loading_page_voter.h": [
       {"after": "#include \"components/performance_manager/public/decorators/page_live_state_decorator.h\"\n", "before": "#include \"components/performance_manager/public/graph/page_node.h\"\n", "n": 1, "add": ["#include \"components/performance_manager/public/graph/frame_node.h\"\n"]}
@@ -10703,7 +10920,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/permissions/android/jni_headers/PermissionDialogController_jni.h\"\n"]}
     ],
     "permissions/android/permission_prompt/permission_dialog_delegate.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "#include \"components/permissions/android/permission_prompt/permission_dialog_controller.h\"\n", "n": 1, "add": ["#include \"components/permissions/android/jni_headers/PermissionDialogDelegate_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "#include \"components/permissions/android/permission_prompt/permission_dialog_controller.h\"\n", "n": 1, "add": ["#include \"components/permissions/android/jni_headers/PermissionDialogDelegate_jni.h\"\n"]},
+      {"after": "#include \"components/permissions/features.h\"\n", "before": "#include \"components/permissions/permission_uma_constants.h\"\n", "n": 1, "add": ["#include \"components/permissions/permission_request_data.h\"\n"]}
     ],
     "permissions/android/permission_prompt/permission_prompt_android.cc": [
       {"after": "#include \"components/resources/android/theme_resources.h\"\n", "before": "#include \"components/url_formatter/elide_url.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]},
@@ -10865,6 +11083,9 @@
       {"after": "#include \"components/permissions/prediction_service/permission_ui_selector.h\"\n", "before": "#include \"components/permissions/request_type.h\"\n", "n": 1, "add": ["#include \"components/permissions/prediction_service/prediction_service_messages.pb.h\"\n"]},
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/events/base_event_utils.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/devtools/inspector_issue.mojom.h\"\n"]}
     ],
+    "permissions/permission_request_queue_unittest.cc": [
+      {"after": "#include \"components/permissions/permission_request.h\"\n", "before": "#include \"components/permissions/permission_uma_constants.h\"\n", "n": 1, "add": ["#include \"components/permissions/permission_request_data.h\"\n"]}
+    ],
     "permissions/permission_uma_util.cc": [
       {"after": "#include \"components/permissions/permission_request.h\"\n", "before": "#include \"components/permissions/permission_uma_constants.h\"\n", "n": 1, "add": ["#include \"components/permissions/permission_request_data.h\"\n"]},
       {"after": "#include \"content/public/browser/web_contents.h\"\n", "before": "#include \"services/metrics/public/cpp/metrics_utils.h\"\n", "n": 1, "add": ["#include \"printing/buildflags/buildflags.h\"\n"]},
@@ -10938,13 +11159,15 @@
       {"after": "#include \"components/content_settings/core/common/content_settings_types.h\"\n", "before": "\n", "n": 1, "add": ["#include \"printing/buildflags/buildflags.h\"\n"]}
     ],
     "permissions/resolvers/geolocation_permission_resolver.cc": [
-      {"after": "#include \"third_party/abseil-cpp/absl/functional/overload.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission.mojom.h\"\n", "#include \"third_party/blink/public/mojom/permissions/permission_status.mojom-forward.h\"\n"]}
+      {"after": "#include \"third_party/abseil-cpp/absl/functional/overload.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission.mojom.h\"\n", "#include \"third_party/blink/public/mojom/permissions/permission_status.mojom-forward.h\"\n"]},
+      {"after": "#include \"components/permissions/permission_prompt_decision.h\"\n", "before": "#include \"components/permissions/permission_uma_constants.h\"\n", "n": 1, "add": ["#include \"components/permissions/permission_request_data.h\"\n"]}
     ],
     "permissions/resolvers/geolocation_permission_resolver.h": [
       {"after": "#include \"components/permissions/resolvers/permission_resolver.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission_status.mojom-forward.h\"\n"]}
     ],
     "permissions/resolvers/geolocation_permission_resolver_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission.mojom.h\"\n", "#include \"third_party/blink/public/mojom/permissions/permission_status.mojom.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission.mojom.h\"\n", "#include \"third_party/blink/public/mojom/permissions/permission_status.mojom.h\"\n"]},
+      {"after": "#include \"components/permissions/permission_prompt_decision.h\"\n", "before": "#include \"components/permissions/permission_uma_constants.h\"\n", "n": 1, "add": ["#include \"components/permissions/permission_request_data.h\"\n"]}
     ],
     "permissions/resolvers/permission_resolver.h": [
       {"after": "#include \"components/permissions/resolvers/permission_prompt_options.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/permissions/permission_status.mojom-forward.h\"\n"]}
@@ -10989,7 +11212,8 @@
       {"after": "#include \"components/personal_context/core/personal_context_types.h\"\n", "before": "#include \"components/signin/public/identity_manager/identity_test_environment.h\"\n", "n": 1, "add": ["#include \"components/personal_context/proto/context_memory_service.pb.h\"\n"]}
     ],
     "personal_context/core/personal_context_eligibility_service_impl.cc": [
-      {"after": "#include \"components/optimization_guide/core/feature_registry/feature_registration.h\"\n", "before": "#include \"components/personal_context/core/personal_context_debug_features.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]}
+      {"after": "#include \"components/optimization_guide/core/feature_registry/feature_registration.h\"\n", "before": "#include \"components/personal_context/core/personal_context_debug_features.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/fixed_flat_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "personal_context/core/personal_context_eligibility_service_impl_unittest.cc": [
       {"after": "#include \"components/optimization_guide/core/feature_registry/feature_registration.h\"\n", "before": "#include \"components/personal_context/core/personal_context_debug_features.h\"\n", "n": 1, "add": ["#include \"components/optimization_guide/core/model_execution/model_execution_prefs.h\"\n"]}
@@ -11359,7 +11583,8 @@
       {"after": "#include \"components/policy/core/common/policy_proto_decoders.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/policy/proto/cloud_policy.pb.h\"\n", "#include \"components/policy/proto/device_management_backend.pb.h\"\n"]}
     ],
     "policy/core/common/cloud/user_cloud_policy_store_unittest.cc": [
-      {"after": "#include \"components/policy/core/common/policy_switches.h\"\n", "before": "#include \"google_apis/gaia/gaia_id.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants.h\"\n"]}
+      {"after": "#include \"components/policy/core/common/policy_switches.h\"\n", "before": "#include \"google_apis/gaia/gaia_id.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants.h\"\n"]},
+      {"after": "#include \"base/test/gmock_callback_support.h\"\n", "before": "#include \"base/test/metrics/histogram_tester.h\"\n", "n": 1, "add": ["#include \"base/test/run_until.h\"\n"]}
     ],
     "policy/core/common/cloud/user_info_fetcher.cc": [
       {"after": "#include \"services/network/public/cpp/simple_url_loader.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
@@ -11542,7 +11767,8 @@
       {"after": "#include \"components/policy/core/common/cloud/cloud_policy_constants.h\"\n", "before": "#include \"components/policy/test_support/client_storage.h\"\n", "n": 1, "add": ["#include \"components/policy/policy_constants_mutable.h\"\n", "#include \"components/policy/proto/cloud_policy.pb.h\"\n"]}
     ],
     "policy/test_support/fake_dmserver.h": [
-      {"after": "#include \"base/values.h\"\n", "before": "#include \"components/policy/test_support/client_storage.h\"\n", "n": 1, "add": ["#include \"chromecast/cast_core/grpc/grpc_server.h\"\n", "#include \"chromecast/cast_core/grpc/grpc_unary_handler.h\"\n"]}
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"components/policy/test_support/client_storage.h\"\n", "n": 1, "add": ["#include \"chromecast/cast_core/grpc/grpc_server.h\"\n", "#include \"chromecast/cast_core/grpc/grpc_unary_handler.h\"\n"]},
+      {"after": "#include \"components/policy/test_support/embedded_policy_test_server.h\"\n", "before": "#include \"components/policy/test_support/policy_invalidator.h\"\n", "n": 1, "add": ["#include \"components/policy/test_support/remote_commands_state.h\"\n"]}
     ],
     "policy/test_support/fake_dmserver_unittest.cc": [
       {"after": "#include \"components/policy/core/common/cloud/cloud_policy_constants.h\"\n", "before": "#include \"components/policy/test_support/client_storage.h\"\n", "n": 1, "add": ["#include \"components/policy/proto/chrome_extension_policy.pb.h\"\n", "#include \"components/policy/proto/cloud_policy.pb.h\"\n", "#include \"components/policy/proto/device_management_backend.pb.h\"\n"]},
@@ -11818,6 +12044,9 @@
     "privacy_sandbox/privacy_sandbox_features.h": [
       {"after": "#include \"base/metrics/field_trial_params.h\"\n", "before": "\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
     ],
+    "privacy_sandbox/privacy_sandbox_prefs.cc": [
+      {"after": "\n", "before": "#include \"base/feature_list.h\"\n", "n": 1, "add": ["#include \"base/time/time.h\"\n", "#include \"components/pref_registry/pref_registry_syncable.h\"\n"]}
+    ],
     "privacy_sandbox/privacy_sandbox_settings_impl.cc": [
       {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n"]},
       {"after": "#include \"components/content_settings/core/common/pref_names.h\"\n", "before": "#include \"components/metrics/dwa/dwa_recorder.h\"\n", "n": 1, "add": ["#include \"components/metrics/dwa/dwa_builders.h\"\n"]},
@@ -11826,7 +12055,8 @@
       {"after": "#include \"third_party/blink/public/common/features.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/devtools/console_message.mojom.h\"\n"]}
     ],
     "privacy_sandbox/privacy_sandbox_settings_impl.h": [
-      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"components/privacy_sandbox/privacy_sandbox_settings.h\"\n", "n": 1, "add": ["#include \"components/prefs/pref_change_registrar.h\"\n"]}
+      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"components/privacy_sandbox/privacy_sandbox_settings.h\"\n", "n": 1, "add": ["#include \"components/prefs/pref_change_registrar.h\"\n"]},
+      {"after": "#include \"base/memory/raw_ptr.h\"\n", "before": "#include \"base/memory/scoped_refptr.h\"\n", "n": 1, "add": ["#include \"base/observer_list.h\"\n", "#include \"base/scoped_observation.h\"\n"]}
     ],
     "privacy_sandbox/privacy_sandbox_test_util_unittest.cc": [
       {"after": "#include \"components/privacy_sandbox/privacy_sandbox_attestations/scoped_privacy_sandbox_attestations.h\"\n", "before": "#include \"components/sync_preferences/testing_pref_service_syncable.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
@@ -12179,14 +12409,16 @@
       {"after": "#include \"base/time/time.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/private_verification_tokens/common/athm_ffi/athm_ffi.h\"\n", "#include \"third_party/crubit/support/rs_std/slice_ref.h\"\n"]}
     ],
     "proto_extras/proto_extras_plugin.cc": [
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"$header_file_path$\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"$header_file_path$\"\n"]},
+      {"after": "\n", "before": "#include \"third_party/abseil-cpp/absl/base/optimization.h\"\n", "n": 1, "add": ["#include \"base/check.h\"\n", "#include \"base/containers/flat_set.h\"\n", "#include \"base/files/file_path.h\"\n", "#include \"base/logging.h\"\n", "#include \"base/memory/raw_ptr.h\"\n", "#include \"base/notreached.h\"\n", "#include \"base/strings/strcat.h\"\n", "#include \"base/strings/string_util.h\"\n", "#include \"base/strings/utf_string_conversions.h\"\n"]}
     ],
     "proto_extras/proto_extras_unittest.cc": [
       {"after": "#include \"base/test/values_test_util.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"components/proto_extras/test_proto/test_proto.equal.h\"\n", "#include \"components/proto_extras/test_proto/test_proto.ostream.h\"\n", "#include \"components/proto_extras/test_proto/test_proto.pb.h\"\n", "#include \"components/proto_extras/test_proto/test_proto.test.h\"\n", "#include \"components/proto_extras/test_proto/test_proto.to_value.h\"\n", "#include \"components/proto_extras/test_proto/test_proto_dependency.pb.h\"\n", "#include \"components/proto_extras/test_proto/test_proto_dependency.to_value.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.equal.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.ostream.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.pb.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.test.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.to_value.h\"\n", "#include \"components/proto_extras/test_proto_edition/test_proto_edition.pb.h\"\n", "#include \"components/proto_extras/test_proto_edition/test_proto_edition.to_value.h\"\n"]}
     ],
     "proto_extras/proto_test_extras_plugin.cc": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"$header$\"\n"]},
-      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"base/values.h\"\n", "#include \"$to_value_header$\"\n"]}
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"base/values.h\"\n", "#include \"$to_value_header$\"\n"]},
+      {"after": "\n", "before": "#include \"third_party/abseil-cpp/absl/strings/ascii.h\"\n", "n": 1, "add": ["#include \"base/check.h\"\n", "#include \"base/files/file_path.h\"\n", "#include \"base/logging.h\"\n", "#include \"base/memory/raw_ptr.h\"\n", "#include \"base/notreached.h\"\n", "#include \"base/strings/strcat.h\"\n", "#include \"base/strings/string_util.h\"\n", "#include \"base/strings/utf_string_conversions.h\"\n"]}
     ],
     "proto_extras/proto_test_extras_unittest.cc": [
       {"after": "#include \"components/proto_extras/proto_matchers.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/proto_extras/test_proto/test_proto.pb.h\"\n", "#include \"components/proto_extras/test_proto/test_proto.test.h\"\n", "#include \"components/proto_extras/test_proto/test_proto_dependency.pb.h\"\n", "#include \"components/proto_extras/test_proto/test_proto_dependency.test.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.pb.h\"\n", "#include \"components/proto_extras/test_proto2/test_proto2.test.h\"\n", "#include \"components/proto_extras/test_proto_edition/test_proto_edition.pb.h\"\n", "#include \"components/proto_extras/test_proto_edition/test_proto_edition.test.h\"\n"]}
@@ -12234,7 +12466,8 @@
       {"after": "#include \"base/numerics/safe_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/crubit/support/rs_std/iterator_adapter.h\"\n", "#include \"third_party/crubit/support/rs_std/slice_ref.h\"\n", "#include \"third_party/rust/qr_code/v2/qr_code.h\"\n"]}
     ],
     "query_parser/snippet.cc": [
-      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/brkiter.h\"\n", "#include \"third_party/icu/source/common/unicode/utext.h\"\n", "#include \"third_party/icu/source/common/unicode/utf8.h\"\n"]}
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/brkiter.h\"\n", "#include \"third_party/icu/source/common/unicode/utext.h\"\n", "#include \"third_party/icu/source/common/unicode/utf8.h\"\n"]},
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/i18n/icu4c_tag_converter.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "quirks/quirks_client.cc": [
       {"after": "#include \"services/network/public/cpp/simple_url_loader.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
@@ -12777,7 +13010,8 @@
       {"after": "#include \"components/safe_browsing/core/common/features.h\"\n", "before": "#include \"components/safe_browsing/core/common/safebrowsing_switches.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/core/common/proto/safebrowsingv5.pb.h\"\n"]}
     ],
     "safe_browsing/core/browser/db/sb_protocol_manager_util.h": [
-      {"after": "#include \"base/gtest_prod_util.h\"\n", "before": "#include \"components/safe_browsing/core/common/safe_browsing_prefs.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/core/browser/db/safebrowsing.pb.h\"\n"]}
+      {"after": "#include \"base/gtest_prod_util.h\"\n", "before": "#include \"components/safe_browsing/core/common/safe_browsing_prefs.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/core/browser/db/safebrowsing.pb.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/enum_set.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_set.h\"\n"]}
     ],
     "safe_browsing/core/browser/db/sb_store.cc": [
       {"after": "#include \"components/safe_browsing/core/browser/db/sb_protocol_manager_util.h\"\n", "before": "#include \"crypto/hash.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/core/browser/db/v4_store.pb.h\"\n", "#include \"components/safe_browsing/core/common/proto/safebrowsingv5.pb.h\"\n", "#include \"components/safe_browsing/core/common/proto/v5_store.pb.h\"\n"]}
@@ -12926,7 +13160,8 @@
       {"after": "#include \"components/safe_browsing/core/browser/db/sb_protocol_manager_util.h\"\n", "before": "#include \"components/safe_browsing/core/browser/realtime/url_lookup_service_base.h\"\n", "n": 1, "add": ["#include \"components/safe_browsing/core/browser/intelligent_scan_delegate.h\"\n"]}
     ],
     "safe_browsing/core/browser/realtime/url_lookup_service_base.cc": [
-      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/enterprise/connectors/core/reporting_utils.h\"\n", "n": 1, "add": ["#include \"components/enterprise/common/proto/connectors.pb.h\"\n"]}
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/enterprise/connectors/core/reporting_utils.h\"\n", "n": 1, "add": ["#include \"components/enterprise/common/proto/connectors.pb.h\"\n"]},
+      {"after": "#include \"net/base/network_anonymization_key.h\"\n", "before": "#include \"net/base/request_priority.h\"\n", "n": 1, "add": ["#include \"net/base/network_change_notifier.h\"\n"]}
     ],
     "safe_browsing/core/browser/realtime/url_lookup_service_base.h": [
       {"after": "#include \"base/timer/timer.h\"\n", "before": "#include \"components/keyed_service/core/keyed_service.h\"\n", "n": 1, "add": ["#include \"components/enterprise/common/proto/connectors.pb.h\"\n"]},
@@ -14163,7 +14398,8 @@
       {"after": "#include \"components/send_tab_to_self/pref_names.h\"\n", "before": "#include \"components/send_tab_to_self/proto_conversions.h\"\n", "n": 1, "add": ["#include \"components/send_tab_to_self/proto/send_tab_to_self.pb.h\"\n"]},
       {"after": "#include \"components/sync/model/metadata_batch.h\"\n", "before": "#include \"components/sync/protocol/entity_data.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/data_type_state.pb.h\"\n"]},
       {"after": "#include \"components/sync/protocol/entity_data.h\"\n", "before": "#include \"components/sync/test/data_type_store_test_util.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/sync_enums.pb.h\"\n"]},
-      {"after": "#include \"components/sync_device_info/device_info.h\"\n", "before": "#include \"components/sync_device_info/fake_device_info_tracker.h\"\n", "n": 1, "add": ["#include \"components/sync_device_info/device_info_util.h\"\n", "#include \"components/sync_device_info/device_name_util.h\"\n"]}
+      {"after": "#include \"components/sync_device_info/device_info.h\"\n", "before": "#include \"components/sync_device_info/fake_device_info_tracker.h\"\n", "n": 1, "add": ["#include \"components/sync_device_info/device_info_util.h\"\n", "#include \"components/sync_device_info/device_name_util.h\"\n"]},
+      {"after": "#include \"components/sync_sessions/fake_open_tabs_ui_delegate.h\"\n", "before": "#include \"components/sync_sessions/fake_session_sync_service.h\"\n", "n": 1, "add": ["#include \"components/sync_sessions/open_tabs_ui_delegate.h\"\n", "#include \"components/sync_sessions/session_sync_service.h\"\n", "#include \"components/sync_sessions/synced_session.h\"\n"]}
     ],
     "send_tab_to_self/send_tab_to_self_entry.cc": [
       {"after": "#include \"components/send_tab_to_self/page_context.h\"\n", "before": "#include \"components/send_tab_to_self/proto_conversions.h\"\n", "n": 1, "add": ["#include \"components/send_tab_to_self/proto/send_tab_to_self.pb.h\"\n"]},
@@ -14606,6 +14842,9 @@
     "services/unzip/in_process_unzipper.h": [
       {"after": "\n", "before": "#include \"mojo/public/cpp/bindings/pending_remote.h\"\n", "n": 1, "add": ["#include \"components/services/unzip/public/mojom/unzipper.mojom.h\"\n"]}
     ],
+    "services/unzip/public/cpp/unzip.cc": [
+      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "#include \"third_party/abseil-cpp/absl/container/flat_hash_set.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/self_owned_receiver.h\"\n"]}
+    ],
     "services/unzip/public/cpp/unzip.h": [
       {"after": "#include \"base/functional/callback_forward.h\"\n", "before": "#include \"mojo/public/cpp/bindings/pending_remote.h\"\n", "n": 1, "add": ["#include \"components/services/unzip/public/mojom/unzipper.mojom-forward.h\"\n"]},
       {"after": "#include \"mojo/public/cpp/bindings/pending_remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/ced/src/util/encodings/encodings.h\"\n"]}
@@ -14651,7 +14890,8 @@
       {"after": "#include \"components/sessions/core/sessions_export.h\"\n", "before": "#include \"ui/base/ui_base_types.h\"\n", "n": 1, "add": ["#include \"ui/base/mojom/window_show_state.mojom-forward.h\"\n"]}
     ],
     "sessions/core/tab_restore_service_helper.cc": [
-      {"after": "#include \"base/values.h\"\n", "before": "#include \"components/sessions/core/live_tab.h\"\n", "n": 1, "add": ["#include \"components/dom_distiller/core/url_constants.h\"\n"]}
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"components/sessions/core/live_tab.h\"\n", "n": 1, "add": ["#include \"components/dom_distiller/core/url_constants.h\"\n"]},
+      {"after": "#include \"components/tab_groups/tab_group_visual_data.h\"\n", "before": "#include \"components/web_distiller/core/url_constants.h\"\n", "n": 1, "add": ["#include \"ui/base/window_open_disposition.h\"\n"]}
     ],
     "sessions/core/tab_restore_service_impl.cc": [
       {"after": "#include \"components/tab_groups/tab_group_visual_data.h\"\n", "before": "\n", "n": 1, "add": ["#include \"ui/base/mojom/window_show_state.mojom.h\"\n"]}
@@ -14743,7 +14983,8 @@
     "sharing_message/sharing_fcm_handler_unittest.cc": [
       {"after": "\n", "before": "#include \"base/test/task_environment.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_helpers.h\"\n"]},
       {"after": "#include \"components/sharing_message/fake_sharing_handler_registry.h\"\n", "before": "#include \"components/sharing_message/mock_sharing_message_handler.h\"\n", "n": 1, "add": ["#include \"components/sharing_message/features.h\"\n"]},
-      {"after": "#include \"components/sharing_message/sharing_handler_registry.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/device_info_specifics.pb.h\"\n", "#include \"components/sync_device_info/device_info.h\"\n", "#include \"components/sync_device_info/fake_device_info_sync_service.h\"\n", "#include \"components/sync_device_info/test_device_info_builder.h\"\n"]}
+      {"after": "#include \"components/sharing_message/sharing_handler_registry.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/device_info_specifics.pb.h\"\n", "#include \"components/sync_device_info/device_info.h\"\n", "#include \"components/sync_device_info/fake_device_info_sync_service.h\"\n", "#include \"components/sync_device_info/test_device_info_builder.h\"\n"]},
+      {"after": "#include \"components/sharing_message/mock_sharing_message_handler.h\"\n", "before": "#include \"components/sharing_message/mock_sharing_message_sender.h\"\n", "n": 1, "add": ["#include \"components/sharing_message/sharing_channel_sender.h\"\n", "#include \"components/sharing_message/sharing_constants.h\"\n", "#include \"components/sharing_message/sharing_fcm_handler.h\"\n"]}
     ],
     "sharing_message/sharing_handler_registry.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"components/sharing_message/proto/sharing_message.pb.h\"\n"]}
@@ -14836,7 +15077,8 @@
       {"after": "#include \"components/signin/core/browser/account_reconcilor_delegate.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/signin/public/base/consent_level.h\"\n"]}
     ],
     "signin/core/browser/mirror_account_reconcilor_delegate.cc": [
-      {"after": "#include \"base/logging.h\"\n", "before": "#include \"components/signin/core/browser/account_reconcilor.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]}
+      {"after": "#include \"base/logging.h\"\n", "before": "#include \"components/signin/core/browser/account_reconcilor.h\"\n", "n": 1, "add": ["#include \"build/build_config.h\"\n"]},
+      {"after": "#include \"components/signin/core/browser/account_reconcilor.h\"\n", "before": "#include \"components/signin/public/base/consent_level.h\"\n", "n": 1, "add": ["#include \"base/feature_list.h\"\n", "#include \"components/sync/base/features.h\"\n"]}
     ],
     "signin/core/browser/signin_header_helper.h": [
       {"after": "#include \"components/signin/public/base/account_consistency_method.h\"\n", "before": "#include \"components/signin/public/identity_manager/tribool.h\"\n", "n": 1, "add": ["#include \"components/signin/public/base/signin_buildflags.h\"\n"]}
@@ -14893,7 +15135,8 @@
     ],
     "signin/internal/identity_manager/gaia_cookie_manager_service_unittest.cc": [
       {"after": "#include \"base/strings/stringprintf.h\"\n", "before": "#include \"base/test/mock_callback.h\"\n", "n": 1, "add": ["#include \"base/task/single_thread_task_runner.h\"\n", "#include \"base/test/metrics/histogram_tester.h\"\n"]},
-      {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"build/buildflag.h\"\n", "n": 1, "add": ["#include \"base/test/test_mock_time_task_runner.h\"\n"]}
+      {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"build/buildflag.h\"\n", "n": 1, "add": ["#include \"base/test/test_mock_time_task_runner.h\"\n"]},
+      {"after": "#include \"base/location.h\"\n", "before": "#include \"base/memory/scoped_refptr.h\"\n", "n": 1, "add": ["#include \"base/memory/ref_counted.h\"\n"]}
     ],
     "signin/internal/identity_manager/mutable_profile_oauth2_token_service_delegate.h": [
       {"after": "#include \"components/signin/public/base/binding_key_registration_token_result.h\"\n", "before": "#include \"components/signin/public/base/signin_metrics.h\"\n", "n": 1, "add": ["#include \"components/signin/public/base/signin_buildflags.h\"\n"]}
@@ -15255,7 +15498,8 @@
     ],
     "spellcheck/renderer/spellcheck_provider.cc": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/spellcheck/common/spellcheck_common.h\"\n", "n": 1, "add": ["#include \"components/spellcheck/common/spellcheck.mojom.h\"\n"]},
-      {"after": "#include \"components/spellcheck/renderer/spellcheck_renderer_metrics.h\"\n", "before": "#include \"content/public/renderer/render_frame.h\"\n", "n": 1, "add": ["#include \"components/spellcheck/spellcheck_buildflags.h\"\n"]}
+      {"after": "#include \"components/spellcheck/renderer/spellcheck_renderer_metrics.h\"\n", "before": "#include \"content/public/renderer/render_frame.h\"\n", "n": 1, "add": ["#include \"components/spellcheck/spellcheck_buildflags.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "spellcheck/renderer/spellcheck_provider.h": [
       {"after": "#include \"build/build_config.h\"\n", "before": "#include \"components/spellcheck/common/spelling_marker.h\"\n", "n": 1, "add": ["#include \"components/spellcheck/common/spellcheck.mojom.h\"\n"]},
@@ -15285,6 +15529,16 @@
     ],
     "spellcheck/renderer/spelling_engine.cc": [
       {"after": "#include \"components/spellcheck/common/spellcheck_features.h\"\n", "before": "#include \"services/service_manager/public/cpp/local_interface_provider.h\"\n", "n": 1, "add": ["#include \"components/spellcheck/spellcheck_buildflags.h\"\n"]}
+    ],
+    "sqlite_encrypted_vfs/sqlite_encrypted_vfs.cc": [
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/files/file_path.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n", "#include \"base/debug/leak_annotations.h\"\n"]},
+      {"after": "#include \"base/memory/raw_ptr_exclusion.h\"\n", "before": "#include \"base/strings/stringprintf.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n", "#include \"build/build_config.h\"\n"]}
+    ],
+    "sqlite_encrypted_vfs/sqlite_encrypted_vfs.h": [
+      {"after": "\n", "before": "#include <atomic>\n", "n": 1, "add": ["#include \"base/component_export.h\"\n"]}
+    ],
+    "sqlite_encrypted_vfs/sqlite_encrypted_vfs_unittest.cc": [
+      {"after": "\n", "before": "#include <algorithm>\n", "n": 1, "add": ["#include \"components/sqlite_encrypted_vfs/sqlite_encrypted_vfs.h\"\n"]}
     ],
     "sqlite_proto/key_value_data_unittest.cc": [
       {"after": "#include \"components/sqlite_proto/table_manager.h\"\n", "before": "#include \"sql/database.h\"\n", "n": 1, "add": ["#include \"components/sqlite_proto/test_proto.pb.h\"\n"]}
@@ -15609,7 +15863,8 @@
       {"after": "#include \"components/subresource_filter/tools/ruleset_converter/ruleset_format.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/url_pattern_index/proto/rules.pb.h\"\n"]}
     ],
     "subscription_eligibility/ai_subscription_tier_names.cc": [
-      {"after": "#if BUILDFLAG(GOOGLE_CHROME_BRANDING)\n", "before": "#else\n", "n": 1, "add": ["#include \"components/internal/subscription_eligibility/ai_subscription_tier_names_branded.h\"\n"]}
+      {"after": "#if BUILDFLAG(GOOGLE_CHROME_BRANDING)\n", "before": "#else\n", "n": 1, "add": ["#include \"components/internal/subscription_eligibility/ai_subscription_tier_names_branded.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/fixed_flat_map.h\"\n"]}
     ],
     "supervised_user/core/browser/android/content_filters_observer_bridge.cc": [
       {"after": "// Include last. Requires declarations from includes above.\n", "before": "\n", "n": 1, "add": ["#include \"components/supervised_user/android/jni_headers/ContentFiltersObserverBridge_jni.h\"\n"]}
@@ -16278,7 +16533,8 @@
     ],
     "sync/service/sync_service_impl.cc": [
       {"after": "#include \"components/password_manager/core/browser/split_stores_and_local_upm.h\"\n", "before": "#include \"components/sync/android/sync_service_android_bridge.h\"\n", "n": 1, "add": ["#include \"components/sync/android/jni_headers/ExplicitPassphrasePlatformClient_jni.h\"\n"]},
-      {"after": "#include \"components/sync/model/crypto/nigori.h\"\n", "before": "#endif  // BUILDFLAG(IS_ANDROID)\n", "n": 1, "add": ["#include \"components/sync/protocol/nigori_specifics.pb.h\"\n"]}
+      {"after": "#include \"components/sync/model/crypto/nigori.h\"\n", "before": "#endif  // BUILDFLAG(IS_ANDROID)\n", "n": 1, "add": ["#include \"components/sync/protocol/nigori_specifics.pb.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/barrier_callback.h\"\n"]}
     ],
     "sync/service/sync_session_durations_metrics_recorder.cc": [
       {"after": "#include \"components/signin/public/identity_manager/accounts_in_cookie_jar_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/sync/base/features.h\"\n"]}
@@ -16622,6 +16878,9 @@
       {"after": "#include \"components/sync/model/metadata_change_list.h\"\n", "before": "#include \"components/sync/protocol/entity_data.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/encrypted_tab_context_item_specifics.pb.h\"\n", "#include \"components/sync/protocol/encryption.pb.h\"\n"]},
       {"after": "#include \"components/sync/protocol/entity_data.h\"\n", "before": "#include \"components/sync/test/mock_data_type_local_change_processor.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/entity_metadata.pb.h\"\n"]}
     ],
+    "sync_tab_context/tab_context_sync_service_impl.cc": [
+      {"after": "#include \"base/functional/callback.h\"\n", "before": "#include \"base/location.h\"\n", "n": 1, "add": ["#include \"base/notimplemented.h\"\n", "#include \"base/notreached.h\"\n"]}
+    ],
     "sync_tab_context/tab_context_sync_service_impl.h": [
       {"after": "#include \"components/sync/model/data_type_store.h\"\n", "before": "#include \"components/sync_tab_context/container_id.h\"\n", "n": 1, "add": ["#include \"components/sync/protocol/encryption.pb.h\"\n"]}
     ],
@@ -16899,6 +17158,9 @@
     "translate/core/browser/translate_ui_languages_manager.h": [
       {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"third_party/icu/source/i18n/unicode/coll.h\"\n"]}
     ],
+    "translate/core/common/translate_metrics.h": [
+      {"after": "\n", "before": "#include <cstddef>\n", "n": 1, "add": ["#include \"base/time/time.h\"\n"]}
+    ],
     "translate/core/common/translate_util_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n"]}
     ],
@@ -17018,6 +17280,12 @@
       {"after": "#include \"components/trusted_vault/features.h\"\n", "before": "#include \"components/trusted_vault/proto_string_bytes_conversion.h\"\n", "n": 1, "add": ["#include \"components/trusted_vault/proto/vault.pb.h\"\n"]},
       {"after": "#include \"services/network/public/cpp/weak_wrapper_shared_url_loader_factory.h\"\n", "before": "#include \"services/network/test/test_url_loader_factory.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/url_response_head.mojom.h\"\n"]}
     ],
+    "trusted_vault/trusted_vault_degraded_recoverability_handler.cc": [
+      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"base/timer/wall_clock_timer.h\"\n", "n": 1, "add": ["#include \"base/timer/timer.h\"\n"]}
+    ],
+    "trusted_vault/trusted_vault_degraded_recoverability_handler.h": [
+      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"base/timer/wall_clock_timer.h\"\n", "n": 1, "add": ["#include \"base/timer/timer.h\"\n"]}
+    ],
     "trusted_vault/trusted_vault_degraded_recoverability_handler_unittest.cc": [
       {"after": "#include \"components/trusted_vault/local_domains_storage.h\"\n", "before": "#include \"components/trusted_vault/proto_time_conversion.h\"\n", "n": 1, "add": ["#include \"components/trusted_vault/proto/local_trusted_vault.pb.h\"\n"]}
     ],
@@ -17036,10 +17304,14 @@
       {"after": "#include \"components/signin/public/identity_manager/account_info.h\"\n", "before": "#include \"components/trusted_vault/standalone_trusted_vault_storage.h\"\n", "n": 1, "add": ["#include \"components/trusted_vault/proto/vault.pb.h\"\n"]}
     ],
     "ttc/app/public/tool_types.h": [
-      {"after": "#include \"base/values.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/actor/public/mojom/actor_types.mojom-shared.h\"\n"]}
+      {"after": "#include \"base/values.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/actor/public/mojom/actor_types.mojom-shared.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/functional/callback.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_forward.h\"\n"]}
     ],
     "ttc/app/test_utils.h": [
       {"after": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
+    ],
+    "ttc/app/ttc_backend.h": [
+      {"after": "#include \"components/ttc/app/public/tool_types.h\"\n", "before": "#include \"components/ttc/app/public/turn_state_update.h\"\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
     ],
     "ttc/app/ttc_mes_client.h": [
       {"after": "#include \"components/ttc/app/ttc_backend.h\"\n", "before": "\n", "n": 1, "add": ["#include \"url/gurl.h\"\n"]}
@@ -17266,6 +17538,9 @@
     "update_client/patch/patch_impl_unittest.cc": [
       {"after": "#include \"base/test/task_environment.h\"\n", "before": "#include \"components/update_client/update_client_errors.h\"\n", "n": 1, "add": ["#include \"components/services/patch/public/mojom/file_patcher.mojom.h\"\n"]}
     ],
+    "update_client/persisted_data_unittest.cc": [
+      {"after": "\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/test/bind.h\"\n"]}
+    ],
     "update_client/ping_manager_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
     ],
@@ -17342,7 +17617,8 @@
       {"after": "\n", "before": "namespace url_matcher {\n", "n": 1, "add": ["#include \"components/url_matcher/url_matcher_export.h\"\n"]}
     ],
     "url_matcher/url_matcher_factory.cc": [
-      {"after": "#include \"components/url_matcher/url_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
+      {"after": "#include \"components/url_matcher/url_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]},
+      {"after": "#include \"base/check.h\"\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/lazy_instance.h\"\n"]}
     ],
     "url_matcher/url_util.cc": [
       {"after": "#include \"net/base/url_util.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
@@ -17357,7 +17633,8 @@
       {"after": "\n", "before": "#include \"url/third_party/mozilla/url_parse.h\"\n", "n": 1, "add": ["#include \"components/url_pattern_index/proto/rules.pb.h\"\n"]}
     ],
     "url_pattern_index/url_pattern_index.cc": [
-      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+      {"after": "#include \"base/metrics/histogram_functions.h\"\n", "before": "#include \"base/notreached.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]},
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "url_pattern_index/url_pattern_index.h": [
       {"after": "#include \"components/url_pattern_index/closed_hash_map.h\"\n", "before": "#include \"components/url_pattern_index/uint64_hasher.h\"\n", "n": 1, "add": ["#include \"components/url_pattern_index/flat/url_pattern_index_generated.h\"\n", "#include \"components/url_pattern_index/proto/rules.pb.h\"\n"]},
@@ -17572,7 +17849,8 @@
       {"after": "#if USE_ZSTD_FOR_SEEDS\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/zstd/src/lib/zstd.h\"  // nogncheck\n"]}
     ],
     "variations/seed_reader_writer.h": [
-      {"after": "#include \"components/variations/metrics.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/variations/proto/stored_seed_info.pb.h\"\n"]}
+      {"after": "#include \"components/variations/metrics.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/variations/proto/stored_seed_info.pb.h\"\n"]},
+      {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "#include \"base/types/expected.h\"\n", "n": 1, "add": ["#include \"base/task/task_traits.h\"\n", "#include \"base/task/thread_pool.h\"\n"]}
     ],
     "variations/service/limited_entropy_randomization.cc": [
       {"after": "#include \"components/variations/limited_layer_entropy_cost_tracker.h\"\n", "before": "#include \"components/variations/study_filtering.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/layer.pb.h\"\n", "#include \"components/variations/proto/study.pb.h\"\n", "#include \"components/variations/proto/variations_seed.pb.h\"\n"]}
@@ -17620,7 +17898,8 @@
       {"after": "#include \"components/variations/entropy_provider.h\"\n", "before": "#include \"components/variations/variations_layers.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/study.pb.h\"\n", "#include \"components/variations/proto/variations_seed.pb.h\"\n"]}
     ],
     "variations/variations_associated_data.cc": [
-      {"after": "#include \"base/debug/dump_without_crashing.h\"\n", "before": "#include \"base/metrics/field_trial_param_associator.h\"\n", "n": 1, "add": ["#include \"base/memory/singleton.h\"\n"]}
+      {"after": "#include \"base/debug/dump_without_crashing.h\"\n", "before": "#include \"base/metrics/field_trial_param_associator.h\"\n", "n": 1, "add": ["#include \"base/memory/singleton.h\"\n"]},
+      {"after": "#include \"base/metrics/field_trial_param_associator.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"base/metrics/field_trial_params.h\"\n", "#include \"base/strings/string_split.h\"\n"]}
     ],
     "variations/variations_client.h": [
       {"after": "#include \"base/component_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"components/variations/variations.mojom.h\"\n"]}
@@ -17630,7 +17909,8 @@
       {"after": "#if BUILDFLAG(IS_ANDROID)\n", "before": "#include \"components/variations/variations_crash_keys_android.h\"\n", "n": 1, "add": ["#include \"base/task/cancelable_task_tracker.h\"\n"]}
     ],
     "variations/variations_crash_keys_android.cc": [
-      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/crash/android/anr_collector_jni_headers/AnrCollector_jni.h\"\n"]}
+      {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"components/crash/android/anr_collector_jni_headers/AnrCollector_jni.h\"\n"]},
+      {"after": "#include \"base/android/jni_string.h\"\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/command_line.h\"\n"]}
     ],
     "variations/variations_crash_keys_chromeos.cc": [
       {"after": "#include \"base/task/sequenced_task_runner.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/task/thread_pool.h\"\n"]}
@@ -17671,7 +17951,8 @@
       {"after": "#include \"components/variations/processed_study.h\"\n", "before": "#include \"components/variations/variations_associated_data.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/layer.pb.h\"\n", "#include \"components/variations/proto/study.pb.h\"\n", "#include \"components/variations/proto/variations_seed.pb.h\"\n"]}
     ],
     "variations/variations_seed_store.cc": [
-      {"after": "#include \"components/variations/pref_names.h\"\n", "before": "#include \"components/variations/seed_reader_writer.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/variations_seed.pb.h\"\n"]}
+      {"after": "#include \"components/variations/pref_names.h\"\n", "before": "#include \"components/variations/seed_reader_writer.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/variations_seed.pb.h\"\n"]},
+      {"after": "#include \"base/numerics/safe_math.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/strings/string_number_conversions.h\"\n"]}
     ],
     "variations/variations_seed_store.h": [
       {"after": "#include \"components/variations/metrics.h\"\n", "before": "#include \"components/variations/seed_reader_writer.h\"\n", "n": 1, "add": ["#include \"components/variations/proto/variations_seed.pb.h\"\n"]}
@@ -17714,8 +17995,20 @@
     "visited_url_ranking/public/url_visit_util.cc": [
       {"after": "#include \"components/segmentation_platform/public/types/processed_value.h\"\n", "before": "#include \"components/url_deduplication/deduplication_strategy.h\"\n", "n": 1, "add": ["#include \"components/strings/grit/components_strings.h\"\n"]}
     ],
+    "visitedlink/browser/partitioned_visitedlink_writer.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
+    "visitedlink/browser/partitioned_visitedlink_writer.h": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "visitedlink/browser/visitedlink_event_listener.cc": [
       {"after": "#include \"components/visitedlink/browser/visitedlink_delegate.h\"\n", "before": "#include \"content/public/browser/navigation_handle.h\"\n", "n": 1, "add": ["#include \"components/visitedlink/common/visitedlink.mojom.h\"\n"]}
+    ],
+    "visitedlink/browser/visitedlink_writer.h": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
+    "visitedlink/common/visitedlink_common.h": [
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
     ],
     "visitedlink/renderer/visitedlink_reader.cc": [
       {"after": "#include \"base/check.h\"\n", "before": "#include \"base/functional/bind.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
@@ -17786,6 +18079,9 @@
     ],
     "viz/common/quads/draw_quad_perftest.cc": [
       {"after": "#include \"testing/perf/perf_result_reporter.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBlendMode.h\"\n"]}
+    ],
+    "viz/common/quads/picture_draw_quad.h": [
+      {"after": "#include \"cc/paint/paint_image.h\"\n", "before": "#include \"cc/paint/raster_inducing_values.h\"\n", "n": 1, "add": ["#include \"cc/paint/scroll_offset_map.h\"\n"]}
     ],
     "viz/common/quads/render_pass_draw_quad_internal.cc": [
       {"after": "#include \"components/viz/common/traced_value.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkImageFilter.h\"\n"]}
@@ -18378,6 +18674,9 @@
     "viz/service/input/viz_touch_state_handler_unittest.cc": [
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"ui/events/motionevent_jni_headers/MotionEvent_jni.h\"\n"]}
     ],
+    "viz/service/layers/layer_context_impl.cc": [
+      {"after": "#include \"cc/debug/rendering_stats_instrumentation.h\"\n", "before": "#include \"cc/input/browser_controls_offset_manager_interface.h\"\n", "n": 1, "add": ["#include \"cc/input/browser_controls_offset_manager.h\"\n"]}
+    ],
     "viz/service/layers/layer_context_impl.h": [
       {"after": "#include \"mojo/public/cpp/bindings/associated_remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/viz/public/mojom/compositing/compositor_frame_sink.mojom.h\"\n", "#include \"services/viz/public/mojom/compositing/layer_context.mojom.h\"\n"]}
     ],
@@ -18389,7 +18688,8 @@
     ],
     "viz/service/layers/layer_context_impl_layer_tree_unittest.cc": [
       {"after": "#include \"components/viz/service/layers/viz_layer_tree_host_impl.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"services/viz/public/mojom/compositing/layer_context.mojom.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/delegated_ink_metadata.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/delegated_ink_metadata.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]},
+      {"after": "#include \"cc/debug/layer_tree_debug_state.h\"\n", "before": "#include \"cc/input/browser_controls_offset_manager_interface.h\"\n", "n": 1, "add": ["#include \"cc/input/browser_controls_offset_manager.h\"\n"]}
     ],
     "viz/service/layers/layer_context_impl_mojolpm_fuzzer.cc": [
       {"after": "#include \"components/viz/service/layers/layer_context_impl_base_unittest.h\"\n", "before": "#include \"mojo/core/embedder/embedder.h\"\n", "n": 1, "add": ["#include \"components/viz/service/layers/layer_context_impl_mojolpm_fuzzer.pb.h\"\n"]},
@@ -18730,7 +19030,8 @@
     ],
     "webapps/browser/android/shortcut_info.cc": [
       {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"components/webapps/browser/android/webapps_icon_utils.h\"\n", "n": 1, "add": ["#include \"build/android_buildflags.h\"\n"]},
-      {"after": "#include \"third_party/blink/public/common/manifest/manifest_icon_selector.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/common/manifest/manifest_util.h\"\n", "#include \"third_party/blink/public/mojom/manifest/manifest.mojom.h\"\n"]}
+      {"after": "#include \"third_party/blink/public/common/manifest/manifest_icon_selector.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/common/manifest/manifest_util.h\"\n", "#include \"third_party/blink/public/mojom/manifest/manifest.mojom.h\"\n"]},
+      {"after": "#include \"components/webapps/browser/features.h\"\n", "before": "#include \"third_party/blink/public/common/manifest/manifest.h\"\n", "n": 1, "add": ["#include \"shortcut_info.h\"\n"]}
     ],
     "webapps/browser/android/shortcut_info_unittest.cc": [
       {"after": "#include \"third_party/blink/public/common/manifest/manifest.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/manifest/manifest.mojom.h\"\n"]}
@@ -18862,6 +19163,9 @@
     "webapps/browser/installable/metrics/site_manifest_metrics_task.cc": [
       {"after": "#include \"content/public/browser/web_contents.h\"\n", "before": "\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/struct_ptr.h\"\n", "#include \"third_party/blink/public/common/manifest/manifest_util.h\"\n", "#include \"third_party/blink/public/mojom/manifest/manifest.mojom-forward.h\"\n"]}
     ],
+    "webapps/browser/installable/metrics/site_manifest_metrics_task.h": [
+      {"after": "#include \"components/webapps/browser/installable/installable_data.h\"\n", "before": "#include \"third_party/blink/public/common/manifest/manifest.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/struct_ptr.h\"\n"]}
+    ],
     "webapps/browser/installable/metrics/site_quality_metrics_task.cc": [
       {"after": "#include \"storage/browser/quota/quota_manager_proxy.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/favicon/favicon_url.mojom.h\"\n"]}
     ],
@@ -18872,6 +19176,9 @@
       {"after": "#include \"components/segmentation_platform/public/prediction_options.h\"\n", "before": "#include \"components/segmentation_platform/public/result.h\"\n", "n": 1, "add": ["#include \"components/segmentation_platform/public/proto/segmentation_platform.pb.h\"\n"]},
       {"after": "#include \"services/metrics/public/cpp/metrics_utils.h\"\n", "before": "#include \"services/metrics/public/cpp/ukm_recorder.h\"\n", "n": 1, "add": ["#include \"services/metrics/public/cpp/ukm_builders.h\"\n"]},
       {"after": "#include \"services/metrics/public/cpp/ukm_source_id.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/common/manifest/manifest_util.h\"\n", "#include \"third_party/blink/public/mojom/favicon/favicon_url.mojom.h\"\n", "#include \"third_party/blink/public/mojom/manifest/manifest.mojom.h\"\n"]}
+    ],
+    "webapps/browser/installable/ml_installability_promoter.h": [
+      {"after": "#include \"content/public/browser/web_contents_observer.h\"\n", "before": "#include \"third_party/blink/public/common/manifest/manifest.h\"\n", "n": 1, "add": ["#include \"mojo/public/cpp/bindings/struct_ptr.h\"\n"]}
     ],
     "webapps/browser/launch_queue/launch_queue.cc": [
       {"after": "#include \"third_party/blink/public/common/storage_key/storage_key.h\"\n", "before": "#include \"url/origin.h\"\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/file_system_access/file_system_access_directory_handle.mojom.h\"\n", "#include \"third_party/blink/public/mojom/web_launch/web_launch.mojom.h\"\n"]}
@@ -18958,6 +19265,9 @@
     ],
     "webapps/isolated_web_apps/test_support/test_signed_web_bundle_builder.cc": [
       {"after": "#include \"skia/ext/codec_utils.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n", "#include \"third_party/skia/include/core/SkData.h\"\n"]}
+    ],
+    "webapps/isolated_web_apps/url_loading/header_utils.cc": [
+      {"after": "\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n", "#include \"base/strings/stringprintf.h\"\n"]}
     ],
     "webapps/isolated_web_apps/url_loading/header_utils.h": [
       {"after": "#include \"net/http/http_response_headers.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"services/network/public/mojom/parsed_headers.mojom.h\"\n"]}
@@ -19109,6 +19419,9 @@
     "webauthn/core/browser/webauthn_test_utils.h": [
       {"after": "#include \"base/containers/span.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/webauthn/authenticator.mojom-forward.h\"\n"]}
     ],
+    "webauthn/ios/fake_ios_passkey_client.mm": [
+      {"after": "\n", "before": "#import <memory>\n", "n": 1, "add": ["#include \"base/functional/callback.h\"\n"]}
+    ],
     "webauthn/json/value_conversions.cc": [
       {"after": "#include \"device/fido/public/public_key_credential_user_entity.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/webauthn/authenticator.mojom.h\"\n"]}
     ],
@@ -19150,7 +19463,8 @@
       {"after": "#include \"third_party/blink/public/platform/web_crypto_key_algorithm.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bn.h\"\n", "#include \"third_party/boringssl/src/include/openssl/digest.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ec.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ec_key.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n", "#include \"third_party/boringssl/src/include/openssl/mem.h\"\n"]}
     ],
     "webcrypto/algorithms/ed25519.cc": [
-      {"after": "#include \"third_party/blink/public/platform/web_crypto_key_algorithm.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n", "#include \"third_party/boringssl/src/include/openssl/curve25519.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n"]}
+      {"after": "#include \"third_party/blink/public/platform/web_crypto_key_algorithm.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n", "#include \"third_party/boringssl/src/include/openssl/curve25519.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "webcrypto/algorithms/hkdf.cc": [
       {"after": "#include \"third_party/blink/public/platform/web_crypto_key_algorithm.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/err.h\"\n", "#include \"third_party/boringssl/src/include/openssl/hkdf.h\"\n"]}
@@ -19211,6 +19525,9 @@
     ],
     "webdata_services/web_data_service_wrapper.h": [
       {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/blink_buildflags.h\"\n"]}
+    ],
+    "webrtc/fake_ssl_client_socket.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "webrtc/media_stream_device_enumerator_impl.cc": [
       {"after": "#include \"content/public/browser/media_capture_devices.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/mediastream/media_stream.mojom.h\"\n"]}

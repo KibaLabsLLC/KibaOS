@@ -40,7 +40,8 @@
     ],
     "audio/cras/audio_manager_cras_unittest.cc": [
       {"after": "#include \"media/base/limits.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"media/base/media_switches.h\"\n"]},
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/logging.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"base/logging.h\"\n"]},
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"base/synchronization/waitable_event.h\"\n", "n": 1, "add": ["#include \"base/test/scoped_feature_list.h\"\n"]}
     ],
     "audio/cras/cras_input_unittest.cc": [
       {"after": "#include \"media/base/audio_parameters.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]}
@@ -212,7 +213,8 @@
       {"after": "#include \"media/base/media_util.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"media/mojo/buildflags.h\"\n"]}
     ],
     "base/test_data_util.cc": [
-      {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]}
+      {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"base/no_destructor.h\"\n"]},
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/containers/fixed_flat_map.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "base/test_helpers.cc": [
       {"after": "#include \"media/base/video_frame_converter_internals.h\"\n", "before": "#include \"ui/gfx/geometry/rect.h\"\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n"]}
@@ -230,7 +232,8 @@
       {"after": "#include \"media/base/video_frame.h\"\n", "before": "#include \"ui/gfx/color_space.h\"\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n"]}
     ],
     "base/video_frame_converter_unittest.cc": [
-      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n"]}
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "base/video_frame_metadata.h": [
       {"after": "#include \"media/base/video_transformation.h\"\n", "before": "#include \"ui/gfx/geometry/rect.h\"\n", "n": 1, "add": ["#include \"media/gpu/buildflags.h\"\n"]}
@@ -283,7 +286,8 @@
       {"after": "// Must come after all headers that specialize FromJniType() / ToJniType().\n", "before": "\n", "n": 1, "add": ["#include \"media/capture/video/android/capture_jni_headers/VideoCaptureFactory_jni.h\"\n"]}
     ],
     "capture/video/apple/sample_buffer_transformer.cc": [
-      {"after": "#include \"media/capture/video/apple/pixel_buffer_transferer.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n", "#include \"third_party/libyuv/include/libyuv/scale.h\"\n"]}
+      {"after": "#include \"media/capture/video/apple/pixel_buffer_transferer.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n", "#include \"third_party/libyuv/include/libyuv/scale.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "capture/video/apple/sample_buffer_transformer_unittest.mm": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv/convert.h\"\n"]}
@@ -292,7 +296,8 @@
       {"after": "#include \"media/capture/video/apple/pixel_buffer_transferer.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv/convert_argb.h\"\n", "#include \"third_party/libyuv/include/libyuv/convert_from_argb.h\"\n"]}
     ],
     "capture/video/blob_utils.cc": [
-      {"after": "#include \"media/capture/video_capture_types.h\"\n", "before": "#include \"ui/gfx/codec/jpeg_codec.h\"\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n", "#include \"third_party/skia/include/core/SkImage.h\"\n"]}
+      {"after": "#include \"media/capture/video_capture_types.h\"\n", "before": "#include \"ui/gfx/codec/jpeg_codec.h\"\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n", "#include \"third_party/skia/include/core/SkImage.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/containers/heap_array.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "capture/video/chromeos/camera_3a_controller.cc": [
       {"after": "#include \"media/capture/video/chromeos/camera_trace_utils.h\"\n", "before": "#include \"ui/gfx/geometry/rect.h\"\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/track.h\"\n"]}
@@ -694,7 +699,8 @@
     ],
     "cdm/library_cdm/clear_key_cdm/clear_key_cdm.cc": [
       {"after": "#include \"media/base/media.h\"\n", "before": "#include \"media/cdm/cdm_type_conversion.h\"\n", "n": 1, "add": ["#include \"media/cdm/api/content_decryption_module_ext.h\"\n"]},
-      {"after": "#include \"media/cdm/library_cdm/clear_key_cdm/cdm_video_decoder.h\"\n", "before": "\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]}
+      {"after": "#include \"media/cdm/library_cdm/clear_key_cdm/cdm_video_decoder.h\"\n", "before": "\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]},
+      {"after": "#include \"base/at_exit.h\"\n", "before": "#include \"base/no_destructor.h\"\n", "n": 1, "add": ["#include \"base/files/file_path.h\"\n", "#include \"base/path_service.h\"\n"]}
     ],
     "cdm/library_cdm/clear_key_cdm/clear_key_cdm.h": [
       {"after": "#include \"media/base/media_util.h\"\n", "before": "#include \"media/cdm/library_cdm/clear_key_cdm/clear_key_persistent_session_cdm.h\"\n", "n": 1, "add": ["#include \"media/cdm/api/content_decryption_module.h\"\n"]}
@@ -750,7 +756,14 @@
       {"after": "#include \"media/formats/webm/webm_constants.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]}
     ],
     "filters/dav1d_video_decoder.cc": [
-      {"after": "extern \"C\" {\n", "before": "}\n", "n": 1, "add": ["#include \"third_party/dav1d/libdav1d/include/dav1d/dav1d.h\"\n"]}
+      {"after": "extern \"C\" {\n", "before": "}\n", "n": 1, "add": ["#include \"third_party/dav1d/libdav1d/include/dav1d/dav1d.h\"\n"]},
+      {"after": "\n", "before": "#include \"base/check.h\"\n", "n": 1, "add": ["#include \"base/bits.h\"\n", "#include \"base/functional/bind.h\"\n", "#include \"base/functional/callback.h\"\n", "#include \"base/functional/callback_helpers.h\"\n", "#include \"base/logging.h\"\n", "#include \"base/numerics/safe_conversions.h\"\n", "#include \"base/strings/stringprintf.h\"\n", "#include \"base/task/bind_post_task.h\"\n", "#include \"base/task/sequenced_task_runner.h\"\n", "#include \"media/base/agtm.h\"\n"]},
+      {"after": "#include \"media/base/media_log.h\"\n", "before": "#include \"media/base/video_color_space.h\"\n", "n": 1, "add": ["#include \"media/base/video_aspect_ratio.h\"\n", "#include \"media/base/video_util.h\"\n"]}
+    ],
+    "filters/dav1d_video_decoder.h": [
+      {"after": "\n", "before": "#include \"base/memory/scoped_refptr.h\"\n", "n": 1, "add": ["#include \"base/functional/callback_forward.h\"\n", "#include \"base/memory/ref_counted_memory.h\"\n", "#include \"base/sequence_checker.h\"\n", "#include \"media/base/frame_buffer_pool.h\"\n", "#include \"media/base/hdr_metadata_reordering_map.h\"\n"]},
+      {"after": "#include \"media/base/media_log.h\"\n", "before": "#include \"media/base/video_codecs.h\"\n", "n": 1, "add": ["#include \"media/base/supported_video_decoder_config.h\"\n"]},
+      {"after": "#include \"media/base/video_decoder.h\"\n", "before": "#include \"media/filters/davxd_video_decoder_base.h\"\n", "n": 1, "add": ["#include \"media/base/video_decoder_config.h\"\n", "#include \"media/base/video_frame.h\"\n"]}
     ],
     "filters/dav1d_video_decoder_unittest.cc": [
       {"after": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "before": "#include \"ui/gfx/switches.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkData.h\"\n"]}
@@ -782,6 +795,9 @@
     ],
     "filters/ffmpeg_demuxer_unittest.cc": [
       {"after": "#include \"media/formats/mp4/bitstream_converter.h\"\n", "before": "#include \"media/mojo/services/gpu_mojo_media_client_test_util.h\"\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]}
+    ],
+    "filters/ffmpeg_h264_to_annex_b_bitstream_converter_unittest.cc": [
+      {"after": "\n", "before": "#include <vector>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "filters/h26x_annex_b_bitstream_builder_unittest.cc": [
       {"after": "#include \"base/bits.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/auto_spanification_helper.h\"\n"]}
@@ -898,6 +914,9 @@
     "formats/webm/webm_video_client.cc": [
       {"after": "#include \"media/formats/webm/webm_constants.h\"\n", "before": "\n", "n": 1, "add": ["#include \"media/media_buildflags.h\"\n"]}
     ],
+    "fuchsia/camera/fake_fuchsia_camera.cc": [
+      {"after": "\n", "before": "#include <utility>\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "fuchsia/video/fuchsia_decoder_factory.h": [
       {"after": "#include \"media/base/decoder_factory.h\"\n", "before": "#include \"mojo/public/cpp/bindings/shared_remote.h\"\n", "n": 1, "add": ["#include \"media/mojo/mojom/fuchsia_media.mojom.h\"\n"]}
     ],
@@ -943,6 +962,9 @@
     ],
     "gfx/video_resource_updater_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkPixmap.h\"\n"]}
+    ],
+    "gpu/android/codec_wrapper.cc": [
+      {"after": "#include \"base/memory/scoped_refptr.h\"\n", "before": "#include \"base/metrics/histogram_functions.h\"\n", "n": 1, "add": ["#include \"base/metrics/histogram_macros.h\"\n"]}
     ],
     "gpu/android/direct_shared_image_video_provider.cc": [
       {"after": "#include \"gpu/ipc/service/gpu_channel_shared_image_interface.h\"\n", "before": "#include \"mojo/public/cpp/bindings/callback_helpers.h\"\n", "n": 1, "add": ["#include \"media/base/media_switches.h\"\n"]}
@@ -1227,6 +1249,9 @@
     "gpu/vaapi/test/fake_libva_driver/vpx_decoder_delegate.cc": [
       {"after": "#include \"media/gpu/vaapi/test/fake_libva_driver/fake_surface.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/libvpx/source/libvpx/vpx/vp8dx.h\"\n", "#include \"third_party/libvpx/source/libvpx/vpx/vpx_decoder.h\"\n", "#include \"third_party/libvpx/source/libvpx/vpx/vpx_image.h\"\n", "#include \"third_party/libyuv/include/libyuv.h\"\n"]}
     ],
+    "gpu/vaapi/test/h264_decoder.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "gpu/vaapi/test/shared_va_surface.cc": [
       {"after": "#include \"media/gpu/vaapi/test/vaapi_device.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/libyuv/include/libyuv.h\"\n"]}
     ],
@@ -1269,6 +1294,9 @@
     ],
     "gpu/video_frame_mapper_factory.cc": [
       {"after": "#include \"media/base/decoder.h\"\n", "before": "\n", "n": 1, "add": ["#include \"media/gpu/buildflags.h\"\n", "#include \"media/media_buildflags.h\"\n"]}
+    ],
+    "gpu/windows/av1_video_rate_control_wrapper.cc": [
+      {"after": "\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
     "gpu/windows/av1_video_rate_control_wrapper.h": [
       {"after": "\n", "before": "#include \"video_rate_control_wrapper.h\"\n", "n": 1, "add": ["#include \"third_party/libaom/source/libaom/av1/ratectrl_rtc.h\"\n"]}
@@ -2035,6 +2063,9 @@
     "parsers/vp8_bool_decoder.cc": [
       {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/numerics/safe_conversions.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
+    "parsers/vp8_parser.cc": [
+      {"after": "#include \"base/check_op.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
+    ],
     "parsers/vp9_parser.cc": [
       {"after": "\n", "before": "#include \"base/containers/circular_deque.h\"\n", "n": 1, "add": ["#include \"base/compiler_specific.h\"\n"]}
     ],
@@ -2196,13 +2227,17 @@
       {"after": "#pragma clang diagnostic ignored \"-Wshorten-64-to-32\"\n", "before": "#pragma clang diagnostic pop\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/model_builder.h\"\n"]}
     ],
     "webrtc/voice_isolation/stft_voice_isolation.h": [
-      {"after": "#include \"base/memory/aligned_memory.h\"\n", "before": "#include \"base/time/time.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]}
+      {"after": "#include \"base/memory/aligned_memory.h\"\n", "before": "#include \"base/time/time.h\"\n", "n": 1, "add": ["#include \"base/memory/raw_ptr.h\"\n"]},
+      {"after": "#include \"base/component_export.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/gtest_prod_util.h\"\n"]}
     ],
     "webrtc/voice_isolation/tflite_voice_isolation.cc": [
-      {"after": "#if BUILDFLAG(BUILD_TFLITE_WITH_XNNPACK)\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h\"\n"]}
+      {"after": "#if BUILDFLAG(BUILD_TFLITE_WITH_XNNPACK)\n", "before": "#endif\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h\"\n"]},
+      {"after": "#include \"components/optimization_guide/core/tflite_op_resolver.h\"\n", "before": "#include \"media/webrtc/voice_isolation/voice_isolation_component.h\"\n", "n": 1, "add": ["#include \"media/webrtc/voice_isolation/voice_isolation.h\"\n"]},
+      {"after": "\n", "before": "#include \"media/webrtc/voice_isolation/tflite_voice_isolation.h\"\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/interpreter.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/interpreter_builder.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/kernels/kernel_util.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/kernels/register.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/model_builder.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/op_resolver.h\"\n"]}
     ],
     "webrtc/voice_isolation/tflite_voice_isolation.h": [
-      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/memory/aligned_memory.h\"\n", "n": 1, "add": ["#include \"base/gtest_prod_util.h\"\n"]}
+      {"after": "#include \"base/containers/span.h\"\n", "before": "#include \"base/memory/aligned_memory.h\"\n", "n": 1, "add": ["#include \"base/gtest_prod_util.h\"\n"]},
+      {"after": "#include \"media/webrtc/voice_isolation/voice_isolation_component.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/tflite/src/tensorflow/lite/interpreter.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/model_builder.h\"\n"]}
     ],
     "webrtc/voice_isolation/tflite_voice_isolation_unittest.cc": [
       {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/flatbuffers/src/include/flatbuffers/flatbuffers.h\"\n", "#include \"third_party/tflite/src/tensorflow/lite/schema/schema_generated.h\"\n"]}

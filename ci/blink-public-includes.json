@@ -346,7 +346,8 @@
       {"after": "#include \"third_party/blink/public/common/use_counter/use_counter_feature.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom-shared.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/webdx_feature.mojom-shared.h\"\n"]}
     ],
     "common/use_counter/webdx_feature_maps.h": [
-      {"after": "#include \"third_party/blink/public/common/common_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/webdx_feature.mojom.h\"\n"]}
+      {"after": "#include \"third_party/blink/public/common/common_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom.h\"\n", "#include \"third_party/blink/public/mojom/use_counter/metrics/webdx_feature.mojom.h\"\n"]},
+      {"after": "\n", "before": "#include <optional>\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
     ],
     "common/user_agent/user_agent_mojom_traits.h": [
       {"after": "#include \"third_party/blink/public/common/common_export.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/user_agent/user_agent_metadata.mojom-shared.h\"\n"]}
