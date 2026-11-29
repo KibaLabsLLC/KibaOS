@@ -182,7 +182,9 @@ matching re-verification of the patch series (`ci/refresh-bootstrap-series.sh`,
 
 ## CI and Gates
 
-GitHub Actions builds official ISOs on merges. Key gates to keep green:
+GitHub Actions builds official ISOs on a manual dispatch of
+`.github/workflows/build.yml`, publishes them to SourceForge, and boots each one
+in QEMU with KVM for the desktop screenshots. Key gates to keep green:
 
 - `ci/verify-patch-series.sh` — series applies and stays ordered.
 - `ci/source-integrity-gate.sh` / `ci/public-release-leak-gate.sh` — no
