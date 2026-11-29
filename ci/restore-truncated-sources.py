@@ -28,7 +28,12 @@ That reads as a header that includes fine and declares nothing -- the first
 abseil TU then fails on `ABSL_NAMESPACE_BEGIN`, `ABSL_INTERNAL_ATOMIC_HOOK_ATTRIBUTES`
 and `absl_nonnull` at once because the headers that define them are empty.
 So empty headers and sources are reported too: git cannot restore those, and
-re-syncing the dependency is what does.
+re-syncing the dependency is what does. An empty file its own checkout tracks
+and reports unchanged is the one exception: it is what HEAD holds (a test
+fixture, an umbrella header, a source an upstream commit made empty), so it is
+content rather than damage and is neither reported nor counted. Reporting it
+would make every run fail in a tree that has nothing wrong with it, which is
+what an empty test fixture in the tree's own history did.
 
 --restore-dir takes one named directory and restores it whole from HEAD,
 deletions included. That is what a vendored subtree the build needs in full
@@ -80,6 +85,7 @@ PREFIX = "==> source-check: "
 HOLLOW_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inc", ".cc", ".cpp", ".c",
                ".mm"}
 HOLLOW_SHOWN = 40
+HOLLOW_CHUNK = 100
 
 
 def run(args):
@@ -214,6 +220,64 @@ def hollow_sources(tree, max_depth):
                 continue
             hollow.append(os.path.relpath(full, root))
     return sorted(hollow)
+
+
+def untracked_in(checkout, rels):
+    """The rels this checkout reports as untracked, or None if git failed."""
+    untracked = set()
+    for start in range(0, len(rels), HOLLOW_CHUNK):
+        chunk = rels[start:start + HOLLOW_CHUNK]
+        proc = run(["git", "-C", checkout, "-c", "core.quotePath=false",
+                    "status", "--porcelain", "-z", "--untracked-files=all",
+                    "--"] + chunk)
+        if proc.returncode != 0:
+            return None
+        fields = proc.stdout.split(b"\0")
+        i = 0
+        while i < len(fields):
+            record = fields[i]
+            i += 1
+            if len(record) < 4:
+                continue
+            xy = record[:2].decode("utf-8", "replace")
+            path = record[3:].decode("utf-8", "replace")
+            # With -z, a rename or copy is followed by its original path as
+            # the next NUL terminated field, which belongs to this entry.
+            if "R" in xy or "C" in xy:
+                i += 1
+            if xy == "??":
+                untracked.add(path)
+    return untracked
+
+
+def unaccounted_hollow(tree, hollow, checkouts):
+    """Hollow files no checkout can explain, in the order they were found.
+
+    A file an enclosing checkout tracks and reports unchanged is what HEAD
+    holds, so it is content: nothing is damaged and nothing can be restored.
+    A file git does not track, or one outside every checkout (an extracted
+    archive, a cipd or GCS dependency), is the damage class this report is
+    for, and re-syncing is what fixes it.
+    """
+    ordered = sorted(checkouts, key=lambda d: -len(os.path.abspath(d)))
+    by_checkout, outside = {}, []
+    for shown in hollow:
+        full = os.path.abspath(os.path.join(tree, shown))
+        for checkout in ordered:
+            if full.startswith(os.path.abspath(checkout) + os.sep):
+                by_checkout.setdefault(checkout, []).append(
+                    (shown, os.path.relpath(full, checkout)))
+                break
+        else:
+            outside.append(shown)
+    unexplained = set(outside)
+    for checkout, items in by_checkout.items():
+        found = untracked_in(checkout, [rel for _, rel in items])
+        if found is None:
+            unexplained.update(shown for shown, _ in items)
+        else:
+            unexplained.update(shown for shown, rel in items if rel in found)
+    return [shown for shown in hollow if shown in unexplained]
 
 
 def scan(tree, patched, max_depth, skip_gn=False):
@@ -472,19 +536,20 @@ def main():
 
     def report_hollow():
         """Name empty sources, which git cannot restore, after any restore."""
-        hollow = hollow_sources(tree, args.max_depth)
+        hollow = unaccounted_hollow(tree, hollow_sources(tree, args.max_depth),
+                                    checkouts)
         for shown in hollow[:HOLLOW_SHOWN]:
             print(PREFIX + "hollow (empty, defines nothing): %s" % shown)
         if len(hollow) > HOLLOW_SHOWN:
             print(PREFIX + "... and %d more hollow file(s)"
                   % (len(hollow) - HOLLOW_SHOWN))
         if hollow:
-            print(PREFIX + "%d empty source file(s): a header that is there and "
-                           "declares nothing fails its first user with "
-                           "undeclared names. Nothing here can restore them; "
-                           "re-sync the dependency (ci/resolve-deps.py --root "
-                           "%s) and check free space on the build disk"
-                  % (len(hollow), tree))
+            print(PREFIX + "%d empty source file(s) no checkout accounts for: a "
+                           "header that is there and declares nothing fails "
+                           "its first user with undeclared names. Nothing here "
+                           "can restore them; re-sync the dependency "
+                           "(ci/resolve-deps.py --root %s) and check free "
+                           "space on the build disk" % (len(hollow), tree))
         return hollow
 
     if not damaged:

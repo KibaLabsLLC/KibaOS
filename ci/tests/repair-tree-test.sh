@@ -238,6 +238,31 @@ run_repair "${tree}" --chromium "${mirror}" --ref HEAD >"${log}" 2>&1 ||
 after="$(snapshot "${tree}")"
 [[ ${before} == "${after}" ]] || fail "the second pass changed the tree"
 
+# --- Empty files that are their own checkout's content ----------------------
+
+echo "==> an empty file the checkout holds at HEAD is content, not damage"
+empties="${work}/empties"
+cp -a "${tree}" "${empties}"
+mkdir -p "${empties}/components/feed"
+: >"${empties}/components/feed/empty.cc"
+commit "${empties}" 'an empty source the upstream tree carries'
+status=0
+run_repair "${empties}" --chromium "${mirror}" --ref HEAD --strict \
+    >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 0 ]] ||
+    fail "an empty file HEAD holds failed the pass (exit ${status})"
+if grep -q 'hollow' "${log}"; then
+    fail "an empty file HEAD holds was reported as damage"
+fi
+: >"${empties}/base/unexplained.h"
+status=0
+run_repair "${empties}" --chromium "${mirror}" --ref HEAD --strict \
+    >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 1 ]] ||
+    fail "an empty file no checkout tracks exited ${status}, expected 1"
+grep -q 'hollow (empty, defines nothing): base/unexplained.h' "${log}" ||
+    fail "the empty file git does not track was not named"
+
 echo "==> without a mirror it repairs what needs no upstream, and says what it cannot"
 nomirror="${work}/nomirror"
 cp -a "${damaged}" "${nomirror}"
