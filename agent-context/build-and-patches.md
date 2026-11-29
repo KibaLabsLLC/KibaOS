@@ -148,16 +148,21 @@ Full builds need Docker, ~15 GB free space, and Linux.
   those lists still parse, so the tool used to leave them alone and the build
   died later in `rustc_wrapper.py` on files rustc had discovered and GN never
   declared. It now refills them in the same run — sources from the vendored
-  crate's `src/`, inputs from the pinned upstream — and keeps an input only
-  when its path exists in the checkout. A short list a patch wrote from a
-  smaller vendored crate is completed, not trusted: `0165` declares three of
-  `utf8_iter`'s seven `.rs` files, so the crate failed at target 1763 of 27921
-  on `str.rs`, `basic.rs`, `handler.rs` and `macros.rs`. `0181`, `0182`
+  crate's `src/`, inputs from the pinned upstream or, when no mirror is
+  reachable, from the non-`.rs` files under that same `src/` tree, which is
+  what gnrt's `extra_input_roots` names — and keeps an input only when its
+  path exists in the checkout. Without the local fallback a build whose
+  mirror fetch failed still refilled `sources` and left `inputs` empty:
+  `cxxbridge_cmd`'s `crate_root` compiled and rustc then failed the target on
+  the seventeen `include_str!` headers GN had never been told about. A short
+  list a patch wrote from a smaller vendored crate is completed, not trusted:
+  `0165` declares three of `utf8_iter`'s seven `.rs` files, so the crate
+  failed at target 1763 of 27921 on `str.rs`, `basic.rs`, `handler.rs` and
+  `macros.rs`. `0181`, `0182`
   and `0185` predate that and stand as written. The `chromiumos-ash` package
   build runs it, through `ci/repair-tree.sh`, immediately before `gn gen`, so
   a crate the series does not name is refilled from its vendored tree on every
-  build;
-  `0186` declares itoa and ryu for trees built without `ci/` beside them.
+  build, mirror or no mirror.
 - `patches/generated/` holds machine-produced content. Do not hand-edit it;
   regenerate via CI tooling instead.
 

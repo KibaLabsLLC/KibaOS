@@ -20,11 +20,12 @@ Any such file that GN loads then fails to parse. This tool:
          (crate_root, sources) or Cargo.toml (package metadata),
        * emptied or short rust crate `sources`/`inputs` lists: sources are
          refilled from the vendored crate's own src/ tree, inputs from the
-         upstream mirror's list (gnrt takes them from `extra_input_roots`,
-         which the vendor tree does not record), keeping each upstream entry
-         only when the path it names exists in the checkout, and a list that
-         already names some files gets only the missing ones, at the sorted
-         position gnrt would have written them,
+         upstream mirror's list (gnrt takes them from `extra_input_roots`)
+         or, when no mirror is at hand, from the non-.rs files under the
+         vendored crate's src/ tree, which is what `extra_input_roots` names;
+         each upstream entry is kept only when the path it names exists in
+         the checkout, and a list that already names some files gets only the
+         missing ones, at the sorted position gnrt would have written them,
        * other files: difflib alignment against upstream; upstream-inserted
          lines are adopted only when every //... path they reference exists
          locally, so drifted content is never reverted,
@@ -691,6 +692,29 @@ def walk_vendor_src(vendor, vdir):
     return sorted(out)
 
 
+def walk_vendor_inputs(vendor, vdir):
+    """gnrt inputs = the non-.rs files under <vendor>/<vdir>/src/, sorted.
+
+    gnrt emits a crate's inputs from `extra_input_roots`, which is `src` for
+    the crates that have one, so the vendored tree holds the same list the
+    mirror would: cxxbridge-cmd's `include_str!` headers are all here. The
+    mirror is read first, but a build with no network must still declare
+    them, because rustc reads those files either way and rustc_wrapper.py
+    fails the target on every one GN never declared.
+    """
+    if not vdir:
+        return []
+    out = []
+    for dirpath, dirnames, filenames in os.walk(os.path.join(vendor, vdir, "src")):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            if os.path.splitext(fn)[1] == ".rs":
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, fn), vendor)
+            out.append("%s/%s" % (VENDOR_URL, rel.replace(os.sep, "/")))
+    return sorted(out)
+
+
 def derive_value_lines(lumen, key, vdir):
     """Value line(s) for crate_root/build_*; the caller keeps the `key =` line."""
     vendor = os.path.join(lumen, VENDOR_URL[2:])
@@ -723,19 +747,23 @@ def crate_entries(lumen, key, vdir, upval):
     """The value lines an emptied gnrt `sources`/`inputs` list should hold.
 
     `sources` are the vendored crate's own .rs files. `inputs` come from the
-    upstream mirror's list, because gnrt emits them from `extra_input_roots`
-    and nothing in the vendor tree records that; an entry is kept only when
-    the path it names exists in this checkout, since a declared-but-absent
-    input stops `gn gen`, while a missing one is named by rustc_wrapper.py at
-    build time instead of being guessed at.
+    upstream mirror's list, because gnrt emits them from `extra_input_roots`;
+    with no mirror to read they come from that same root in the vendor tree --
+    every non-.rs file under `src/` -- so a build without network still
+    declares what rustc reads. An entry is kept only when the path it names
+    exists in this checkout, since a declared-but-absent input stops `gn gen`,
+    while a missing one is named by rustc_wrapper.py at build time instead of
+    being guessed at.
     """
+    vendor = os.path.join(lumen, VENDOR_URL[2:])
     if key == "sources":
-        return ['    "%s",' % e for e in walk_vendor_src(
-            os.path.join(lumen, VENDOR_URL[2:]), vdir)]
+        return ['    "%s",' % e for e in walk_vendor_src(vendor, vdir)]
     entries = []
     for p in re.findall(r'"(//[^"]+)"', "\n".join(upval or [])):
         if os.path.exists(os.path.join(lumen, p[2:])):
             entries.append('    "%s",' % p)
+    if not entries:
+        entries = ['    "%s",' % e for e in walk_vendor_inputs(vendor, vdir)]
     return entries
 
 
@@ -879,11 +907,9 @@ def rust_list_gaps(lumen, lines, up_text):
         upval = None
         if up_blocks and idx < len(up_blocks):
             upval = up_blocks[idx].get(key)
-        vdir = None
-        if key == "sources":
-            vdir = vendor_dir_for(lumen, lines, s)
-            if not vdir:
-                continue
+        vdir = vendor_dir_for(lumen, lines, s)
+        if key == "sources" and not vdir:
+            continue
         entries = crate_entries(lumen, key, vdir, upval)
         if entries:
             gaps[key] = entries
@@ -924,12 +950,10 @@ def repair_rust_file(lumen, relpath, up_text):
         if up_blocks and idx < len(up_blocks):
             upval = up_blocks[idx].get(key)
         if key in ("sources", "inputs"):
-            vdir = None
-            if key == "sources":
-                vdir = vendor_dir_for(lumen, lines, s)
-                if not vdir:
-                    raise RuntimeError("no vendor dir for key=%s (block %d)"
-                                       % (key, idx))
+            vdir = vendor_dir_for(lumen, lines, s)
+            if key == "sources" and not vdir:
+                raise RuntimeError("no vendor dir for key=%s (block %d)"
+                                   % (key, idx))
             entries = crate_entries(lumen, key, vdir, upval)
             if not entries:
                 if key == "sources":
