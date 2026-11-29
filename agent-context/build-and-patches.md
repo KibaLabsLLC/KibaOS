@@ -34,15 +34,23 @@
    from that directory, every quoted `#include "..."` line from
    `third_party/protobuf`, and every quoted include from `base/`, `build/` and
    `base/allocator/partition_allocator/src/partition_alloc`, and, in the
-   third batch, every quoted include from `third_party/zlib`, so
+   third batch, every quoted include from `third_party/zlib`. It also took
+   the quoted includes out of `third_party/libxml` -- the seven
+   `#include "private/..."` lines in `src/HTMLtree.c`, three in `src/SAX2.c`
+   and the rest across 28 files -- which is what left those objects compiling
+   a header that looked intact and no longer included what it used. So
    `ci/restore-imported-includes.py` puts the 4,488 abseil lines in
    `ci/abseil-includes.json`, the 5,929 protobuf lines in
    `ci/protobuf-includes.json`, the 722 `base/` lines in
    `ci/base-includes.json`, the 28 `build/` lines in
    `ci/build-includes.json`, the 1,842 partition_alloc lines in
-   `ci/partition-alloc-includes.json` and the 51 zlib lines in
-   `ci/zlib-includes.json` back where the Chromium copy has them, inside the
-   `#if` that needs them and with their blank lines. The zlib manifest names
+   `ci/partition-alloc-includes.json`, the 51 zlib lines in
+   `ci/zlib-includes.json` and the 119 libxml lines in
+   `ci/libxml-includes.json` back where the Chromium copy has them, inside the
+   `#if` that needs them and with their blank lines. The libxml manifest names
+   all 28 files that lost includes, not only the three the build stopped on,
+   so a tree built without a mirror comes back whole rather than one failing
+   object at a time. The zlib manifest names
    the whole subtree rather than the file that failed first, and it carries
    the `#   include "inffixed.h"` inside `#else /* !BUILDFIXED */` as well as
    the five includes above it: `fixedtables()` assigns `lenfix` and `distfix`
