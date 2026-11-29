@@ -133,11 +133,26 @@ Full builds need Docker, ~15 GB free space, and Linux.
   (e.g. `0071-files-a-cut-file-stays-dimmed.patch`). Match the tone and
   numbering when adding patches.
 - The `00xx-files-*` range builds the KibaOS Files app port inside Ash;
-  `0162`–`0186` reconcile the build after the `chrome/` cut (GN parse fixes,
+  `0162`–`0187` reconcile the build after the `chrome/` cut (GN parse fixes,
   dropped chrome dependency edges, restored protos/buildflags, the GN list
-  entries the pruner emptied, and the `FRIEND_TEST` macro the pruned gtest
-  header no longer forwarded); `0900` is the GN evaluation convergence step
+  entries the pruner emptied, and two headers whose whole body was a single
+  include); `0900` is the GN evaluation convergence step
   that runs last.
+- A header whose whole body was one `#include` does not survive the import as
+  a stripped file, it survives as an empty one: there is nothing left for the
+  sweep to put back into place. Two of those are in the production graph and
+  are patched, `testing/gtest/include/gtest/gtest_prod.h` (`0186`, the
+  `FRIEND_TEST` macro) and `net/http/oblivious_http_config.h` (`0187`, the
+  quiche oblivious-HTTP key config that syncs from `DEPS`). The `base/`
+  facades that lost their one include the same way (`base/memory/raw_ptr.h`,
+  `raw_ref.h`, `raw_ptr_cast.h`, `raw_ptr_exclusion.h` and
+  `base/trace_event/base_tracing_forward.h`) need no patch:
+  `ci/base-includes.json` restores them on every build path, mirror or not.
+  The other emptied headers are upstream placeholders (an empty
+  `device/fido/fido_parsing_utils.h`, the generated `*_autogen.h` files) or
+  are included only by tests and fuzzers (`testing/gtest/*.h`,
+  `testing/gmock/*.h`, `testing/libfuzzer/proto/lpm_interface.h`), which the
+  shell target does not build.
 - List entries whose paths only exist after dependency sync are restored by a
   patch rather than by `ci/repair-pruned-gn.py`: the tool adopts an upstream
   line only when every path it names exists in the checkout, and

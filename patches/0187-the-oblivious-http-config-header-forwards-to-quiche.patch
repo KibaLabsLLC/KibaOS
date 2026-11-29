@@ -1,0 +1,11 @@
+diff --git a/net/http/oblivious_http_config.h b/net/http/oblivious_http_config.h
+index 7731c91..244381c 100644
+--- a/net/http/oblivious_http_config.h
++++ b/net/http/oblivious_http_config.h
+@@ -5,5 +5,6 @@
+ #ifndef NET_HTTP_OBLIVIOUS_HTTP_CONFIG_H_
+ #define NET_HTTP_OBLIVIOUS_HTTP_CONFIG_H_
+ 
++#include "net/third_party/quiche/src/quiche/oblivious_http/common/oblivious_http_header_key_config.h"
+ 
+ #endif  // NET_HTTP_OBLIVIOUS_HTTP_CONFIG_H_
