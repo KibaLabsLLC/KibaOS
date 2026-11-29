@@ -22,7 +22,9 @@ Any such file that GN loads then fails to parse. This tool:
          refilled from the vendored crate's own src/ tree, inputs from the
          upstream mirror's list (gnrt takes them from `extra_input_roots`)
          or, when no mirror is at hand, from the non-.rs files under the
-         vendored crate's src/ tree, which is what `extra_input_roots` names;
+         vendored crate's src/ tree and the files its sources read with
+         `include!` from the roots beside it (read-fonts' generated/ tree is
+         one), which is what `extra_input_roots` names;
          each upstream entry is kept only when the path it names exists in
          the checkout, and a list that already names some files gets only the
          missing ones, at the sorted position gnrt would have written them,
@@ -41,8 +43,8 @@ overlays them on the Lumen checkout and records the diff as a KibaOS patch.
 With --apply they are written back into the checkout itself, which is what the
 chromiumos-ash package build runs before ninja so a crate the series does not
 name is refilled on every build; --apply needs no --out, and --chromium/--ref
-stay optional because `sources` come from the vendored tree and only `inputs`
-need the mirror.
+stay optional because the vendored tree supplies both lists (a mirror only
+makes `inputs` match upstream's exactly).
 
 Requires python3 (>= 3.8) and git.
 """
@@ -693,14 +695,15 @@ def walk_vendor_src(vendor, vdir):
 
 
 def walk_vendor_inputs(vendor, vdir):
-    """gnrt inputs = the non-.rs files under <vendor>/<vdir>/src/, sorted.
+    """The non-.rs files under <vendor>/<vdir>/src/, sorted.
 
-    gnrt emits a crate's inputs from `extra_input_roots`, which is `src` for
-    the crates that have one, so the vendored tree holds the same list the
-    mirror would: cxxbridge-cmd's `include_str!` headers are all here. The
-    mirror is read first, but a build with no network must still declare
-    them, because rustc reads those files either way and rustc_wrapper.py
-    fails the target on every one GN never declared.
+    This is one half of the offline `inputs` fallback. gnrt emits a crate's
+    inputs from `extra_input_roots`, which is `src` for the crates that have
+    one, so the vendored tree holds the same list the mirror would:
+    cxxbridge-cmd's `include_str!` headers are all here. The mirror is read
+    first, but a build with no network must still declare them, because rustc
+    reads those files either way and rustc_wrapper.py fails the target on
+    every one GN never declared. The other half is walk_vendor_includes.
     """
     if not vdir:
         return []
@@ -713,6 +716,58 @@ def walk_vendor_inputs(vendor, vdir):
             rel = os.path.relpath(os.path.join(dirpath, fn), vendor)
             out.append("%s/%s" % (VENDOR_URL, rel.replace(os.sep, "/")))
     return sorted(out)
+
+
+INCLUDE_RE = re.compile(r'include!\(\s*"([^"]+)"\s*\)')
+
+
+def walk_vendor_includes(vendor, vdir):
+    """The files a crate's sources read with `include!` from beside src/.
+
+    `extra_input_roots` is not always `src`: read-fonts declares `../generated`
+    and `../data/generated`, and gnrt therefore names every file there as an
+    input, which is what lets rustc_wrapper.py accept the paths rustc's
+    depfile reports. Those roots leave no marker in the vendor tree, so they
+    are recovered from the crate's own sources: an `include!("...")` path,
+    resolved against the file holding it, is a file rustc reads. A target
+    already under `src/` is in `sources` or the src/ half of the fallback, and
+    only targets that stay inside the crate and exist in this checkout are
+    declared, so a feature-gated include and a path that leads out of the
+    crate are never guessed at.
+    """
+    if not vdir:
+        return []
+    crate = os.path.normpath(os.path.join(vendor, vdir))
+    src = os.path.join(crate, "src")
+    pending = []
+    for dirpath, dirnames, filenames in os.walk(src):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            if fn.endswith(".rs"):
+                pending.append(os.path.join(dirpath, fn))
+    found = set()
+    while pending:
+        path = pending.pop()
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for ref in INCLUDE_RE.findall(text):
+            target = os.path.normpath(os.path.join(os.path.dirname(path), ref))
+            if target in found or not os.path.isfile(target):
+                continue
+            if not target.startswith(crate + os.sep) or \
+                    target.startswith(src + os.sep):
+                continue
+            found.add(target)
+            if target.endswith(".rs"):
+                pending.append(target)
+    out = []
+    for target in sorted(found):
+        rel = os.path.relpath(target, vendor)
+        out.append("%s/%s" % (VENDOR_URL, rel.replace(os.sep, "/")))
+    return out
 
 
 def derive_value_lines(lumen, key, vdir):
@@ -748,12 +803,12 @@ def crate_entries(lumen, key, vdir, upval):
 
     `sources` are the vendored crate's own .rs files. `inputs` come from the
     upstream mirror's list, because gnrt emits them from `extra_input_roots`;
-    with no mirror to read they come from that same root in the vendor tree --
-    every non-.rs file under `src/` -- so a build without network still
-    declares what rustc reads. An entry is kept only when the path it names
-    exists in this checkout, since a declared-but-absent input stops `gn gen`,
-    while a missing one is named by rustc_wrapper.py at build time instead of
-    being guessed at.
+    with no mirror to read they come from those same roots in the vendor tree --
+    every non-.rs file under `src/`, plus every file the sources `include!`
+    from the roots beside it -- so a build without network still declares what
+    rustc reads. An entry is kept only when the path it names exists in this
+    checkout, since a declared-but-absent input stops `gn gen`, while a missing
+    one is named by rustc_wrapper.py at build time instead of being guessed at.
     """
     vendor = os.path.join(lumen, VENDOR_URL[2:])
     if key == "sources":
@@ -763,7 +818,9 @@ def crate_entries(lumen, key, vdir, upval):
         if os.path.exists(os.path.join(lumen, p[2:])):
             entries.append('    "%s",' % p)
     if not entries:
-        entries = ['    "%s",' % e for e in walk_vendor_inputs(vendor, vdir)]
+        entries = ['    "%s",' % e for e in sorted(
+            set(walk_vendor_inputs(vendor, vdir)) |
+            set(walk_vendor_includes(vendor, vdir)))]
     return entries
 
 

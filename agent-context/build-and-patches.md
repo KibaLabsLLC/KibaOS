@@ -165,10 +165,16 @@ Full builds need Docker, ~15 GB free space, and Linux.
   died later in `rustc_wrapper.py` on files rustc had discovered and GN never
   declared. It now refills them in the same run — sources from the vendored
   crate's `src/`, inputs from the pinned upstream or, when no mirror is
-  reachable, from the non-`.rs` files under that same `src/` tree, which is
+  reachable, from the non-`.rs` files under that same `src/` tree plus the
+  files its sources read with `include!` from the roots beside it, which is
   what gnrt's `extra_input_roots` names — and keeps an input only when its
-  path exists in the checkout. Without the local fallback a build whose
-  mirror fetch failed still refilled `sources` and left `inputs` empty:
+  path exists in the checkout. `read-fonts` failed at target 2955 of 27921 on
+  `generated_os2.rs` for exactly that reason: its `extra_input_roots` are
+  `../generated` and `../data/generated`, so no file under `src/` names them
+  and a mirror-less build left `inputs = []`; the tool now follows each
+  source's `include!` paths out to those roots. Without the local fallback a
+  build whose mirror fetch failed still refilled `sources` and left `inputs`
+  empty:
   `cxxbridge_cmd`'s `crate_root` compiled and rustc then failed the target on
   the seventeen `include_str!` headers GN had never been told about. A short
   list a patch wrote from a smaller vendored crate is completed, not trusted:
