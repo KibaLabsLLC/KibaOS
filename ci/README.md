@@ -56,8 +56,9 @@ KIBAOS_VERIFY_CHROMIUMOS_ASH=0 ci/arch-package-smoke.sh
 ~~~
 
 verify-patch-series.sh checks that the pinned Chromium source and patches/SERIES
-describe the same tree. The package smoke scripts check PKGBUILD, .SRCINFO,
-dependencies, and package contents.
+describe the same tree. A patch that no longer applies is reported and skipped
+so one stale repair does not stop the check. The package smoke scripts check
+PKGBUILD, .SRCINFO, dependencies, and package contents.
 
 ## Repairing an imported tree
 

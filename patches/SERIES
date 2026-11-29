@@ -77,19 +77,12 @@
 0157-android-windows-stay-on-the-screen-when-they-grow.patch
 0159-system-disks-are-not-new-drives-in-files.patch
 0161-kiba-start-menu-icon.patch
-
 0162-the-build-loads-gn-without-the-chrome-directory.patch
 0163-the-chrome-binary-carries-its-sandbox-helper.patch
-0164-the-pruned-build-files-parse-again.patch
-0165-the-vendored-build-files-parse-again.patch
 0166-bundle-data-targets-carry-their-sources-again.patch
-
 0167-cros-system-api-protos-are-restored.patch
-
 0168-blink-core-generated-deps-are-defined-again.patch
-
 0169-every-import-resolves-again.patch
-
 0170-branding-and-version-carry-identity-again.patch
 0171-js2gtest-js-libraries-are-defined-again.patch
 0172-webui-tabstrip-buildflag-is-defined-again.patch
@@ -99,7 +92,6 @@
 0176-absl-visibility-lists-are-restored-again.patch
 0177-visibility-lists-are-restored-again.patch
 0178-list-entries-are-restored-across-the-tree.patch
-0179-chrome-dependency-edges-are-dropped.patch
 0180-cast-core-and-the-remaining-chrome-pulls-are-dropped.patch
 0181-unicode-width-sources-are-declared.patch
 0182-codespan-reporting-sources-are-declared.patch

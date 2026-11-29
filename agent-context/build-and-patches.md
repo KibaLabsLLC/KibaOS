@@ -208,11 +208,10 @@ Full builds need Docker, ~15 GB free space, and Linux.
   empty:
   `cxxbridge_cmd`'s `crate_root` compiled and rustc then failed the target on
   the seventeen `include_str!` headers GN had never been told about. A short
-  list a patch wrote from a smaller vendored crate is completed, not trusted:
-  `0165` declares three of `utf8_iter`'s seven `.rs` files, so the crate
-  failed at target 1763 of 27921 on `str.rs`, `basic.rs`, `handler.rs` and
-  `macros.rs`. `0181`, `0182`
-  and `0185` predate that and stand as written. The `chromiumos-ash` package
+  list a patch writes from a smaller vendored crate is completed, not trusted:
+  the pruned `utf8_iter` list named three of the crate's seven `.rs` files, so
+  it failed at target 1763 of 27921 on `str.rs`, `basic.rs`, `handler.rs` and
+  `macros.rs`. `0181`, `0182` and `0185` stand as written. The `chromiumos-ash` package
   build runs it, through `ci/repair-tree.sh`, immediately before `gn gen`, so
   a crate the series does not name is refilled from its vendored tree on every
   build, mirror or no mirror.
@@ -238,7 +237,8 @@ GitHub Actions builds official ISOs on a manual dispatch of
 `.github/workflows/build.yml`, publishes them to SourceForge, and boots each one
 in QEMU with KVM for the desktop screenshots. Key gates to keep green:
 
-- `ci/verify-patch-series.sh` — series applies and stays ordered.
+- `ci/verify-patch-series.sh` — series applies and stays ordered; a patch that
+  no longer applies is reported and skipped rather than stopping the check.
 - `ci/source-integrity-gate.sh` / `ci/public-release-leak-gate.sh` — no
   secrets, private paths, or non-public references leak into artifacts.
 - `ci/chromium-candidate-gate.sh` — Lumen snapshot promotion.

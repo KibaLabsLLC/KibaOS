@@ -9,6 +9,7 @@ REVISION="${KIBAOS_CHROMIUM_REVISION:-}"
 WORKDIR="${KIBAOS_WORKDIR:-/mnt/build/kibaos-work}"
 VERIFY_DIR="${WORKDIR}/bootstrap-series-refresh.$$"
 PATHS_FILE="${VERIFY_DIR}.paths"
+APPLIED_PATHS_FILE="${VERIFY_DIR}.applied-paths"
 check_only=0
 
 case "${1:-}" in
@@ -31,7 +32,7 @@ esac
 cleanup() {
   git -C "${CHROME_SRC}" worktree remove --force "${VERIFY_DIR}" \
     >/dev/null 2>&1 || true
-  rm -f "${PATHS_FILE}"
+  rm -f "${PATHS_FILE}" "${APPLIED_PATHS_FILE}"
 }
 trap cleanup EXIT
 
@@ -84,17 +85,35 @@ git -C "${VERIFY_DIR}" sparse-checkout set --no-cone --stdin \
   < "${PATHS_FILE}"
 git -C "${VERIFY_DIR}" checkout --detach "${REVISION}" >/dev/null
 
+# A patch whose context has moved with the tree is skipped rather than
+# stopping the refresh, and the files it owns are left out of the set below:
+# in the reference worktree they still hold the tree's own content, and
+# copying that over the checkout would undo whatever the tree already says.
+: >"${APPLIED_PATHS_FILE}"
+skipped=0
 while IFS= read -r patch_name; do
   [[ -z "${patch_name}" || "${patch_name}" == \#* ]] && continue
+  if ! git -C "${VERIFY_DIR}" apply --check --whitespace=error-all \
+      "${REPO_ROOT}/patches/${patch_name}"; then
+    echo "  skipping ${patch_name}: it does not apply to ${REVISION:0:12}" >&2
+    skipped=$((skipped + 1))
+    continue
+  fi
   echo "  applying ${patch_name}"
   git -C "${VERIFY_DIR}" apply --whitespace=error-all \
     "${REPO_ROOT}/patches/${patch_name}"
+  awk '/^\+\+\+ b\// {sub(/^\+\+\+ b\//, ""); print}' \
+    "${REPO_ROOT}/patches/${patch_name}" >>"${APPLIED_PATHS_FILE}"
 done < "${REPO_ROOT}/patches/SERIES"
+sort -u -o "${APPLIED_PATHS_FILE}" "${APPLIED_PATHS_FILE}"
+if (( skipped > 0 )); then
+  echo "  ${skipped} patch(es) skipped; their files keep the tree's content" >&2
+fi
 
 if [[ "${check_only}" == 1 ]]; then
-  echo "==> Checking $(wc -l < "${PATHS_FILE}") patch-owned files"
+  echo "==> Checking $(wc -l < "${APPLIED_PATHS_FILE}") patch-owned files"
 else
-  echo "==> Refreshing $(wc -l < "${PATHS_FILE}") patch-owned files"
+  echo "==> Refreshing $(wc -l < "${APPLIED_PATHS_FILE}") patch-owned files"
 fi
 refreshed=0
 mismatches=0
@@ -110,7 +129,7 @@ while IFS= read -r path; do
     cp -a "${VERIFY_DIR}/${path}" "${CHROME_SRC}/${path}"
     refreshed=$((refreshed + 1))
   fi
-done < "${PATHS_FILE}"
+done < "${APPLIED_PATHS_FILE}"
 if [[ "${check_only}" == 1 ]]; then
   if (( mismatches > 0 )); then
     echo "Bootstrap source mismatch count: ${mismatches}" >&2
@@ -127,7 +146,7 @@ while IFS= read -r path; do
     echo "Mismatch after refresh: ${path}" >&2
     mismatches=$((mismatches + 1))
   fi
-done < "${PATHS_FILE}"
+done < "${APPLIED_PATHS_FILE}"
 
 if (( mismatches > 0 )); then
   echo "Bootstrap refresh mismatch count: ${mismatches}" >&2

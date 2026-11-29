@@ -120,7 +120,7 @@ write "${lumen}/third_party/rust/plain/v1/BUILD.gn" \
     '  visibility = [ "//third_party/rust/*" ]' \
     '}'
 
-# stale: the shape patches/0165 left behind. The list parses, the crate root
+# stale: the shape the pruned import left behind. The list parses, the crate root
 # is intact, and it names fewer files than the vendored crate holds, so only
 # rustc_wrapper.py can see the difference.
 write "${lumen}/third_party/rust/stale/v1/BUILD.gn" \
