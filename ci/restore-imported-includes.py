@@ -111,6 +111,13 @@ report names a sample of the affected paths and counts the rest. A redirected
 stream gets the sample and the summary with no animation, because a carriage
 return redrawn into a file bakes every frame into one long line.
 
+`--sweep` reads and compares in a pool of processes, one per core by default
+and `--jobs` to change it. The work either side of a read is Python -- a
+diff, an insert -- which holds the GIL, so threads of the same work measured
+slower than doing it in one process; a process is what uses a second core,
+and a task is a batch of files so the pipe is not what the run spends its
+time in.
+
 Report unless --apply is given, like ci/restore-truncated-sources.py: the
 build tree is expensive to recreate, so the list comes first.
 """
@@ -132,6 +139,13 @@ SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
                ".inc", ".mm", ".m"}
 SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
               "__pycache__"}
+# How many processes read the tree at once, and how many files each is handed.
+# The work is Python around the read (a match, a diff, an insert), which holds
+# the GIL: the same reads in threads measured slower than doing them here, so
+# a second core needs a process. A chunk amortises the pipe, which is why a
+# task is a batch of files rather than one.
+DEFAULT_JOBS = min(4, os.cpu_count() or 1)
+CHUNK = 256
 # How many paths a report names before counting the rest. The count is what a
 # builder acts on; a list longer than a screen is not read at all.
 SHOWN = 10
@@ -254,6 +268,45 @@ def load_manifest(path):
         "include": pattern,
         "files": files,
     }
+
+
+def chunks(items, size):
+    """The items in lists of at most `size`, ready to hand to a worker."""
+    chunk = []
+    for item in items:
+        chunk.append(item)
+        if len(chunk) >= size:
+            yield chunk
+            chunk = []
+    if chunk:
+        yield chunk
+
+
+def new_pool(jobs):
+    """A process pool for the reading, or None to stay in this process.
+
+    A builder that cannot create one still gets its repair, a chunk at a time,
+    which is why this warns instead of failing.
+    """
+    if jobs <= 1:
+        return None
+    from concurrent.futures import ProcessPoolExecutor
+    try:
+        return ProcessPoolExecutor(max_workers=jobs)
+    except (OSError, ImportError, NotImplementedError) as error:
+        print("warning: no process pool (%s); reading on one process"
+              % error, file=sys.stderr)
+        return None
+
+
+def map_chunks(function, tasks, pool):
+    """`function` over the task chunks, in order, in `pool` when there is one."""
+    if pool is None:
+        for result in map(function, tasks):
+            yield result
+        return
+    for result in pool.map(function, tasks):
+        yield result
 
 
 def occurrences(lines, after, before):
@@ -503,15 +556,20 @@ def restore_manifest(tree, manifest, apply_restore, progress):
     def fail(text):
         print("error: " + directory + ": " + text, file=sys.stderr)
 
-    absent = 0
-    pending = []
-    for number, name in enumerate(sorted(files), 1):
-        if number % SPIN_EVERY == 0:
-            progress.spin("%s: checking %d/%d file(s)"
-                          % (directory, number, len(files)))
+    names = sorted(files)
+    for name in names:
         if os.path.isabs(name) or ".." in name.split("/"):
             fail("the manifest names a path outside the tree: %s" % name)
             return 2
+
+    absent = 0
+    pending = []
+    # One file at a time: a manifest's files are small, and handing them to a
+    # process pool cost more in the pipe than the reading and matching did.
+    for number, name in enumerate(names, 1):
+        if number % SPIN_EVERY == 0:
+            progress.spin("%s: checking %d/%d file(s)"
+                          % (directory, number, len(files)))
         full = os.path.join(tree, directory, name)
         if not os.path.isfile(full):
             absent += 1
@@ -619,6 +677,104 @@ def mirror_tree(chromium, ref):
     return out
 
 
+def source_files(tree):
+    """(rel, full) for every source file the sweep compares, in tree order.
+
+    The walk carries the tree-relative path down with it instead of asking the
+    operating system for it once a file: `os.path.relpath` on a hundred
+    thousand files cost more than reading them did. An entry's type arrives
+    with the listing, so its own name is enough to know it is not a link.
+    """
+    tree = os.path.abspath(tree)
+    stack = [(tree, "")]
+    while stack:
+        directory, rel_dir = stack.pop()
+        try:
+            with os.scandir(directory) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        subdirs = []
+        for entry in entries:
+            name = entry.name
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    if name not in SWEEP_SKIP:
+                        subdirs.append((entry.path, rel_dir + "/" + name
+                                        if rel_dir else name))
+                    continue
+                if os.path.splitext(name)[1] not in SOURCE_EXTS:
+                    continue
+                if entry.is_symlink():
+                    continue
+            except OSError:
+                continue
+            yield (rel_dir + "/" + name if rel_dir else name), entry.path
+        # Depth first, in name order, so a run visits what the last one did in
+        # the order it did.
+        stack.extend(reversed(subdirs))
+
+
+def hash_chunk(chunk):
+    """[(rel, sha)] for the files in this chunk whose bytes differ.
+
+    A file that cannot be read is left out, the same way the walk left one out
+    before: the mirror carries it, the tree could not show what it holds, and
+    a repair that guessed would write over a file it never read.
+    """
+    differing = []
+    for rel, full, sha in chunk:
+        try:
+            with open(full, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            continue
+        if blob_sha(data) != sha:
+            differing.append((rel, sha))
+    return differing
+
+
+def scan_candidates(tree, upstream, progress, pool):
+    """(rel, sha) for every source file whose bytes differ from the mirror."""
+    candidates = []
+    # A file the mirror does not carry is left alone, and reading it would be
+    # work spent learning nothing.
+    items = ((rel, full, upstream[rel])
+             for rel, full in source_files(tree) if rel in upstream)
+    for differing in map_chunks(hash_chunk, chunks(items, CHUNK), pool):
+        progress.spin("sweep: %d source file(s) differ so far"
+                      % len(candidates))
+        candidates.extend(differing)
+    return candidates
+
+
+def compare_chunk(task):
+    """What each file in this chunk needs, or None for one that needs nothing.
+
+    `task` is the mirror's bytes for a batch of files beside the tree they
+    came from: the diff and the insert are the repair itself, which is Python
+    and holds the GIL, so this runs in a process and returns only the files
+    the caller still has to write.
+    """
+    tree, pattern, entries = task
+    include = re.compile(pattern)
+    out = []
+    for rel, blob in entries:
+        base_lines = blob.decode("utf-8", "replace").splitlines(True)
+        tree_lines = read_lines(os.path.join(tree, rel))
+        hunks, _ = file_hunks(base_lines, tree_lines, include)
+        if not hunks:
+            out.append(None)
+            continue
+        lines = list(tree_lines)
+        inserted, unresolved = place(lines, hunks)
+        if inserted or unresolved:
+            out.append((rel, lines, inserted, unresolved, hunks))
+        else:
+            out.append(None)
+    return out
+
+
 def read_blobs(chromium, shas):
     """Yield (sha, bytes) from one cat-file process, in the order asked."""
     proc = subprocess.Popen(["git", "-C", chromium, "cat-file", "--batch"],
@@ -638,7 +794,7 @@ def read_blobs(chromium, shas):
         proc.wait()
 
 
-def sweep(tree, chromium, ref, include, apply_restore, progress):
+def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
     """Repair every file in the tree, in any directory, from the mirror.
 
     The import deleted whole lines wherever it ran, so a file it stripped is
@@ -651,52 +807,35 @@ def sweep(tree, chromium, ref, include, apply_restore, progress):
     or a file Chromium never had.
     """
     upstream = mirror_tree(chromium, ref)
-    candidates = []
-    walked = 0
-    for dirpath, dirnames, filenames in os.walk(tree):
-        dirnames[:] = sorted(d for d in dirnames if d not in SWEEP_SKIP)
-        for name in sorted(filenames):
-            if os.path.splitext(name)[1] not in SOURCE_EXTS:
-                continue
-            walked += 1
-            if walked % 512 == 0:
-                progress.spin("sweep: %d source file(s) read, %d differ"
-                              % (walked, len(candidates)))
-            full = os.path.join(dirpath, name)
-            if os.path.islink(full):
-                continue
-            rel = os.path.relpath(full, tree).replace(os.sep, "/")
-            sha = upstream.get(rel)
-            if sha is None:
-                continue
-            try:
-                with open(full, "rb") as fh:
-                    data = fh.read()
-            except OSError:
-                continue
-            if blob_sha(data) != sha:
-                candidates.append((rel, sha))
 
     def say(text):
         print(PREFIX + "sweep: " + text)
 
-    progress.done()
-    say("%d source file(s) differ from %s at %s"
-        % (len(candidates), chromium, ref))
-    pending = []
-    for number, ((rel, _), (_, blob)) in enumerate(
-            zip(candidates,
-                read_blobs(chromium, [c[1] for c in candidates])), 1):
-        progress.bar(number, len(candidates), "sweep: comparing")
-        base_lines = blob.decode("utf-8", "replace").splitlines(True)
-        tree_lines = read_lines(os.path.join(tree, rel))
-        hunks, _ = file_hunks(base_lines, tree_lines, include)
-        if not hunks:
-            continue
-        lines = list(tree_lines)
-        inserted, unresolved = place(lines, hunks)
-        if inserted or unresolved:
-            pending.append((rel, lines, inserted, unresolved, hunks))
+    # One pool for both passes: a process is forked once and answers the
+    # reading and the comparing, rather than being started and reaped twice.
+    pool = new_pool(jobs)
+    try:
+        candidates = scan_candidates(tree, upstream, progress, pool)
+        progress.done()
+        say("%d source file(s) differ from %s at %s"
+            % (len(candidates), chromium, ref))
+        blobs = read_blobs(chromium, [sha for _rel, sha in candidates])
+        pairs = [(rel, blob) for (rel, _sha), (_from_mirror, blob)
+                 in zip(candidates, blobs)]
+        compared = 0
+        pending = []
+        tasks = ((tree, include.pattern, batch)
+                 for batch in chunks(pairs, CHUNK))
+        for results in map_chunks(compare_chunk, tasks, pool):
+            for item in results:
+                compared += 1
+                if compared % SPIN_EVERY == 0:
+                    progress.bar(compared, len(pairs), "sweep: comparing")
+                if item is not None:
+                    pending.append(item)
+    finally:
+        if pool is not None:
+            pool.shutdown()
 
     progress.done()
     restored = sum(len(inserted) for _, _, inserted, _, _ in pending)
@@ -792,7 +931,13 @@ def main():
     ap.add_argument("--ref", metavar="REF",
                     help="chromium ref the mirror carries (pins/chromium.sha), "
                          "for --sweep")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
+                    help="how many processes --sweep reads the tree with "
+                         "(default: %d)" % DEFAULT_JOBS)
     args = ap.parse_args()
+    if args.jobs < 1:
+        print("error: --jobs must be at least 1", file=sys.stderr)
+        return 2
 
     tree = os.path.abspath(args.tree)
     if not os.path.isdir(tree):
@@ -867,7 +1012,7 @@ def main():
                   file=sys.stderr)
             return 2
         return sweep(tree, args.chromium, args.ref, include, args.apply,
-                     Progress())
+                     Progress(), args.jobs)
 
     paths = args.manifest or default_manifests()
     if not paths:

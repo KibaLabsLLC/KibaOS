@@ -69,6 +69,14 @@ import's broken copy, and cannot repeat the repair. So a caller with no mirror
 passes --skip-gn and lets the GN tool report what it cannot align instead of
 reverting a repair to damage.
 
+The check is one git process a checkout, not one a file. A bad sync damages
+thousands of files at once, and asking git about each of them on its own was
+thousands of process starts and thousands of index reads to undo one mistake:
+the answer comes back in one `git status` per checkout, the restores go back
+through one `git checkout` per checkout by the pathspec file git reads from
+stdin, and the checkouts themselves are asked at once because they are
+independent reads.
+
 The check is quiet while it works. A bad sync damages thousands of files at
 once, so naming every one of them is the shape of the problem rather than
 something anybody reads: the error that matters scrolls out of reach. A
@@ -82,19 +90,29 @@ so the list is printed first and nothing is written before it is read.
 """
 import argparse
 import os
+import stat
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 SKIP_DIRS = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
              "__pycache__", ".git_cache"}
 MAX_DEPTH = 8
+# How many checkouts are asked at once, and how many paths go to one git
+# process. A Chromium tree has a dozen nested checkouts and a bad sync damages
+# thousands of files: one process per file is the cost this tool used to pay.
+# Eight is where the asking stops paying: each answer is a git holding a whole
+# checkout's index, and a tree with a hundred nested ones does not want a
+# hundred of those in memory at once.
+DEFAULT_JOBS = min(8, (os.cpu_count() or 1) * 2)
+# Argument bytes one git call is given, well under the kernel's argv limit.
+ARG_BUDGET = 128 * 1024
 PREFIX = "==> source-check: "
 # Source files are never meant to be empty, so one that is has been emptied.
 HOLLOW_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inc", ".cc", ".cpp", ".c",
                ".mm"}
 HOLLOW_SHOWN = 40
-HOLLOW_CHUNK = 100
 # How many damaged paths a run names before counting the rest. The count is
 # what the reader acts on; a list longer than a screen is not read at all.
 DAMAGE_SHOWN = 10
@@ -157,29 +175,50 @@ def run(args):
     return subprocess.run(args, capture_output=True)
 
 
-def find_checkouts(root, max_depth):
-    """Every directory at or below root that carries its own .git."""
-    found = []
-    stack = [(root, 0)]
+def walk_tree(root, max_depth, skip_top=()):
+    """(rel_dir, directory, entries) for every directory, one scandir each.
+
+    Both questions this tool asks of the tree -- where the checkouts are, and
+    which source files hold nothing -- are about the same entries under the
+    same skip rules, so they share one walk. An entry's type comes back with
+    the listing and its size with one `stat`, which is what makes the second
+    question a stat a file rather than a walk plus islink, isfile and getsize.
+    """
+    root = os.path.abspath(root)
+    stack = [(root, "", 0)]
     while stack:
-        directory, depth = stack.pop()
+        directory, rel_dir, depth = stack.pop()
         try:
-            if os.path.exists(os.path.join(directory, ".git")):
-                found.append(directory)
+            with os.scandir(directory) as listing:
+                entries = list(listing)
         except OSError:
             continue
+        # The path relative to the root is carried down rather than worked out
+        # per directory: `os.path.relpath` and the two `abspath`s inside it
+        # cost more than listing the directory did.
+        yield rel_dir, directory, entries
         if depth >= max_depth:
             continue
-        try:
-            names = sorted(os.listdir(directory))
-        except OSError:
-            continue
-        for name in names:
+        for entry in entries:
+            name = entry.name
             if name in SKIP_DIRS or name.startswith("."):
                 continue
-            child = os.path.join(directory, name)
-            if os.path.isdir(child) and not os.path.islink(child):
-                stack.append((child, depth + 1))
+            if depth == 0 and name in skip_top:
+                continue
+            try:
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            stack.append((entry.path,
+                          rel_dir + "/" + name if rel_dir else name,
+                          depth + 1))
+
+
+def find_checkouts(root, max_depth):
+    """Every directory at or below root that carries its own .git."""
+    found = [directory for _rel, directory, entries in walk_tree(root, max_depth)
+             if any(entry.name == ".git" for entry in entries)]
     return sorted(found, key=lambda d: (d.count(os.sep), d))
 
 
@@ -257,64 +296,84 @@ def under_chrome(rel):
     return bool(parts) and parts[0] == "chrome"
 
 
+def status_all(checkouts, jobs):
+    """(checkout, status entries) for each checkout, asked in parallel.
+
+    Each answer is one git process over a checkout's whole index, and the
+    checkouts do not depend on each other, so they run at once: the waits
+    overlap and the machine's cores do the reading. The answers come back in
+    the order the walk found them, because the report is.
+    """
+    if jobs <= 1 or len(checkouts) <= 1:
+        for checkout in checkouts:
+            yield checkout, status_entries(checkout)
+        return
+    with ThreadPoolExecutor(max_workers=min(jobs, len(checkouts))) as pool:
+        for checkout, entries in zip(checkouts,
+                                     pool.map(status_entries, checkouts)):
+            yield checkout, entries
+
+
 def hollow_sources(tree, max_depth, progress=None):
     """Source files that exist and hold nothing, as paths in the tree."""
     root = os.path.abspath(tree)
     hollow = []
-    for walked, (dirpath, dirnames, filenames) in enumerate(os.walk(root), 1):
+    for walked, (rel_dir, _directory, entries) in enumerate(
+            walk_tree(root, max_depth, skip_top=("chrome",)), 1):
         if progress is not None and walked % 512 == 0:
             progress.spin("walking %d folder(s) for empty sources: %d found"
                           % (walked, len(hollow)))
-        rel_dir = os.path.relpath(dirpath, root)
-        depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
-        if depth > max_depth:
-            dirnames[:] = []
-            continue
-        dirnames[:] = [
-            name for name in dirnames
-            if name not in SKIP_DIRS and not name.startswith(".") and
-            not (rel_dir == "." and name == "chrome")
-        ]
-        for name in filenames:
+        for entry in entries:
+            name = entry.name
             if os.path.splitext(name)[1] not in HOLLOW_EXTS:
                 continue
-            full = os.path.join(dirpath, name)
             try:
-                if os.path.islink(full) or not os.path.isfile(full):
+                if entry.is_symlink():
                     continue
-                if os.path.getsize(full):
-                    continue
+                found = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            hollow.append(os.path.relpath(full, root))
+            if not stat.S_ISREG(found.st_mode) or found.st_size:
+                continue
+            hollow.append(name if rel_dir == "." else
+                          os.path.join(rel_dir, name))
     return sorted(hollow)
 
 
+def batches(paths, budget):
+    """Chunks of paths whose combined length stays under `budget` bytes."""
+    chunk, size = [], 0
+    for path in paths:
+        length = len(path) + 1
+        if chunk and size + length > budget:
+            yield chunk
+            chunk, size = [], 0
+        chunk.append(path)
+        size += length
+    if chunk:
+        yield chunk
+
+
 def untracked_in(checkout, rels):
-    """The rels this checkout reports as untracked, or None if git failed."""
+    """The rels this checkout reports as untracked, or None if git failed.
+
+    `git ls-files --others` answers for a whole batch of paths, which is what
+    this used to ask a hundred at a time with a `git status`: a status reads
+    the index and compares every path it is told about, so a tree with
+    thousands of empty files paid for an index read per hundred of them. The
+    two ask the same question -- ignored files are left out by
+    --exclude-standard, as status leaves them out of its answer.
+    """
     untracked = set()
-    for start in range(0, len(rels), HOLLOW_CHUNK):
-        chunk = rels[start:start + HOLLOW_CHUNK]
+    for chunk in batches(rels, ARG_BUDGET):
         proc = run(["git", "-C", checkout, "-c", "core.quotePath=false",
-                    "status", "--porcelain", "-z", "--untracked-files=all",
+                    "ls-files", "-z", "--others", "--exclude-standard",
                     "--"] + chunk)
         if proc.returncode != 0:
             return None
-        fields = proc.stdout.split(b"\0")
-        i = 0
-        while i < len(fields):
-            record = fields[i]
-            i += 1
-            if len(record) < 4:
-                continue
-            xy = record[:2].decode("utf-8", "replace")
-            path = record[3:].decode("utf-8", "replace")
-            # With -z, a rename or copy is followed by its original path as
-            # the next NUL terminated field, which belongs to this entry.
-            if "R" in xy or "C" in xy:
-                i += 1
-            if xy == "??":
-                untracked.add(path)
+        for record in proc.stdout.split(b"\0"):
+            if record:
+                untracked.add(record.decode("utf-8", "replace"))
     return untracked
 
 
@@ -348,7 +407,7 @@ def unaccounted_hollow(tree, hollow, checkouts):
     return [shown for shown in hollow if shown in unexplained]
 
 
-def scan(tree, patched, max_depth, skip_gn=False, progress=None):
+def scan(tree, patched, max_depth, skip_gn=False, progress=None, jobs=1):
     """Classify what differs from HEAD in every checkout under the tree."""
     damaged, pruned, chrome, patched_hits, added, other = [], 0, [], [], 0, []
     gn_owned = []
@@ -356,12 +415,12 @@ def scan(tree, patched, max_depth, skip_gn=False, progress=None):
     if not checkouts:
         return None
     root = os.path.abspath(tree)
-    for number, checkout in enumerate(checkouts, 1):
+    for number, (checkout, entries) in enumerate(
+            status_all(checkouts, jobs), 1):
         if progress is not None:
             shown = os.path.relpath(os.path.abspath(checkout), root)
             progress.spin("checking %d/%d checkouts: %s"
                           % (number, len(checkouts), shown))
-        entries = status_entries(checkout)
         if entries is None:
             other.append("not a readable git checkout: %s" % checkout)
             continue
@@ -399,6 +458,23 @@ def scan(tree, patched, max_depth, skip_gn=False, progress=None):
 
 def restore(checkout, rel):
     proc = run(["git", "-C", checkout, "checkout", "HEAD", "--", rel])
+    return proc.returncode == 0, proc.stderr.decode("utf-8", "replace").strip()
+
+
+def restore_all(checkout, rels):
+    """Restore many paths from HEAD in one git process; (ok, error).
+
+    A bad sync damages thousands of files at once, and this used to spawn a
+    `git checkout` for each of them: thousands of processes and thousands of
+    index reads to undo one mistake. The paths go through a single checkout by
+    the pathspec file git reads from stdin, so their number and their length
+    are not the kernel's limit any more.
+    """
+    data = b"\0".join(rel.encode("utf-8", "surrogateescape") for rel in rels)
+    proc = subprocess.run(
+        ["git", "-C", checkout, "checkout", "HEAD",
+         "--pathspec-from-file=-", "--pathspec-file-nul"],
+        input=data + b"\0", capture_output=True)
     return proc.returncode == 0, proc.stderr.decode("utf-8", "replace").strip()
 
 
@@ -559,7 +635,13 @@ def main():
                          "ci/repair-pruned-gn.py reads them, and without a "
                          "mirror a restore here would undo a repair that can "
                          "only be repeated from upstream")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
+                    help="how many checkouts to ask at once (default: %d)"
+                         % DEFAULT_JOBS)
     args = ap.parse_args()
+    if args.jobs < 1:
+        print("error: --jobs must be at least 1", file=sys.stderr)
+        return 2
 
     tree = os.path.abspath(args.tree)
     if not os.path.isdir(tree):
@@ -584,7 +666,8 @@ def main():
         return 2
 
     progress = Progress()
-    scanned = scan(tree, patched, args.max_depth, args.skip_gn, progress)
+    scanned = scan(tree, patched, args.max_depth, args.skip_gn, progress,
+                   args.jobs)
     progress.done()
     if scanned is None:
         print(PREFIX + "no git checkouts under %s, nothing to check" % tree,
@@ -652,15 +735,29 @@ def main():
         return 1
 
     failed = 0
-    for number, (checkout, rel, shown) in enumerate(damaged, 1):
-        ok, err = restore(checkout, rel)
+    by_checkout = {}
+    for checkout, rel, shown in damaged:
+        by_checkout.setdefault(checkout, []).append((rel, shown))
+    restored = 0
+    for checkout, items in by_checkout.items():
+        ok, _error = restore_all(checkout, [rel for rel, _shown in items])
         if ok:
-            progress.bar(number, len(damaged), "restoring")
-        else:
-            failed += 1
-            progress.done()
-            print(PREFIX + "could not restore %s: %s" % (shown, err),
-                  file=sys.stderr)
+            restored += len(items)
+            progress.bar(restored, len(damaged), "restoring")
+            continue
+        # One path the checkout refuses refuses the batch, so the group is
+        # retried a file at a time and the failure is named rather than the
+        # whole of it.
+        for rel, shown in items:
+            ok, err = restore(checkout, rel)
+            if ok:
+                restored += 1
+                progress.bar(restored, len(damaged), "restoring")
+            else:
+                failed += 1
+                progress.done()
+                print(PREFIX + "could not restore %s: %s" % (shown, err),
+                      file=sys.stderr)
     if failed:
         progress.done()
         print(PREFIX + "%d file(s) could not be restored" % failed,

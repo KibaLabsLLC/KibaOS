@@ -113,10 +113,11 @@ import() targets that were deleted.
   --gn PATH           also converge gn gen with this gn binary; needs
                       --chromium and --ref
   --out-dir DIR       build directory for --gn (default: out/Ash)
-  --jobs N            repair threads for the GN stage; discovery walks the
+  --jobs N            files read at once by every stage that reads them, and
+                      repair threads for the GN stage; discovery walks the
                       tree on a thread of its own while N workers repair what
-                      it finds (default: the tool's, one discovery thread and
-                      up to 8 workers)
+                      it finds (default: each tool's own, from the machine's
+                      processor count)
   --discovery-procs N processes that classify files for the GN stage;
                       parsing holds the GIL, so processes are what overlap it
                       (default: the tool's, up to 4; 1 stays in one process)
@@ -386,6 +387,11 @@ if (( report_only == 0 )); then
     apply_args=(--apply)
 fi
 
+declare -a jobs_args=()
+if [[ -n ${jobs} ]]; then
+    jobs_args=(--jobs "${jobs}")
+fi
+
 declare -a series_args=()
 if (( no_patches )); then
     series_args=(--no-patches)
@@ -400,7 +406,7 @@ for dir in "${restore_dirs[@]}"; do
     stage "restore-dir ${dir}" advisory \
         python3 "${script_dir}/restore-truncated-sources.py" \
         --tree "${tree}" "${series_args[@]}" --restore-dir "${dir}" \
-        "${apply_args[@]}"
+        "${jobs_args[@]}" "${apply_args[@]}"
 done
 
 # ---------------------------------------------------------------------------
@@ -418,7 +424,7 @@ fi
 stage source-check advisory \
     python3 "${script_dir}/restore-truncated-sources.py" \
     --tree "${tree}" "${series_args[@]}" --quiet-chrome "${skip_gn_args[@]}" \
-    "${apply_args[@]}"
+    "${jobs_args[@]}" "${apply_args[@]}"
 
 # ---------------------------------------------------------------------------
 # 3. The include lines the import deleted.
@@ -429,13 +435,14 @@ for file in "${manifests[@]}"; do
 done
 stage includes fatal \
     python3 "${script_dir}/restore-imported-includes.py" \
-    --tree "${tree}" "${manifest_args[@]}" "${apply_args[@]}"
+    --tree "${tree}" "${manifest_args[@]}" "${jobs_args[@]}" \
+    "${apply_args[@]}"
 
 if [[ -n ${chromium} ]]; then
     stage includes-sweep fatal \
         python3 "${script_dir}/restore-imported-includes.py" \
         --tree "${tree}" --sweep --chromium "${chromium}" --ref "${ref}" \
-        "${apply_args[@]}"
+        "${jobs_args[@]}" "${apply_args[@]}"
 else
     skip includes-sweep "no chromium mirror"
 fi
