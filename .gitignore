@@ -53,6 +53,14 @@ core
 *.dump
 *.png
 !assets/*.png
+# The build workflow commits the VM desktop screenshots into
+# assets/screenshots/, and `!assets/*.png` above only reaches files sitting
+# directly in assets/. Everything under assets/screenshots/ stayed matched by
+# `*.png`, so `git add assets/screenshots` staged nothing, printed "Nothing
+# new to commit." and exited green: not one screenshot was committed after the
+# KibaDE sync replaced this file. Narrow negations, for that directory only.
+!assets/screenshots/*.png
+!assets/screenshots/**/*.png
 # Artwork cut from the logo by installer/tools/extract-brand-assets.py.
 # Tracked so the image build and the tests can just read it, and kept
 # honest by the theme test, which re-extracts and compares.

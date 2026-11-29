@@ -457,7 +457,20 @@ jobs:
             mkdir -p assets/screenshots
             cp -r "$STAGE"/. assets/screenshots/
             git add assets/screenshots
-            if git diff --cached --quiet; then echo "Nothing new to commit."; exit 0; fi
+            if git diff --cached --quiet; then
+              # A green "Nothing new to commit." is how the screenshots stopped
+              # being committed for weeks: .gitignore said `*.png`, the copies
+              # landed on disk, every add staged nothing, and nobody could see
+              # it in the job. Only an already-tracked, byte-identical tree may
+              # end here quietly; anything else is the ignore rule winning.
+              if [ -n "$(git ls-files -- assets/screenshots)" ]; then
+                echo "Nothing new to commit."
+                exit 0
+              fi
+              echo "::error::${FW} screenshots were copied but nothing could be staged; .gitignore is hiding them:"
+              git check-ignore -v "$(find assets/screenshots -type f -name '*.png' | head -1)" || true
+              exit 1
+            fi
             git commit -m "Add ${FW} VM screenshots for build v${BUILD_NUM} [skip ci]"
             if git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
             echo "Push raced with another commit (attempt $i); retrying on the new tip..."
