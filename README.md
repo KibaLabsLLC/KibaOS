@@ -1,5 +1,5 @@
  <p align="center">
-  <img src="https://github.com/KibaLabsLLC/KibaOS/blob/87106c300ba2f32759001967e9f2f1fb944877bb/branding/README/917365023_1156582867109920_701384252513852255_n.webp?raw=true" alt="KibaOS" width="800" />
+  <img src="https://github.com/KibaLabsLLC/KibaOS/blob/4e31be52ddbf0461c0fb54bb3a1583e23ad464f6/assets/system/929285759_1692821735680213_872810903170339436_n.webpraw=true" alt="KibaOS" width="800" />
 </p>
 <p align="center">
   <strong>A ready-to-use desktop from Kiba Labs, LLC.</strong>
