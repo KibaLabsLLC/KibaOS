@@ -100,14 +100,27 @@ SKIP_DIRS = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
              "__pycache__", ".git_cache"}
 MAX_DEPTH = 8
 # How many checkouts are asked at once, and how many paths go to one git
-# process. A Chromium tree has a dozen nested checkouts and a bad sync damages
-# thousands of files: one process per file is the cost this tool used to pay.
-# Eight is where the asking stops paying: each answer is a git holding a whole
-# checkout's index, and a tree with a hundred nested ones does not want a
-# hundred of those in memory at once.
-DEFAULT_JOBS = min(8, (os.cpu_count() or 1) * 2)
+# process. One is the default: asking eight at once measured 0.12s against
+# 0.06s over eight checkouts, and each of those answers is a git holding a
+# whole checkout's index, which is a bad trade to make by default on a machine
+# that is also building Chromium. --jobs raises it where the memory is there.
+DEFAULT_JOBS = 1
 # Argument bytes one git call is given, well under the kernel's argv limit.
 ARG_BUDGET = 128 * 1024
+# Paths one restore names. A bad sync can damage hundreds of thousands of
+# files, and a single checkout of that many pathspecs is one git that cannot
+# report what it is doing until it is done.
+RESTORE_CHUNK = 2_000
+# Seconds one git answer may take. A checkout on a mount that has stopped
+# answering fails the check with a line in the log instead of holding the
+# build for an afternoon; a real answer takes a second or two.
+GIT_TIMEOUT = 600
+# The calls that did not answer, so a check that could not finish is never
+# reported as a tree that is fine.
+TIMED_OUT = []
+# How often a redirected stream hears where the check is up to. A terminal
+# redraws its one line; a build log can only append.
+NOTE_EVERY = 30
 PREFIX = "==> source-check: "
 # Source files are never meant to be empty, so one that is has been emptied.
 HOLLOW_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inc", ".cc", ".cpp", ".c",
@@ -137,9 +150,11 @@ class Progress:
         self.width = 0
         self.frame = 0
         self.since = time.monotonic()
+        self.noted = self.since
 
     def spin(self, text):
         if not self.live:
+            self._note(text)
             return
         self.frame += 1
         self._draw("%s %s (%ds)"
@@ -148,11 +163,27 @@ class Progress:
 
     def bar(self, done, total, text):
         if not self.live:
+            self._note("%s: %d/%d" % (text, done, total))
             return
         filled = 0 if not total else BAR_WIDTH * done // total
         self._draw("[%s%s] %d/%d %s"
                    % ("#" * filled, "-" * (BAR_WIDTH - filled), done, total,
                       text))
+
+    def _note(self, text):
+        """A plain line every so often, so a redirected log can be read.
+
+        A terminal gets the redrawn line and a log gets nothing else, which is
+        how a stage that is working through a big tree looked exactly like a
+        stage that had stopped: a build log can only append, so this appends
+        one line every NOTE_EVERY seconds saying which phase the check is in
+        and how far it has got.
+        """
+        now = time.monotonic()
+        if now - self.noted < NOTE_EVERY:
+            return
+        self.noted = now
+        print(PREFIX + text, flush=True)
 
     def _draw(self, line):
         full = PREFIX + line
@@ -171,8 +202,24 @@ class Progress:
             print(PREFIX + text, flush=True)
 
 
-def run(args):
-    return subprocess.run(args, capture_output=True)
+def run(args, timeout=None, **kwargs):
+    """One git call, bounded. A call that does not answer is a failure.
+
+    Everything long in this tool is bounded, and a git process is the one
+    thing here that can wait on something outside the tree (a mount, a lock),
+    so it is bounded too: the answer becomes an error the report names rather
+    than a build that sits in the same place all afternoon.
+    """
+    limit = GIT_TIMEOUT if timeout is None else timeout
+    try:
+        return subprocess.run(args, capture_output=True, timeout=limit,
+                              **kwargs)
+    except subprocess.TimeoutExpired:
+        shown = " ".join(args[:6])
+        TIMED_OUT.append(shown)
+        print(PREFIX + "git did not answer in %d s: %s" % (limit, shown),
+              file=sys.stderr)
+        return subprocess.CompletedProcess(args, 124, b"", b"timed out")
 
 
 def walk_tree(root, max_depth, skip_top=()):
@@ -422,7 +469,8 @@ def scan(tree, patched, max_depth, skip_gn=False, progress=None, jobs=1):
             progress.spin("checking %d/%d checkouts: %s"
                           % (number, len(checkouts), shown))
         if entries is None:
-            other.append("not a readable git checkout: %s" % checkout)
+            other.append("could not read this checkout (a git that failed or "
+                         "did not answer is named above): %s" % checkout)
             continue
         for xy, rel in entries:
             shown = rel if os.path.abspath(checkout) == os.path.abspath(tree) \
@@ -456,12 +504,13 @@ def scan(tree, patched, max_depth, skip_gn=False, progress=None, jobs=1):
             gn_owned)
 
 
-def restore(checkout, rel):
-    proc = run(["git", "-C", checkout, "checkout", "HEAD", "--", rel])
+def restore(checkout, rel, timeout=None):
+    proc = run(["git", "-C", checkout, "checkout", "HEAD", "--", rel],
+               timeout=timeout)
     return proc.returncode == 0, proc.stderr.decode("utf-8", "replace").strip()
 
 
-def restore_all(checkout, rels):
+def restore_all(checkout, rels, timeout=None):
     """Restore many paths from HEAD in one git process; (ok, error).
 
     A bad sync damages thousands of files at once, and this used to spawn a
@@ -471,10 +520,9 @@ def restore_all(checkout, rels):
     are not the kernel's limit any more.
     """
     data = b"\0".join(rel.encode("utf-8", "surrogateescape") for rel in rels)
-    proc = subprocess.run(
-        ["git", "-C", checkout, "checkout", "HEAD",
-         "--pathspec-from-file=-", "--pathspec-file-nul"],
-        input=data + b"\0", capture_output=True)
+    proc = run(["git", "-C", checkout, "checkout", "HEAD",
+                "--pathspec-from-file=-", "--pathspec-file-nul"],
+               timeout=timeout, input=data + b"\0")
     return proc.returncode == 0, proc.stderr.decode("utf-8", "replace").strip()
 
 
@@ -608,6 +656,9 @@ def restore_directory(tree, patch_dir, rel_dir, apply_restore, no_patches):
 
 
 def main():
+    # Every git call is bounded by this one number, including the ones that
+    # take no argument of their own.
+    global GIT_TIMEOUT
     ap = argparse.ArgumentParser(
         description="Report truncated source files in the synced build tree "
                     "and restore them from their own checkout")
@@ -636,11 +687,21 @@ def main():
                          "mirror a restore here would undo a repair that can "
                          "only be repeated from upstream")
     ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
-                    help="how many checkouts to ask at once (default: %d)"
+                    help="how many checkouts to ask at once, each one a git "
+                         "holding a whole checkout's index (default: %d)"
                          % DEFAULT_JOBS)
+    ap.add_argument("--git-timeout", type=int, default=GIT_TIMEOUT,
+                    metavar="SECONDS",
+                    help="seconds one git answer may take before the check "
+                         "fails instead of waiting (default: %d)" % GIT_TIMEOUT)
     args = ap.parse_args()
+    GIT_TIMEOUT = args.git_timeout
     if args.jobs < 1:
         print("error: --jobs must be at least 1", file=sys.stderr)
+        return 2
+    if args.git_timeout < 1:
+        print("error: --git-timeout must be at least 1 second",
+              file=sys.stderr)
         return 2
 
     tree = os.path.abspath(args.tree)
@@ -740,24 +801,27 @@ def main():
         by_checkout.setdefault(checkout, []).append((rel, shown))
     restored = 0
     for checkout, items in by_checkout.items():
-        ok, _error = restore_all(checkout, [rel for rel, _shown in items])
-        if ok:
-            restored += len(items)
-            progress.bar(restored, len(damaged), "restoring")
-            continue
-        # One path the checkout refuses refuses the batch, so the group is
-        # retried a file at a time and the failure is named rather than the
-        # whole of it.
-        for rel, shown in items:
-            ok, err = restore(checkout, rel)
+        for start in range(0, len(items), RESTORE_CHUNK):
+            batch = items[start:start + RESTORE_CHUNK]
+            ok, _error = restore_all(checkout, [rel for rel, _shown in batch],
+                                     args.git_timeout)
             if ok:
-                restored += 1
+                restored += len(batch)
                 progress.bar(restored, len(damaged), "restoring")
-            else:
-                failed += 1
-                progress.done()
-                print(PREFIX + "could not restore %s: %s" % (shown, err),
-                      file=sys.stderr)
+                continue
+            # One path the checkout refuses refuses the batch, so the batch is
+            # retried a file at a time and the failure is named rather than
+            # the whole of it.
+            for rel, shown in batch:
+                ok, err = restore(checkout, rel, args.git_timeout)
+                if ok:
+                    restored += 1
+                    progress.bar(restored, len(damaged), "restoring")
+                else:
+                    failed += 1
+                    progress.done()
+                    print(PREFIX + "could not restore %s: %s" % (shown, err),
+                          file=sys.stderr)
     if failed:
         progress.done()
         print(PREFIX + "%d file(s) could not be restored" % failed,
@@ -770,4 +834,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # A git that did not answer means part of the tree was not checked, and an
+    # exit of zero would say it was.
+    code = main()
+    sys.exit(1 if TIMED_OUT and not code else code)
