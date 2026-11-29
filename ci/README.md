@@ -81,10 +81,30 @@ vendored subtrees warn otherwise). Pass the same mirror the build uses: the GN
 aligner and the include sweep read upstream content, and a later pass without
 it cannot repeat their repairs.
 
-The GN repair discovers and repairs on separate threads: one thread walks the
-tree and classifies files as it reaches them, and `--jobs` workers repair what
-it finds while the walk continues (default: up to 8). Every repair touches
-only its own file, so the result does not depend on the worker count.
+The GN repair is a pipeline. Discovery walks the tree and classifies each file
+as it reaches it, and `--jobs` workers repair what it finds while the walk is
+still going (default: up to 8). Every repair touches only its own file, so the
+result does not depend on how the two sides interleave, only on how long the
+pass takes.
+
+Discovery is the slower half, and that has been measured rather than guessed:
+Lumen at `main` with every `.gn`/`.gni` (4219 files) and its 8190 `.rs` sources,
+on a four-core machine with Python 3.12 (median of three runs for `--check`,
+mean of two for the full pass).
+
+| Discovery | `--check`, no mirror | `--check`, with mirror | full repair pass |
+| --- | --- | --- | --- |
+| one thread | 3.44 s | 4.06 s | 8.9 s |
+| two discovery threads | 4.07 s | 4.19 s | not measured |
+| four discovery threads | 4.27 s | 4.36 s | 10.4 s |
+| four discovery processes | 2.19 s | 2.30 s | 5.6 s |
+
+Threads lose because `parses()` is pure Python and holds the GIL: the walk
+itself is about 115 ms, the rest is the tokenizer, so extra threads only add
+handoffs. Discovery therefore uses `--discovery-procs` (default: up to four
+processes); `--discovery-procs 1` keeps it in one process for a builder that
+cannot create a pool, which costs time but not correctness. Repair workers stay
+threads, where the work is reads, diffs and `git show` rather than the parse.
 
 ## Installer and ISO checks
 

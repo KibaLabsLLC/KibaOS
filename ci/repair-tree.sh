@@ -71,6 +71,7 @@ strict=0
 gn=
 out_dir=out/Ash
 jobs=
+discovery_procs=
 no_restore_dirs=0
 restore_dirs_given=0
 declare -a restore_dirs=()
@@ -106,6 +107,9 @@ import() targets that were deleted.
                       tree on a thread of its own while N workers repair what
                       it finds (default: the tool's, one discovery thread and
                       up to 8 workers)
+  --discovery-procs N processes that classify files for the GN stage;
+                      parsing holds the GIL, so processes are what overlap it
+                      (default: the tool's, up to 4; 1 stays in one process)
   --report-only       name what would be repaired and write nothing
   --strict            a stage that cannot finish fails the run; without it the
                       source check and the whole-subtree restores warn
@@ -177,6 +181,13 @@ while (( $# )); do
             [[ $# -ge 2 && $2 =~ ^[0-9]+$ ]] || die "--jobs needs a number"
             (( 10#$2 >= 1 )) || die "--jobs must be at least 1"
             jobs=$2
+            shift 2
+            ;;
+        --discovery-procs)
+            [[ $# -ge 2 && $2 =~ ^[0-9]+$ ]] ||
+                die "--discovery-procs needs a number"
+            (( 10#$2 >= 1 )) || die "--discovery-procs must be at least 1"
+            discovery_procs=$2
             shift 2
             ;;
         --report-only)
@@ -357,6 +368,9 @@ if [[ -n ${chromium} ]]; then
 fi
 if [[ -n ${jobs} ]]; then
     gn_tree_args+=(--jobs "${jobs}")
+fi
+if [[ -n ${discovery_procs} ]]; then
+    gn_tree_args+=(--discovery-procs "${discovery_procs}")
 fi
 declare -a gn_mode_args=(--apply)
 if (( report_only )); then

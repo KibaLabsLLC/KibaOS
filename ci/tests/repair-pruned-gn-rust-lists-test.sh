@@ -11,7 +11,8 @@
 # completed with only the entries it is missing; a crate with nothing
 # derivable is left alone; the same tree always yields the same repair,
 # including when discovery and repair run on separate threads with more than
-# one worker; and a worker count below one is refused.
+# one worker and when discovery runs in a process pool; and a worker or
+# process count below one is refused.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -345,5 +346,27 @@ python3 "${tool}" --lumen "${lumen}" --out "${work}/no-workers" --jobs 0 \
 [[ ${status} -eq 2 ]] || fail "--jobs 0 exited ${status}, expected 2"
 grep -qF -- '--jobs must be at least 1' "${log}" ||
     fail "--jobs 0 was not refused"
+
+echo "==> processes classify the same files as the single walk"
+python3 "${tool}" --lumen "${lumen}" --chromium "${mirror}" --ref HEAD \
+    --out "${work}/procs1" --jobs 1 --discovery-procs 1 >"${work}/procs1.log" 2>&1 ||
+    fail "the single-process repair failed"
+python3 "${tool}" --lumen "${lumen}" --chromium "${mirror}" --ref HEAD \
+    --out "${work}/procs4" --jobs 1 --discovery-procs 4 >"${work}/procs4.log" 2>&1 ||
+    fail "the process-pool repair failed"
+diff -r "${work}/procs1" "${work}/procs4" >"${work}/procs.diff" 2>&1 ||
+    fail "the process-pool repair does not match the single-process repair"
+grep -q 'summary: 4 repaired, 0 unrepaired, 0 skipped, 0 files still broken' \
+    "${work}/procs4.log" ||
+    fail "the process pool did not repair all four crates"
+grep -q 'scanned: 0 broken files, 4 with incomplete rust lists' \
+    "${work}/procs4.log" ||
+    fail "the process pool did not report what it found"
+status=0
+python3 "${tool}" --lumen "${lumen}" --out "${work}/no-procs" \
+    --discovery-procs 0 >"${work}/procs0.log" 2>&1 || status=$?
+[[ ${status} -eq 2 ]] || fail "--discovery-procs 0 exited ${status}, expected 2"
+grep -qF -- '--discovery-procs must be at least 1' "${work}/procs0.log" ||
+    fail "--discovery-procs 0 was not refused"
 
 echo "==> all pruned rust list cases passed"

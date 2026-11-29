@@ -46,6 +46,7 @@ need the mirror.
 Requires python3 (>= 3.8) and git.
 """
 import argparse
+import collections
 import difflib
 import os
 import queue
@@ -416,12 +417,77 @@ def inspect_file(root, rel, chromium=None, ref=None, overlay=None,
     return None, None if ok else err, keys
 
 
-def scan_tree(root, overlay=None):
+def _inspect_worker(root, rel, chromium, ref, overlay, rust_lists):
+    """inspect_file for a process pool; its result must be picklable."""
+    read_err, parse_err, keys = inspect_file(root, rel, chromium, ref, overlay,
+                                             rust_lists)
+    return rel, read_err, parse_err, keys
+
+
+def inspect_many(root, chromium=None, ref=None, overlay=None, rust_lists=True,
+                 procs=1, pool=None, match=None):
+    """(rel, read error, parse error, keys) as each file is classified.
+
+    `match` keeps the walk from even reading files the caller cannot use, and
+    `procs` above one parses in a process pool: parsing is pure Python and
+    holds the GIL, so processes are the only way to overlap it. A bounded
+    window keeps the pool from running ahead of the caller, and results stream
+    out one at a time so a repair can start before the walk ends. A pool owned
+    here is shut down here; one passed in is the caller's to close.
+    """
+    rels = iter_gn_files(root)
+    if match is not None:
+        rels = (rel for rel in rels if match.match(rel))
+    if procs <= 1:
+        for rel in rels:
+            read_err, parse_err, keys = inspect_file(root, rel, chromium, ref,
+                                                    overlay, rust_lists)
+            yield rel, read_err, parse_err, keys
+        return
+    own = pool is None
+    if own:
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(max_workers=procs)
+    pending = collections.deque()
+    try:
+        for rel in rels:
+            pending.append(pool.submit(_inspect_worker, root, rel, chromium,
+                                       ref, overlay, rust_lists))
+            if len(pending) >= procs * 8:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
+    finally:
+        if own:
+            pool.shutdown()
+
+
+DEFAULT_DISCOVERY_PROCS = min(4, os.cpu_count() or 1)
+
+
+def new_pool(procs):
+    """A process pool for the read-and-parse stage, or None to stay in here.
+
+    Parsing is pure Python and holds the GIL, so processes are the only way to
+    overlap it. A builder that cannot create one still gets its repair, just
+    one file at a time, which is why this warns instead of failing.
+    """
+    if procs <= 1:
+        return None
+    from concurrent.futures import ProcessPoolExecutor
+    try:
+        return ProcessPoolExecutor(max_workers=procs)
+    except (OSError, ImportError, NotImplementedError) as error:
+        print("warning: no process pool (%s); classifying on one process"
+              % error, file=sys.stderr)
+        return None
+
+
+def scan_tree(root, overlay=None, procs=1, pool=None):
     """Parse every .gn/.gni under root; return {relpath: first error}."""
     broken = {}
-    for rel in iter_gn_files(root):
-        read_err, parse_err, _keys = inspect_file(root, rel, overlay=overlay,
-                                                  rust_lists=False)
+    for rel, read_err, parse_err, _keys in inspect_many(
+            root, overlay=overlay, rust_lists=False, procs=procs, pool=pool):
         if read_err:
             broken[rel] = read_err
         elif parse_err:
@@ -824,7 +890,8 @@ def rust_list_gaps(lumen, lines, up_text):
     return gaps
 
 
-def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None):
+def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None, procs=1,
+                    pool=None):
     """{relpath: [key, ...]} for rust crate lists that can be refilled.
 
     These files parse, so scan_tree cannot see them; they fail at compile time
@@ -834,11 +901,9 @@ def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None):
     crate whose upstream `inputs` are empty stays quiet.
     """
     found = {}
-    for rel in iter_gn_files(lumen):
-        if not RUST_FILE_RE.match(rel):
-            continue
-        _read_err, _parse_err, keys = inspect_file(lumen, rel, chromium, ref,
-                                                   overlay)
+    for rel, _read_err, _parse_err, keys in inspect_many(
+            lumen, chromium, ref, overlay, procs=procs, pool=pool,
+            match=RUST_FILE_RE):
         if keys:
             found[rel] = keys
     return found
@@ -1087,9 +1152,14 @@ def repair_generic_file(lumen, relpath, up_text, err_msg=None):
 # Driver
 # ---------------------------------------------------------------------------
 
-def check_only(lumen, overlay=None, chromium=None, ref=None):
-    broken = scan_tree(lumen, overlay)
-    pruned = scan_rust_lists(lumen, chromium, ref, overlay)
+def check_only(lumen, overlay=None, chromium=None, ref=None, procs=1):
+    pool = new_pool(procs)
+    try:
+        broken = scan_tree(lumen, overlay, procs, pool)
+        pruned = scan_rust_lists(lumen, chromium, ref, overlay, procs, pool)
+    finally:
+        if pool is not None:
+            pool.shutdown()
     for rel in sorted(broken):
         print("BROKEN %s: %s" % (rel, broken[rel]))
     for rel in sorted(pruned):
@@ -1140,15 +1210,19 @@ def repair_one(lumen, rel, err_msg, chromium, ref, out_dir, apply):
     return "repaired", note
 
 
-def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS):
+def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
+           procs=1):
     """Repair into out_dir for the caller to overlay, or in place with apply.
 
     Discovery and repair run on separate threads: one thread walks the tree and
     classifies each file as it reaches it, handing findings to `jobs` workers
-    that repair them while the walk is still going. A repair touches only its
-    own file, so the result does not depend on how the two sides interleave,
-    only on how long the pass takes.
+    that repair them while the walk is still going. The pool that `procs`
+    describes is built here, before any thread starts, so a forking start
+    method never duplicates a process that already has threads. A repair
+    touches only its own file, so the result does not depend on how the two
+    sides interleave, only on how long the pass takes.
     """
+    pool = new_pool(procs)
     findings = queue.Queue(maxsize=max(2, jobs * 2))
     lock = threading.Lock()
     repaired, unrepaired, skipped = [], [], []
@@ -1162,9 +1236,8 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS):
     def discover():
         broken = pruned = 0
         try:
-            for rel in iter_gn_files(lumen):
-                read_err, parse_err, keys = inspect_file(lumen, rel, chromium,
-                                                         ref)
+            for rel, read_err, parse_err, keys in inspect_many(
+                    lumen, chromium, ref, procs=procs, pool=pool):
                 err = read_err or parse_err
                 if not err and not keys:
                     continue
@@ -1220,16 +1293,21 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS):
     if discovery_error:
         print("error: discovery stopped: %s" % discovery_error[0],
               file=sys.stderr)
+        if pool is not None:
+            pool.shutdown()
         return 2
 
     overlay = None if apply else out_dir
-    remaining = scan_tree(lumen, overlay)
+    remaining = scan_tree(lumen, overlay, procs, pool)
     # A file skipped above is reported, not repaired: without a mirror it is
     # gn's to reject, so it must not fail a build that would otherwise finish.
     for rel in skipped:
         remaining.pop(rel, None)
-    for rel, keys in scan_rust_lists(lumen, chromium, ref, overlay).items():
+    for rel, keys in scan_rust_lists(lumen, chromium, ref, overlay, procs,
+                                     pool).items():
         remaining.setdefault(rel, "emptied %s lists" % ", ".join(keys))
+    if pool is not None:
+        pool.shutdown()
     print("summary: %d repaired, %d unrepaired, %d skipped, "
           "%d files still broken"
           % (len(repaired), len(unrepaired), len(skipped), len(remaining)))
@@ -1252,6 +1330,13 @@ def main():
                     help="only scan and report broken files and incomplete "
                          "rust crate lists")
     ap.add_argument("--overlay", help="validation overlay for --check")
+    ap.add_argument("--discovery-procs", type=int,
+                    default=DEFAULT_DISCOVERY_PROCS,
+                    help="processes that classify files during a repair or a "
+                         "check (default: %d; parsing holds the GIL, so "
+                         "processes, not threads, are what overlap it; 1 "
+                         "classifies in this process)"
+                         % DEFAULT_DISCOVERY_PROCS)
     ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
                     help="repair threads: discovery walks the tree on a "
                          "thread of its own and this many workers repair what "
@@ -1264,13 +1349,16 @@ def main():
 
     if args.jobs < 1:
         ap.error("--jobs must be at least 1")
+    if args.discovery_procs < 1:
+        ap.error("--discovery-procs must be at least 1")
     if args.verify_imports:
         for req in ("chromium", "ref"):
             if not getattr(args, req):
                 ap.error("--%s is required with --verify-imports" % req)
         sys.exit(verify_imports(args.lumen, args.chromium, args.ref))
     if args.check:
-        sys.exit(check_only(args.lumen, args.overlay, args.chromium, args.ref))
+        sys.exit(check_only(args.lumen, args.overlay, args.chromium, args.ref,
+                            args.discovery_procs))
     if args.apply and args.out:
         ap.error("--apply and --out are mutually exclusive")
     if bool(args.chromium) != bool(args.ref):
@@ -1278,7 +1366,7 @@ def main():
     if not args.apply and not args.out:
         ap.error("--out or --apply is required without --check")
     sys.exit(repair(args.lumen, args.chromium, args.ref, args.out, args.apply,
-                    args.jobs))
+                    args.jobs, args.discovery_procs))
 
 
 if __name__ == "__main__":
