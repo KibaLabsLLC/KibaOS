@@ -69,6 +69,14 @@ import's broken copy, and cannot repeat the repair. So a caller with no mirror
 passes --skip-gn and lets the GN tool report what it cannot align instead of
 reverting a repair to damage.
 
+The check is quiet while it works. A bad sync damages thousands of files at
+once, so naming every one of them is the shape of the problem rather than
+something anybody reads: the error that matters scrolls out of reach. A
+terminal therefore gets a spinner while the walk runs and an ASCII bar while
+the files are restored, and the damaged paths are named as a sample. A
+redirect gets the sample and the summary with no animation, because a
+carriage return redrawn into a file bakes every frame into one long line.
+
 Report only unless --apply is given: the build tree is expensive to recreate,
 so the list is printed first and nothing is written before it is read.
 """
@@ -76,6 +84,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 
 SKIP_DIRS = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
              "__pycache__", ".git_cache"}
@@ -86,6 +95,62 @@ HOLLOW_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inc", ".cc", ".cpp", ".c",
                ".mm"}
 HOLLOW_SHOWN = 40
 HOLLOW_CHUNK = 100
+# How many damaged paths a run names before counting the rest. The count is
+# what the reader acts on; a list longer than a screen is not read at all.
+DAMAGE_SHOWN = 10
+BAR_WIDTH = 34
+# npm's spinner in the ASCII it falls back to where braille is not drawn,
+# which is also the console this runs on most often.
+SPINNER = "|/-\\"
+SPIN_LIMIT = 56
+
+
+class Progress:
+    """The one line the check draws while it works, and nothing in a log.
+
+    A terminal gets the animation and the summary; a redirected stream gets
+    the summary only. Either way the tool says the same thing at the end, so
+    a build log still holds the count, the sample of paths and the failures.
+    """
+
+    def __init__(self, stream=None):
+        self.stream = stream if stream is not None else sys.stdout
+        self.live = self.stream.isatty()
+        self.width = 0
+        self.frame = 0
+        self.since = time.monotonic()
+
+    def spin(self, text):
+        if not self.live:
+            return
+        self.frame += 1
+        self._draw("%s %s (%ds)"
+                   % (SPINNER[(self.frame - 1) % len(SPINNER)],
+                      text[:SPIN_LIMIT], time.monotonic() - self.since))
+
+    def bar(self, done, total, text):
+        if not self.live:
+            return
+        filled = 0 if not total else BAR_WIDTH * done // total
+        self._draw("[%s%s] %d/%d %s"
+                   % ("#" * filled, "-" * (BAR_WIDTH - filled), done, total,
+                      text))
+
+    def _draw(self, line):
+        full = PREFIX + line
+        pad = " " * max(0, self.width - len(full))
+        self.stream.write("\r" + full + pad)
+        self.stream.flush()
+        self.width = len(full)
+
+    def done(self, text=None):
+        """Clear the line, then say the one line that stays in the log."""
+        if self.live and self.width:
+            self.stream.write("\r" + " " * self.width + "\r")
+            self.stream.flush()
+            self.width = 0
+        if text is not None:
+            print(PREFIX + text, flush=True)
 
 
 def run(args):
@@ -192,11 +257,14 @@ def under_chrome(rel):
     return bool(parts) and parts[0] == "chrome"
 
 
-def hollow_sources(tree, max_depth):
+def hollow_sources(tree, max_depth, progress=None):
     """Source files that exist and hold nothing, as paths in the tree."""
     root = os.path.abspath(tree)
     hollow = []
-    for dirpath, dirnames, filenames in os.walk(root):
+    for walked, (dirpath, dirnames, filenames) in enumerate(os.walk(root), 1):
+        if progress is not None and walked % 512 == 0:
+            progress.spin("walking %d folder(s) for empty sources: %d found"
+                          % (walked, len(hollow)))
         rel_dir = os.path.relpath(dirpath, root)
         depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
         if depth > max_depth:
@@ -280,14 +348,19 @@ def unaccounted_hollow(tree, hollow, checkouts):
     return [shown for shown in hollow if shown in unexplained]
 
 
-def scan(tree, patched, max_depth, skip_gn=False):
+def scan(tree, patched, max_depth, skip_gn=False, progress=None):
     """Classify what differs from HEAD in every checkout under the tree."""
     damaged, pruned, chrome, patched_hits, added, other = [], 0, [], [], 0, []
     gn_owned = []
     checkouts = find_checkouts(tree, max_depth)
     if not checkouts:
         return None
-    for checkout in checkouts:
+    root = os.path.abspath(tree)
+    for number, checkout in enumerate(checkouts, 1):
+        if progress is not None:
+            shown = os.path.relpath(os.path.abspath(checkout), root)
+            progress.spin("checking %d/%d checkouts: %s"
+                          % (number, len(checkouts), shown))
         entries = status_entries(checkout)
         if entries is None:
             other.append("not a readable git checkout: %s" % checkout)
@@ -510,7 +583,9 @@ def main():
               file=sys.stderr)
         return 2
 
-    scanned = scan(tree, patched, args.max_depth, args.skip_gn)
+    progress = Progress()
+    scanned = scan(tree, patched, args.max_depth, args.skip_gn, progress)
+    progress.done()
     if scanned is None:
         print(PREFIX + "no git checkouts under %s, nothing to check" % tree,
               file=sys.stderr)
@@ -531,13 +606,17 @@ def main():
             print(PREFIX + "under chrome/, never restored: %s" % shown)
     for line in other:
         print(PREFIX + line)
-    for _, _, shown in damaged:
+    for _, _, shown in damaged[:DAMAGE_SHOWN]:
         print(PREFIX + "damaged: %s" % shown)
+    if len(damaged) > DAMAGE_SHOWN:
+        print(PREFIX + "... and %d more damaged file(s)"
+              % (len(damaged) - DAMAGE_SHOWN))
 
     def report_hollow():
         """Name empty sources, which git cannot restore, after any restore."""
-        hollow = unaccounted_hollow(tree, hollow_sources(tree, args.max_depth),
-                                    checkouts)
+        hollow = hollow_sources(tree, args.max_depth, progress)
+        progress.done()
+        hollow = unaccounted_hollow(tree, hollow, checkouts)
         for shown in hollow[:HOLLOW_SHOWN]:
             print(PREFIX + "hollow (empty, defines nothing): %s" % shown)
         if len(hollow) > HOLLOW_SHOWN:
@@ -573,19 +652,21 @@ def main():
         return 1
 
     failed = 0
-    for checkout, rel, shown in damaged:
+    for number, (checkout, rel, shown) in enumerate(damaged, 1):
         ok, err = restore(checkout, rel)
         if ok:
-            print(PREFIX + "restored: %s" % shown)
+            progress.bar(number, len(damaged), "restoring")
         else:
             failed += 1
+            progress.done()
             print(PREFIX + "could not restore %s: %s" % (shown, err),
                   file=sys.stderr)
     if failed:
+        progress.done()
         print(PREFIX + "%d file(s) could not be restored" % failed,
               file=sys.stderr)
         return 1
-    print(PREFIX + "restored %d file(s)" % len(damaged))
+    progress.done("restored %d file(s)" % len(damaged))
     if report_hollow():
         return 1
     return 0
