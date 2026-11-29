@@ -78,8 +78,9 @@
    names itself instead of being guessed at, and a file Lumen has already
    restored is left exactly as it is. `--sweep` needs no manifest at all:
    given the chromium mirror and the ref it carries (the
-   `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair the ash package build
-   already hands the gn gen loop), it compares every source file in the tree
+   `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair, and by default the
+   blobless `chromium-mirror/` the pass fetches at `pins/chromium.sha` itself,
+   as the CI jobs do), it compares every source file in the tree
    with the mirror's copy, so a directory nobody has written a manifest for
    yet is repaired on the same build. Files whose bytes match are skipped
    without a diff, files the mirror does not carry are left alone, and only

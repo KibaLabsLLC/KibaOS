@@ -266,9 +266,16 @@ grep -q 'hollow (empty, defines nothing): base/unexplained.h' "${log}" ||
 echo "==> without a mirror it repairs what needs no upstream, and says what it cannot"
 nomirror="${work}/nomirror"
 cp -a "${damaged}" "${nomirror}"
-run_repair "${nomirror}" >"${log}" 2>&1 ||
+# The default mirror is fetched when none is given, so this run has to name a
+# default that cannot be fetched rather than depend on the machine not having
+# one beside the repository.
+KIBAOS_CHROMIUM_MIRROR_DIR="${work}/no-mirror" \
+KIBAOS_CHROMIUM_REMOTE="file://${work}/no-such-upstream.git" \
+    run_repair "${nomirror}" >"${log}" 2>&1 ||
     fail "the repair without a mirror failed"
-grep -q 'skipped (no --chromium/--ref)' "${log}" ||
+grep -q 'WARNING: no chromium mirror' "${log}" ||
+    fail "the missing default mirror was not reported"
+grep -q 'skipped (no chromium mirror)' "${log}" ||
     fail "the mirror-only stages were not reported as skipped"
 grep -qx '#define DEP_TRUNCATED 1' "${nomirror}/third_party/dep/truncated.h" ||
     fail "a truncated file was not restored without a mirror"
@@ -280,6 +287,36 @@ grep -q 'SKIPPED build/config/foo.gni' "${log}" ||
     fail "the GN file only a mirror can repair was not reported"
 if grep -q '#include "base/strings.h"' "${nomirror}/base/logging.h"; then
     fail "an include came back without the mirror it was deleted from"
+fi
+
+echo "==> with no --chromium it fetches the chromium mirror itself"
+# The mirror the pass takes by default is Chromium's tree, fetched the way the
+# CI jobs fetch it: blobless and checkout-less into chromium-mirror/ and the
+# revision fetched into that. The fixture names its own remote and revision,
+# because the real pins/chromium.sha names one this fixture never held.
+defaults="${work}/defaults"
+cp -a "${damaged}" "${defaults}"
+upstream="${work}/upstream.git"
+git clone --bare --quiet "${mirror}" "${upstream}"
+git -C "${upstream}" config uploadpack.allowFilter true
+upstream_ref="$(git -C "${upstream}" rev-parse HEAD)"
+status=0
+KIBAOS_CHROMIUM_MIRROR_DIR="${work}/default-mirror" \
+KIBAOS_CHROMIUM_REMOTE="file://${upstream}" \
+KIBAOS_CHROMIUM_REF="${upstream_ref}" \
+    run_repair "${defaults}" >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 0 ]] ||
+    fail "the repair with the default mirror failed (exit ${status})"
+grep -q "chromium mirror ${work}/default-mirror at ${upstream_ref}" "${log}" ||
+    fail "the default mirror was not named"
+[[ -d ${work}/default-mirror/.git ]] ||
+    fail "the default mirror was not fetched"
+grep -q '#include "base/strings.h"' "${defaults}/base/logging.h" ||
+    fail "the sweep did not read the default mirror"
+grep -qx 'edge_enabled = true' "${defaults}/build/edge.gni" ||
+    fail "the imports stage did not read the default mirror"
+if grep -q 'skipped (no chromium mirror)' "${log}"; then
+    fail "the mirror-only stages were skipped with a default mirror"
 fi
 
 # --- Severity ---------------------------------------------------------------

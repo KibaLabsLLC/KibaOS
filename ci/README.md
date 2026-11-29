@@ -62,9 +62,7 @@ dependencies, and package contents.
 ## Repairing an imported tree
 
 ~~~bash
-ci/repair-tree.sh --tree /path/to/chromium/src \
-  --chromium /path/to/chromium-mirror \
-  --ref "$(tr -d '[:space:]' < pins/chromium.sha)"
+ci/repair-tree.sh --tree /path/to/chromium/src
 ~~~
 
 The Lumen source import removed content in several independent ways, and each
@@ -77,9 +75,19 @@ the order where no stage undoes another. The package build and the
 warm-checkout wrappers all call it, so a class is repaired on every path into
 the build. `--report-only` names what it would do and writes nothing, and
 `--strict` fails on a stage it cannot finish (the source check and the
-vendored subtrees warn otherwise). Pass the same mirror the build uses: the GN
-aligner and the include sweep read upstream content, and a later pass without
-it cannot repeat their repairs.
+vendored subtrees warn otherwise).
+
+The include sweep and the GN aligner read upstream content, and a later pass
+without it cannot repeat their repairs, so the pass takes a mirror by default:
+`chromium-mirror/` at this repository's root, a blobless, checkout-less clone
+of Chromium with the revision `pins/chromium.sha` names fetched into it -- the
+same fetch the CI jobs do. It is Chromium's own tree, never the tree being
+repaired: restoring a file from the checkout it sits in would put the import's
+own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
+`KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and
+`KIBAOS_CHROMIUM_REMOTE` move the default one, and a mirror that cannot be
+fetched is a warning: those stages stay skipped, as they did before there was
+a default.
 
 The GN repair is a pipeline. Discovery walks the tree and classifies each file
 as it reaches it, and `--jobs` workers repair what it finds while the walk is

@@ -41,10 +41,15 @@
 # and every failure it leaves behind costs another full build to find.
 #
 # A repair that needs the mirror cannot be repeated without it: the GN aligner
-# and the include sweep read upstream content, so run the pass with the same
-# mirror the build uses. The source check leaves GN files alone when there is
-# no mirror, because restoring one from HEAD would replace a repair that can
-# only be repeated from upstream with the import's own copy.
+# and the include sweep read upstream content. The source check leaves GN files
+# alone when there is no mirror, because restoring one from HEAD would replace
+# a repair that can only be repeated from upstream with the import's own copy.
+# So the pass has one by default: Chromium's own tree at pins/chromium.sha,
+# fetched blobless into chromium-mirror/ at this repository's root the way the
+# CI jobs do, and never the checkout being repaired -- restoring a file from
+# the tree it sits in would put the import's own copy back. A mirror that
+# cannot be fetched is a warning, and the stages that read it stay skipped,
+# which is what a build without network had before.
 #
 # Stages the package build has always only warned about (the source check and
 # the vendored subtrees) stay warnings: the tree can still build around a file
@@ -65,7 +70,10 @@ tree=
 patches=${repo_root}/patches
 no_patches=0
 chromium=${KIBAOS_CHROMIUM_MIRROR:-}
+mirror_given=${chromium:+1}
 ref=${KIBAOS_CHROMIUM_REF:-}
+default_mirror=${KIBAOS_CHROMIUM_MIRROR_DIR:-${repo_root}/chromium-mirror}
+chromium_remote=${KIBAOS_CHROMIUM_REMOTE:-https://github.com/chromium/chromium.git}
 report_only=0
 strict=0
 gn=
@@ -91,9 +99,11 @@ import() targets that were deleted.
   --no-patches        the tree carries no series, so every modification is
                       damage
   --chromium DIR      chromium mirror checkout, for the repairs that need
-                      upstream content
-  --ref REF           the mirror's revision (pins/chromium.sha); needs
-                      --chromium, and --chromium needs it
+                      upstream content (default: chromium-mirror/ at this
+                      repository's root, fetched at the pin when it is not
+                      there yet)
+  --ref REF           the revision the mirror carries (default: the one
+                      pins/chromium.sha names)
   --restore-dir PATH  a subtree the build needs whole, restored from HEAD
                       (repeatable; default: third_party/abseil-cpp unless
                       KIBAOS_RESTORE_ABSEIL=0)
@@ -116,7 +126,9 @@ import() targets that were deleted.
   -h, --help          this text
 
 KIBAOS_CHROMIUM_MIRROR and KIBAOS_CHROMIUM_REF are read as --chromium and
---ref, so the package build passes its pair through unchanged, and
+--ref, so the package build passes its pair through unchanged;
+KIBAOS_CHROMIUM_MIRROR_DIR names where the default mirror is fetched and
+KIBAOS_CHROMIUM_REMOTE the Chromium repository it comes from; and
 KIBAOS_RESTORE_ABSEIL=0 keeps the abseil subtree as it is.
 EOF
 }
@@ -145,6 +157,7 @@ while (( $# )); do
         --chromium)
             [[ $# -ge 2 && -n $2 ]] || die "--chromium needs a directory"
             chromium=$2
+            mirror_given=1
             shift 2
             ;;
         --ref)
@@ -233,11 +246,76 @@ if [[ ${no_patches} -eq 0 ]]; then
         die "${patches} has no SERIES; pass --no-patches for a tree without one"
 fi
 
-if [[ -n ${chromium} && -z ${ref} ]]; then
-    die "--chromium needs --ref (the revision the mirror carries)"
+# The mirror the include sweep and the GN aligner read upstream content from.
+# Without one they stay skipped, and the GN files only upstream can restore
+# stay broken until a build with one runs, so the pass takes the same checkout
+# the CI jobs do: Chromium's tree, never the tree being repaired.
+mirror_has_ref() {
+    [[ -d $1 ]] && git -C "$1" rev-parse --git-dir >/dev/null 2>&1 &&
+        git -C "$1" cat-file -e "$2^{commit}" >/dev/null 2>&1
+}
+
+# A blobless, checkout-less clone: every repair reads files through `git show`
+# or `cat-file` at one revision, and Chromium is far too large to check out for
+# that. The pinned revision is fetched into it afterwards.
+fetch_default_mirror() {
+    local dir=$1 want=$2
+    if [[ -e ${dir} && ! -d ${dir} ]]; then
+        printf 'repair-tree: %s is not a directory\n' "${dir}" >&2
+        return 1
+    fi
+    if [[ ! -d ${dir} ]]; then
+        printf '==> repair-tree: fetching the chromium mirror into %s\n' "${dir}"
+        git clone --filter=blob:none --no-checkout --depth 1 --quiet \
+            "${chromium_remote}" "${dir}" || return 1
+    fi
+    if ! git -C "${dir}" rev-parse --git-dir >/dev/null 2>&1; then
+        printf 'repair-tree: %s is not a git checkout\n' "${dir}" >&2
+        return 1
+    fi
+    if git -C "${dir}" cat-file -e "${want}^{commit}" >/dev/null 2>&1; then
+        return 0
+    fi
+    printf '==> repair-tree: fetching %s into the chromium mirror\n' "${want}"
+    git -C "${dir}" fetch --depth 1 --quiet origin "${want}" || return 1
+    git -C "${dir}" cat-file -e "${want}^{commit}" >/dev/null 2>&1
+}
+
+ref_given=${ref:+1}
+if [[ -z ${chromium} ]]; then
+    chromium=${default_mirror}
+    if [[ -z ${ref} ]]; then
+        pin_file=${repo_root}/pins/chromium.sha
+        [[ -r ${pin_file} ]] ||
+            die "no ${pin_file} to take the chromium mirror's revision from"
+        ref=$(tr -d '[:space:]' <"${pin_file}")
+        [[ ${ref} =~ ^[0-9a-f]{40}$ ]] ||
+            die "${pin_file} does not name one revision"
+    fi
+    if mirror_has_ref "${chromium}" "${ref}"; then
+        printf '==> repair-tree: chromium mirror %s at %s\n' \
+            "${chromium}" "${ref}"
+    elif (( report_only )); then
+        # --report-only writes nothing, and a mirror is hundreds of megabytes.
+        printf 'repair-tree: WARNING: %s does not carry %s yet, and report only does not fetch it\n' \
+            "${chromium}" "${ref}" >&2
+        chromium=
+        ref=
+    elif fetch_default_mirror "${chromium}" "${ref}"; then
+        printf '==> repair-tree: chromium mirror %s at %s\n' \
+            "${chromium}" "${ref}"
+    elif [[ -n ${ref_given} ]]; then
+        die "${ref} could not be fetched into ${chromium} (see above)"
+    else
+        printf 'repair-tree: WARNING: no chromium mirror at %s from %s; the stages that read upstream content stay skipped\n' \
+            "${chromium}" "${chromium_remote}" >&2
+        chromium=
+        ref=
+    fi
 fi
-if [[ -z ${chromium} && -n ${ref} ]]; then
-    die "--ref needs --chromium"
+
+if [[ -n ${mirror_given} && -n ${chromium} && -z ${ref} ]]; then
+    die "--chromium needs --ref (the revision the mirror carries)"
 fi
 if [[ -n ${chromium} ]]; then
     [[ -d ${chromium} ]] || die "no chromium mirror at ${chromium}"
@@ -356,7 +434,7 @@ if [[ -n ${chromium} ]]; then
         --tree "${tree}" --sweep --chromium "${chromium}" --ref "${ref}" \
         "${apply_args[@]}"
 else
-    skip includes-sweep "no --chromium/--ref"
+    skip includes-sweep "no chromium mirror"
 fi
 
 # ---------------------------------------------------------------------------
@@ -389,7 +467,7 @@ elif [[ -n ${chromium} ]]; then
         --lumen "${tree}" --chromium "${chromium}" --ref "${ref}" \
         --verify-imports
 else
-    skip gn-imports "no --chromium/--ref"
+    skip gn-imports "no chromium mirror"
 fi
 
 # ---------------------------------------------------------------------------
