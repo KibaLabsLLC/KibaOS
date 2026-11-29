@@ -81,9 +81,12 @@ The include sweep and the GN aligner read upstream content, and a later pass
 without it cannot repeat their repairs, so the pass takes a mirror by default:
 `chromium-mirror/` at this repository's root, a blobless, checkout-less clone
 of Chromium with the revision `pins/chromium.sha` names fetched into it -- the
-same fetch the CI jobs do. It is Chromium's own tree, never the tree being
-repaired: restoring a file from the checkout it sits in would put the import's
-own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
+same fetch the CI jobs do. A repair only needs file contents read by path, so
+the clone carries the pinned tree's entries and no file content: git fetches a
+file the first time a repair reads it, and the download stays the files the
+pass compares rather than a checkout of Chromium. It is Chromium's own tree,
+never the tree being repaired: restoring a file from the checkout it sits in
+would put the import's own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
 `KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and
 `KIBAOS_CHROMIUM_REMOTE` move the default one, and a mirror that cannot be
 fetched is a warning: those stages stay skipped, as they did before there was

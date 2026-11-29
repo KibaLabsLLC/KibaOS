@@ -311,6 +311,13 @@ grep -q "chromium mirror ${work}/default-mirror at ${upstream_ref}" "${log}" ||
     fail "the default mirror was not named"
 [[ -d ${work}/default-mirror/.git ]] ||
     fail "the default mirror was not fetched"
+# A repair needs file contents read by path and nothing else, so the mirror must
+# stay a clone of entries: no checkout, and a promisor remote so a file's
+# content arrives when it is read rather than the whole tree at once.
+[[ $(ls -A "${work}/default-mirror" | wc -l) -eq 1 ]] ||
+    fail "the default mirror was checked out"
+[[ $(git -C "${work}/default-mirror" config --bool remote.origin.promisor) == true ]] ||
+    fail "the default mirror would have to fetch every file up front"
 grep -q '#include "base/strings.h"' "${defaults}/base/logging.h" ||
     fail "the sweep did not read the default mirror"
 grep -qx 'edge_enabled = true' "${defaults}/build/edge.gni" ||

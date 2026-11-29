@@ -80,7 +80,9 @@
    given the chromium mirror and the ref it carries (the
    `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair, and by default the
    blobless `chromium-mirror/` the pass fetches at `pins/chromium.sha` itself,
-   as the CI jobs do), it compares every source file in the tree
+   as the CI jobs do -- it holds the tree's entries but no file content until
+   the sweep reads a file, so the download is the files it compares), it
+   compares every source file in the tree
    with the mirror's copy, so a directory nobody has written a manifest for
    yet is repaired on the same build. Files whose bytes match are skipped
    without a diff, files the mirror does not carry are left alone, and only

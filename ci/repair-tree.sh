@@ -255,9 +255,12 @@ mirror_has_ref() {
         git -C "$1" cat-file -e "$2^{commit}" >/dev/null 2>&1
 }
 
-# A blobless, checkout-less clone: every repair reads files through `git show`
-# or `cat-file` at one revision, and Chromium is far too large to check out for
-# that. The pinned revision is fetched into it afterwards.
+# A blobless, checkout-less clone: a repair only ever needs file contents, read
+# by path at one revision through `ls-tree`, `cat-file` and `git show`, so the
+# clone carries the pinned tree's entries and no file content at all. Git
+# fetches a file the first time a repair reads it, which keeps the download to
+# the files the pass compares instead of a checkout of Chromium. The pinned
+# revision is fetched into it afterwards.
 fetch_default_mirror() {
     local dir=$1 want=$2
     if [[ -e ${dir} && ! -d ${dir} ]]; then
