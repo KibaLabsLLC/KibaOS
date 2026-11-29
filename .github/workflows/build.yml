@@ -9,9 +9,7 @@ name: "Build KibaOS"
 #
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
 # nothing. `skip_build` reuses the newest earlier artifact instead of building,
-# `build_offset` keeps the build/patch numbers rising past the CircleCI
-# pipeline numbers already recorded on SourceForge, and `vmtest_wait` is the
-# per-stage wait in the KVM boot.
+# and `vmtest_wait` is the per-stage wait in the KVM boot.
 # ---------------------------------------------------------------------------
 
 on:
@@ -27,11 +25,6 @@ on:
         required: false
         type: boolean
         default: true
-      build_offset:
-        description: 'Added to the run number to make the build/patch number; set it past the CircleCI pipeline numbers already used'
-        required: false
-        type: number
-        default: 0
       vmtest_wait:
         description: 'Seconds to wait at each VM stage; a KVM boot reaches the desktop in about two minutes'
         required: false
@@ -51,8 +44,6 @@ jobs:
     if: ${{ !inputs.skip_build }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    env:
-      RUN_OFFSET: ${{ inputs.build_offset }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -78,10 +69,9 @@ jobs:
           key: chromium-src-v2-${{ hashFiles('pins/chromium.sha') }}
       - name: Run build in Docker
         run: |
-          RUN_NUM=$(( GITHUB_RUN_NUMBER + RUN_OFFSET ))
           docker run --rm --privileged \
             -v "$PWD:/w" \
-            -e RUN_NUM="$RUN_NUM" \
+            -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
             "archlinux:latest" \
             /bin/bash -c 'useradd -m kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
@@ -121,18 +111,16 @@ jobs:
         uses: actions/github-script@v7
         env:
           BUILD_RESULT: ${{ needs.build_x86_64.result }}
-          BUILD_OFFSET: ${{ inputs.build_offset }}
         with:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const artifactName = 'kibaos-build-x86_64';
-            const offset = Number(process.env.BUILD_OFFSET || 0);
 
             if (process.env.BUILD_RESULT === 'success') {
               core.info(`Build ran in this run; using run ${context.runId}.`);
               core.setOutput('run_id', String(context.runId));
-              core.setOutput('patch_num', String(context.runNumber + offset));
+              core.setOutput('patch_num', String(context.runNumber));
               core.setOutput('head_sha', context.sha);
               return;
             }
@@ -170,7 +158,7 @@ jobs:
                 if (match) {
                   core.info(`Found ${artifactName} in run ${run.id} (#${run.run_number}, ${run.html_url}).`);
                   core.setOutput('run_id', String(run.id));
-                  core.setOutput('patch_num', String(run.run_number + offset));
+                  core.setOutput('patch_num', String(run.run_number));
                   core.setOutput('head_sha', run.head_sha);
                   return;
                 }
@@ -437,8 +425,6 @@ jobs:
     concurrency:
       group: screenshot-commit-${{ matrix.fw }}
       cancel-in-progress: false
-    env:
-      RUN_OFFSET: ${{ inputs.build_offset }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -451,7 +437,7 @@ jobs:
       - name: Commit ${{ matrix.fw }} screenshots to assets/screenshots
         run: |
           FW="${{ matrix.fw }}"
-          BUILD_NUM=$(( GITHUB_RUN_NUMBER + RUN_OFFSET ))
+          BUILD_NUM="$GITHUB_RUN_NUMBER"
           if ! compgen -G 'shots-in/*.png' >/dev/null; then
             echo "No ${FW} screenshots to commit."
             exit 0
