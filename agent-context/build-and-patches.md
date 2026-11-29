@@ -133,11 +133,15 @@ Full builds need Docker, ~15 GB free space, and Linux.
   why `0184` declares their sources; without it each archive is built empty
   and every executable fails to link on `std::__Cr` symbols.
 - The one exception is a gnrt rust crate's `sources`/`inputs` list that the
-  pruner emptied to `[]`: those lists still parse, so the tool used to leave
-  them alone and the build died later in `rustc_wrapper.py` on files rustc had
-  discovered and GN never declared. It now refills them in the same run —
-  sources from the vendored crate's `src/`, inputs from the pinned upstream —
-  and keeps an input only when its path exists in the checkout. `0181`, `0182`
+  pruner emptied to `[]` or left short of the vendored crate's `src/` tree:
+  those lists still parse, so the tool used to leave them alone and the build
+  died later in `rustc_wrapper.py` on files rustc had discovered and GN never
+  declared. It now refills them in the same run — sources from the vendored
+  crate's `src/`, inputs from the pinned upstream — and keeps an input only
+  when its path exists in the checkout. A short list a patch wrote from a
+  smaller vendored crate is completed, not trusted: `0165` declares three of
+  `utf8_iter`'s seven `.rs` files, so the crate failed at target 1763 of 27921
+  on `str.rs`, `basic.rs`, `handler.rs` and `macros.rs`. `0181`, `0182`
   and `0185` predate that and stand as written. The `chromiumos-ash` package
   build runs the tool with `--apply` immediately before `gn gen`, so a crate
   the series does not name is refilled from its vendored tree on every build;

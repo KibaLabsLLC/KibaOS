@@ -8,8 +8,9 @@ Any such file that GN loads then fails to parse. This tool:
   1. parses every .gn/.gni file in the Lumen tree with a GN-compatible
      tokenizer/parser and collects syntax-broken files,
   2. also collects gnrt-generated rust crate files whose `sources`/`inputs`
-     lists the pruner emptied to `[]`. Emptied lists still parse, so they are
-     never a step 1 finding, but rustc discovers files GN never declared and
+     lists the pruner emptied to `[]`, and those it left naming fewer `.rs`
+     files than the vendored crate holds. Both still parse, so they are never
+     a step 1 finding, but rustc discovers files GN never declared and
      rustc_wrapper.py fails the build on them ("Rust source file or input not
      in GN sources"), which is a compile-time failure no GN parse catches,
   3. repairs each file by re-adding the deleted lines:
@@ -17,11 +18,13 @@ Any such file that GN loads then fails to parse. This tool:
          aligned against the upstream chromium mirror at the pinned sha,
          falling back to values regenerated from the local vendored crates
          (crate_root, sources) or Cargo.toml (package metadata),
-       * emptied rust crate `sources`/`inputs` lists: sources are refilled
-         from the vendored crate's own src/ tree, inputs from the upstream
-         mirror's list (gnrt takes them from `extra_input_roots`, which the
-         vendor tree does not record), keeping each upstream entry only when
-         the path it names exists in the checkout,
+       * emptied or short rust crate `sources`/`inputs` lists: sources are
+         refilled from the vendored crate's own src/ tree, inputs from the
+         upstream mirror's list (gnrt takes them from `extra_input_roots`,
+         which the vendor tree does not record), keeping each upstream entry
+         only when the path it names exists in the checkout, and a list that
+         already names some files gets only the missing ones, at the sorted
+         position gnrt would have written them,
        * other files: difflib alignment against upstream; upstream-inserted
          lines are adopted only when every //... path they reference exists
          locally, so drifted content is never reverted,
@@ -710,6 +713,53 @@ def block_of(lines, upto):
                           "".join(l + "\n" for l in lines[:upto]))) - 1
 
 
+SRC_ENTRY_RE = re.compile(r'^\s*"(//[^"]+)",?\s*$')
+
+
+def source_list_spans(lines):
+    """(start, end) span of each `sources = [ ... ]` list that holds paths.
+
+    start is the `sources = [` line, end the line after `]`. A list the pruner
+    emptied is left to empty_list_regions, which replaces it wholesale.
+    """
+    spans = []
+    for i, line in enumerate(lines):
+        if not re.match(r"^  sources = \[\s*$", line):
+            continue
+        for j in range(i + 1, len(lines)):
+            if lines[j].strip() == "]":
+                if any(SRC_ENTRY_RE.match(l) for l in lines[i + 1:j]):
+                    spans.append((i, j + 1))
+                break
+    return spans
+
+
+def incomplete_sources(lumen, lines):
+    """(start, end, missing entries) for source lists short of the vendor tree.
+
+    A KibaOS patch generated from a smaller vendored crate -- or lines the
+    pruner removed without emptying the list -- leaves a `sources` list that
+    parses, keeps its crate root, and still names fewer files than the crate
+    holds. Nothing before rustc_wrapper.py notices: rustc follows the `mod`
+    declarations from the crate root to files GN never declared and the target
+    fails there. The vendored crate's own src/ tree is the authority on what
+    the list should hold, so every `.rs` it has and the list does not name is
+    added at its sorted position.
+    """
+    found = []
+    vendor = os.path.join(lumen, VENDOR_URL[2:])
+    for s, e in source_list_spans(lines):
+        have = set(m.group(1) for m in
+                   (SRC_ENTRY_RE.match(l) for l in lines[s + 1:e - 1]) if m)
+        vdir = vendor_dir_for(lumen, lines, s)
+        if not vdir:
+            continue
+        missing = [w for w in walk_vendor_src(vendor, vdir) if w not in have]
+        if missing:
+            found.append((s, e, missing))
+    return found
+
+
 def rust_list_gaps(lumen, lines, up_text):
     """{key: value lines} for emptied lists that this tree can refill."""
     up_blocks = parse_crate_blocks(up_text) if up_text else []
@@ -731,11 +781,13 @@ def rust_list_gaps(lumen, lines, up_text):
 
 
 def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None):
-    """{relpath: [key, ...]} for emptied rust crate lists that can be refilled.
+    """{relpath: [key, ...]} for rust crate lists that can be refilled.
 
     These files parse, so scan_tree cannot see them; they fail at compile time
-    in rustc_wrapper.py instead. Only lists with something derivable are
-    reported, so a crate whose upstream `inputs` are empty stays quiet.
+    in rustc_wrapper.py instead. Both shapes are found: a list the pruner
+    emptied, and a list that still names some files but not every `.rs` in the
+    vendored crate. Only lists with something derivable are reported, so a
+    crate whose upstream `inputs` are empty stays quiet.
     """
     found = {}
     for dirpath, dirs, files in os.walk(lumen):
@@ -754,12 +806,15 @@ def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None):
                 lines = fh.read().split("\n")
         except OSError:
             continue
-        if not empty_list_regions(lines):
+        short = incomplete_sources(lumen, lines)
+        if not empty_list_regions(lines) and not short:
             continue
         up_text = upstream_show(chromium, ref, rel) if chromium and ref else None
-        gaps = rust_list_gaps(lumen, lines, up_text)
-        if gaps:
-            found[rel] = sorted(gaps)
+        keys = set(rust_list_gaps(lumen, lines, up_text))
+        if short:
+            keys.add("sources")
+        if keys:
+            found[rel] = sorted(keys)
     return found
 
 
@@ -821,6 +876,24 @@ def repair_rust_file(lumen, relpath, up_text):
             repairs[s] = (e, [lines[s], '      "%s"' % text.replace('"', '\\"')])
         else:
             raise RuntimeError("unknown corrupt key %s" % key)
+
+    # A list that survived with some of its entries still needs the rest: the
+    # existing lines stay where they are and each missing entry goes in at the
+    # sorted position gnrt would have written it, so a second run changes
+    # nothing.
+    for s, e, entries in incomplete_sources(lumen, lines):
+        if s in repairs:
+            continue
+        body = list(lines[s + 1:e - 1])
+        for entry in entries:
+            pos = len(body)
+            for k, line in enumerate(body):
+                m = SRC_ENTRY_RE.match(line)
+                if m and m.group(1) > entry:
+                    pos = k
+                    break
+            body.insert(pos, '    "%s",' % entry)
+        repairs[s] = (e, [lines[s]] + body + [lines[e - 1]])
 
     out = lines
     for s in sorted(repairs, reverse=True):
@@ -994,9 +1067,9 @@ def check_only(lumen, overlay=None, chromium=None, ref=None):
     for rel in sorted(broken):
         print("BROKEN %s: %s" % (rel, broken[rel]))
     for rel in sorted(pruned):
-        print("INCOMPLETE %s: emptied %s list(s) can be refilled"
+        print("INCOMPLETE %s: %s list(s) can be refilled"
               % (rel, ", ".join(pruned[rel])))
-    print("%d broken, %d with emptied rust lists" % (len(broken), len(pruned)))
+    print("%d broken, %d with incomplete rust lists" % (len(broken), len(pruned)))
     return 1 if broken or pruned else 0
 
 
@@ -1004,7 +1077,7 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False):
     """Repair into out_dir for the caller to overlay, or in place with apply."""
     broken = scan_tree(lumen)
     pruned = scan_rust_lists(lumen, chromium, ref)
-    print("scanned: %d broken files, %d with emptied rust lists"
+    print("scanned: %d broken files, %d with incomplete rust lists"
           % (len(broken), len(pruned)))
     repaired, unrepaired, skipped = [], [], []
     for rel in sorted(set(broken) | set(pruned)):
@@ -1079,8 +1152,8 @@ def main():
                          "instead of --out (what the package build runs "
                          "before ninja; sources need no chromium mirror)")
     ap.add_argument("--check", action="store_true",
-                    help="only scan and report broken files and emptied rust "
-                         "crate lists")
+                    help="only scan and report broken files and incomplete "
+                         "rust crate lists")
     ap.add_argument("--overlay", help="validation overlay for --check")
     ap.add_argument("--verify-imports", action="store_true",
                     help="restore import() targets deleted by the pruner "

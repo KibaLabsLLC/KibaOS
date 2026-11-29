@@ -317,9 +317,10 @@ build() {
     # lists of the gnrt-generated rust crate BUILD.gn files: those lists still
     # parse, so nothing that loads them fails, and the build instead dies much
     # later in rustc_wrapper.py on every file rustc discovered (following `mod`
-    # declarations from the crate root) that GN never declared. Refill them in
-    # the checkout before ninja starts so a crate the series does not name is
-    # repaired on every build rather than needing a hand-written patch. Sources
+    # declarations from the crate root) that GN never declared. Refill or
+    # complete them in the checkout before ninja starts so a crate the series
+    # does not name, or names with only some of its files, is repaired on every
+    # build rather than needing a hand-written patch. Sources
     # come from the vendored crate's own src/; inputs need the chromium mirror
     # (KIBAOS_CHROMIUM_MIRROR/KIBAOS_CHROMIUM_REF, the same pair the gn gen
     # loop recovers with) and are left as they are without one. This runs after
@@ -330,7 +331,7 @@ build() {
                 --lumen "${chrome_src}" --apply \
                 ${KIBAOS_CHROMIUM_MIRROR:+--chromium "${KIBAOS_CHROMIUM_MIRROR}"} \
                 ${KIBAOS_CHROMIUM_REF:+--ref "${KIBAOS_CHROMIUM_REF}"}; then
-            echo "ERROR: the rust crate sources the import emptied could not be refilled (see the ==> lines above); ninja would fail in rustc_wrapper.py on files GN never declared" >&2
+            echo "ERROR: the rust crate sources the import emptied or a patch left short could not be refilled (see the ==> lines above); ninja would fail in rustc_wrapper.py on files GN never declared" >&2
             exit 1
         fi
     fi
