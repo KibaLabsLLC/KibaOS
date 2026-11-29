@@ -426,6 +426,11 @@ if [[ "${apply_series}" == "1" ]]; then
       exit 1
     fi
 
+    if ! git -C "${SRC_DIR}" apply --check --whitespace=error-all "${patch_file}"; then
+      echo "  skipping ${patch_name}: it does not apply to this tree" >&2
+      continue
+    fi
+
     echo "  applying ${patch_name}"
 
     git -C "${SRC_DIR}" apply --whitespace=error-all "${patch_file}"

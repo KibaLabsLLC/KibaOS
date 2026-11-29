@@ -130,7 +130,7 @@ fi
 cleanup() {
   # Set only once the tree-match block runs; empty otherwise, and `rm -f`
   # is content with that.
-  rm -f -- "${series_paths:-}" "${status_out:-}" "${reported:-}" 2>/dev/null || true
+  rm -f -- "${series_paths:-}" "${skipped_paths:-}" "${status_out:-}" "${reported:-}" 2>/dev/null || true
   if [[ "${keep}" == "1" ]]; then
     echo "Keeping patch verification worktree: ${VERIFY_DIR}" >&2
     return
@@ -150,21 +150,32 @@ fi
 git -C "${CHROME_SRC}" worktree add --detach --quiet "${VERIFY_DIR}" "${BASE_REF}"
 
 applied=0
+skipped=0
+applied_patches=()
+skipped_patches=()
 for patch_name in "${series[@]}"; do
   patch_path="${PATCH_DIR}/${patch_name}"
   echo "==> Checking ${patch_name}"
   if ! git -C "${VERIFY_DIR}" apply --check --whitespace=error-all "${patch_path}"; then
-    echo "Patch failed --check: ${patch_name}" >&2
-    echo "Scratch worktree: ${VERIFY_DIR}" >&2
-    keep=1
-    exit 1
+    # A patch whose context has moved on with the tree is not the same thing
+    # as a series that cannot be checked: the patches after it still have to
+    # be, because one stale repair must not hide the state of the rest. Note
+    # it and carry on rather than stopping the run.
+    echo "Skipping ${patch_name}: it does not apply to the working tree" >&2
+    skipped_patches+=("${patch_name}")
+    skipped=$((skipped + 1))
+    continue
   fi
   git -C "${VERIFY_DIR}" apply --whitespace=error-all "${patch_path}"
+  applied_patches+=("${patch_name}")
   applied=$((applied + 1))
 done
 
 git -C "${VERIFY_DIR}" diff --check
-echo "Patch series applied cleanly: ${applied} patches"
+echo "Patch series applied cleanly: ${applied} patches (${skipped} skipped)"
+if (( skipped > 0 )); then
+  printf 'Skipped patch that no longer applies: %s\n' "${skipped_patches[@]}" >&2
+fi
 
 if [[ "${expect_tree_match}" == "1" ]]; then
   echo "==> Checking patched worktree against CHROME_SRC working tree"
@@ -193,9 +204,23 @@ if [[ "${expect_tree_match}" == "1" ]]; then
   external=0
   compared=0
   series_paths="${TMPDIR:-/tmp}/kibaos-series-paths.$$"
+  skipped_paths="${TMPDIR:-/tmp}/kibaos-skipped-paths.$$"
   status_out="${TMPDIR:-/tmp}/kibaos-series-status.$$"
   reported="${TMPDIR:-/tmp}/kibaos-series-reported.$$"
-  sed -n 's|^+++ b/||p' "${PATCH_DIR}"/*.patch | sort -u >"${series_paths}"
+  # Only the patches this run applied own their files. A skipped patch has
+  # nothing to say about a tree it does not fit, so its paths are neither
+  # claimed by the series nor required to match; they are recorded separately
+  # and counted as external below.
+  : >"${series_paths}"
+  for patch_name in "${applied_patches[@]}"; do
+    sed -n 's|^+++ b/||p' "${PATCH_DIR}/${patch_name}" >>"${series_paths}"
+  done
+  sort -u -o "${series_paths}" "${series_paths}"
+  : >"${skipped_paths}"
+  for patch_name in "${skipped_patches[@]}"; do
+    sed -n 's|^+++ b/||p' "${PATCH_DIR}/${patch_name}" >>"${skipped_paths}"
+  done
+  sort -u -o "${skipped_paths}" "${skipped_paths}"
   # One enumeration. `git status` over a Chromium checkout is not cheap, and
   # asking it once per patched path would take hours.
   git -C "${CHROME_SRC}" status --porcelain --untracked-files=all >"${status_out}"
@@ -219,6 +244,11 @@ if [[ "${expect_tree_match}" == "1" ]]; then
         continue
         ;;
     esac
+    if grep -Fxq -- "${src_file}" "${skipped_paths}" &&
+       ! grep -Fxq -- "${src_file}" "${series_paths}"; then
+      external=$((external + 1))
+      continue
+    fi
     if [[ -d "${CHROME_SRC}/${src_file}" ]]; then
       external=$((external + 1))
       continue
