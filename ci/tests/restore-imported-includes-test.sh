@@ -396,6 +396,8 @@ for directory in \
     third_party/protobuf/src \
     base \
     build \
+    third_party/zlib \
+    third_party/libxml \
     base/allocator/partition_allocator/src/partition_alloc; do
     grep -q "==> imported-includes: ${directory}: " "${out}" ||
         fail "no manifest beside the tool covers ${directory}"
@@ -493,6 +495,30 @@ assert '#include "zutil.h"\n' in adds, adds
 # in-function include is as load-bearing as the block at the top.
 assert '#   include "inffixed.h"\n' in adds, adds
 EOF
+
+echo "==> the shipped libxml manifest carries the private headers"
+if ! python3 - "${repo_root}/ci/libxml-includes.json" <<'EOF'
+import json, sys
+data = json.load(open(sys.argv[1]))
+assert data["directory"] == "third_party/libxml", data["directory"]
+assert data["include"] == '^\\s*#\\s*include\\s+"', data["include"]
+# The three objects the build stopped on first: HTMLtree.c reads
+# htmlMetaEncodingOffsets from private/html.h, SAX2.c needs private/parser.h,
+# and HTMLparser.c lost the whole private block.
+for name, wanted in (
+        ("src/HTMLtree.c", '#include "private/html.h"\n'),
+        ("src/SAX2.c", '#include "private/parser.h"\n'),
+        ("src/HTMLparser.c", '#include "private/parser.h"\n')):
+    adds = [line for hunk in data["files"][name] for line in hunk["add"]]
+    assert wanted in adds, (name, adds)
+# libxml.h and testdso.c lost a quoted include that is not under private/,
+# which is why the manifest's pattern is a bare quoted include.
+assert '#include "config.h"\n' in [
+    line for hunk in data["files"]["src/libxml.h"] for line in hunk["add"]]
+EOF
+then
+    fail "the libxml manifest does not restore the private headers"
+fi
 
 echo "==> --sweep repairs every source in every directory from the mirror"
 sweep_mirror="${work}/sweep/mirror"
