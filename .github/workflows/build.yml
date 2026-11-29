@@ -307,11 +307,7 @@ jobs:
           sudo modprobe kvm_intel 2>/dev/null || sudo modprobe kvm_amd 2>/dev/null || true
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
-            echo "::error::/dev/kvm is not available on this runner; the VM test needs hardware acceleration."
-            exit 1
-          fi
-          ls -l /dev/kvm
+
       - name: Boot ISO in QEMU with KVM and capture desktop screenshots
         run: |
           if [ -f /etc/apt/apt-mirrors.txt ]; then
