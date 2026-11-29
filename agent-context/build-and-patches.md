@@ -133,9 +133,10 @@ Full builds need Docker, ~15 GB free space, and Linux.
   (e.g. `0071-files-a-cut-file-stays-dimmed.patch`). Match the tone and
   numbering when adding patches.
 - The `00xx-files-*` range builds the KibaOS Files app port inside Ash;
-  `0162`–`0185` reconcile the build after the `chrome/` cut (GN parse fixes,
-  dropped chrome dependency edges, restored protos/buildflags, and the GN list
-  entries the pruner emptied); `0900` is the GN evaluation convergence step
+  `0162`–`0186` reconcile the build after the `chrome/` cut (GN parse fixes,
+  dropped chrome dependency edges, restored protos/buildflags, the GN list
+  entries the pruner emptied, and the `FRIEND_TEST` macro the pruned gtest
+  header no longer forwarded); `0900` is the GN evaluation convergence step
   that runs last.
 - List entries whose paths only exist after dependency sync are restored by a
   patch rather than by `ci/repair-pruned-gn.py`: the tool adopts an upstream
