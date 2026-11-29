@@ -1,0 +1,10 @@
+{
+  "baseline": "chromium/src 430a50d9a629d4a755b1d5593e003c9af48e23af (pins/chromium.sha), third_party/fontconfig",
+  "directory": "third_party/fontconfig",
+  "include": "^\\s*#\\s*include\\s+\"",
+  "files": {
+    "include/config.h": [
+      {"after": "#include \"meson-config.h\"\n", "before": "#define ENABLE_LIBXML2 1\n", "n": 1, "add": ["#include \"config-fixups.h\"\n"]}
+    ]
+  }
+}

@@ -1,0 +1,544 @@
+{
+  "baseline": "chromium/src 430a50d9a629d4a755b1d5593e003c9af48e23af (pins/chromium.sha), extensions/common",
+  "directory": "extensions/common",
+  "include": "^\\s*#\\s*include\\s+\"",
+  "files": {
+    "api/bluetooth/bluetooth_manifest_permission.cc": [
+      {"after": "#include \"extensions/common/api/bluetooth/bluetooth_manifest_data.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "api/declarative/declarative_manifest_data.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/events.h\"\n"]}
+    ],
+    "api/declarative_net_request/dnr_manifest_handler.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/api/declarative_net_request/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/declarative_net_request.h\"\n"]}
+    ],
+    "api/declarative_net_request/dnr_manifest_unittest.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/api/declarative_net_request/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/declarative_net_request.h\"\n"]}
+    ],
+    "api/declarative_net_request/test_utils.cc": [
+      {"after": "#include \"base/json/json_file_value_serializer.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/declarative_net_request.h\"\n"]}
+    ],
+    "api/extension_action/action_info.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "api/extension_action/action_info.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "api/messaging/message.cc": [
+      {"after": "#include \"mojo/public/cpp/bindings/remote.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/blob/blob.mojom.h\"\n", "#include \"third_party/blink/public/mojom/blob/serialized_blob.mojom.h\"\n"]}
+    ],
+    "api/messaging/message.h": [
+      {"after": "\n", "before": "#include \"third_party/blink/public/common/messaging/cloneable_message.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "api/messaging/messaging_endpoint.h": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "api/messaging/messaging_util.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/message_serialization_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "api/messaging/messaging_util.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "api/messaging/port_id.h": [
+      {"after": "#include \"base/unguessable_token.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "api/printer_provider/usb_printer_manifest_data.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/manifest_constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]},
+      {"after": "#include \"services/device/public/cpp/usb/usb_utils.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/device/public/mojom/usb_enumeration_options.mojom.h\"\n"]}
+    ],
+    "api/printer_provider/usb_printer_manifest_data.h": [
+      {"after": "#include \"extensions/common/extension.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/device/public/mojom/usb_device.mojom.h\"\n", "#include \"services/device/public/mojom/usb_enumeration_options.mojom.h\"\n"]}
+    ],
+    "api/printer_provider/usb_printer_manifest_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_test.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/device/public/mojom/usb_enumeration_options.mojom.h\"\n"]}
+    ],
+    "api/scripts_internal/script_serialization.cc": [
+      {"after": "#include \"base/types/optional_util.h\"\n", "before": "#include \"extensions/common/user_script.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/scripts_internal.h\"\n"]}
+    ],
+    "api/scripts_internal/script_serialization.h": [
+      {"after": "\n", "before": "#include \"extensions/common/user_script.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/scripts_internal.h\"\n"]}
+    ],
+    "api/scripts_internal/script_serialization_fuzzer.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/scripts_internal.h\"\n"]}
+    ],
+    "api/scripts_internal/script_serialization_unittest.cc": [
+      {"after": "#include \"base/test/values_test_util.h\"\n", "before": "#include \"extensions/common/extension_builder.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/scripts_internal.h\"\n"]}
+    ],
+    "api/sockets/sockets_manifest_permission.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/api/sockets/sockets_manifest_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "api/speech/tts_engine_manifest_handler.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "api/web_request/web_request_filter.h": [
+      {"after": "\n", "before": "#include \"extensions/common/api/web_request/web_request_resource_type.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "api/web_request/web_request_resource_type.cc": [
+      {"after": "#include \"base/numerics/safe_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "api/web_request/web_request_resource_type.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "command.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/android_buildflags.h\"\n"]}
+    ],
+    "command_unittest.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/android_buildflags.h\"\n"]}
+    ],
+    "common_manifest_handlers.cc": [
+      {"after": "\n", "before": "#include \"extensions/common/api/bluetooth/bluetooth_manifest_handler.h\"\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "constants.cc": [
+      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"build/chromecast_buildflags.h\"\n", "#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "constants.h": [
+      {"after": "#include \"base/time/time.h\"\n", "before": "#include \"extensions/common/extensions_export.h\"\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "content_script_injection_url_getter.cc": [
+      {"after": "#include \"base/trace_event/typed_macros.h\"\n", "before": "#include \"url/scheme_host_port.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/match_origin_as_fallback.mojom-shared.h\"\n"]}
+    ],
+    "content_script_injection_url_getter.h": [
+      {"after": "#include \"extensions/common/frame_context_data.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/match_origin_as_fallback.mojom-forward.h\"\n"]}
+    ],
+    "core_extensions_api_provider.cc": [
+      {"after": "\n", "before": "#include \"extensions/common/common_manifest_handlers.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/api_features.h\"\n", "#include \"extensions/common/api/behavior_features.h\"\n", "#include \"extensions/common/api/generated_schemas.h\"\n", "#include \"extensions/common/api/manifest_features.h\"\n", "#include \"extensions/common/api/permission_features.h\"\n"]},
+      {"after": "#include \"extensions/common/permissions/permissions_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/grit/extensions_resources.h\"\n"]}
+    ],
+    "cors_util.cc": [
+      {"after": "#include \"base/strings/string_number_conversions.h\"\n", "before": "#include \"content/public/common/url_constants.h\"\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "cors_util.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/cors_origin_pattern.mojom.h\"\n"]}
+    ],
+    "csp_validator.cc": [
+      {"after": "#include \"extensions/common/error_utils.h\"\n", "before": "#include \"extensions/common/install_warning.h\"\n", "n": 1, "add": ["#include \"extensions/common/extension_features.h\"\n"]}
+    ],
+    "csp_validator.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "csp_validator_fuzzer.cc": [
+      {"after": "#include \"extensions/common/install_warning.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n", "#include \"third_party/icu/fuzzers/fuzzer_utils.h\"\n"]}
+    ],
+    "csp_validator_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"extensions/common/switches.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "event_filter.cc": [
+      {"after": "#include \"components/url_matcher/url_matcher_factory.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom.h\"\n", "#include \"ipc/constants.mojom.h\"\n"]}
+    ],
+    "event_filter.h": [
+      {"after": "#include \"extensions/common/event_matcher.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom-forward.h\"\n"]}
+    ],
+    "event_filter_unittest.cc": [
+      {"after": "#include \"extensions/common/event_matcher.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom.h\"\n", "#include \"ipc/constants.mojom.h\"\n"]}
+    ],
+    "event_matcher.cc": [
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom.h\"\n"]}
+    ],
+    "event_matcher.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom-forward.h\"\n"]}
+    ],
+    "extension.h": [
+      {"after": "#include \"base/version.h\"\n", "before": "#include \"extensions/common/extension_guid.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"extensions/common/url_pattern_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "extension_api.cc": [
+      {"after": "#include \"extensions/common/features/simple_feature.h\"\n", "before": "#include \"extensions/common/permissions/permission_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "extension_api.h": [
+      {"after": "#include \"extensions/common/features/feature_provider.h\"\n", "before": "#include \"extensions/common/url_pattern_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n"]}
+    ],
+    "extension_builder.cc": [
+      {"after": "#include \"components/crx_file/id_util.h\"\n", "before": "#include \"extensions/common/api/extension_action/action_info.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/content_scripts.h\"\n"]}
+    ],
+    "extension_builder.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "extension_features.cc": [
+      {"after": "#include \"base/feature_list.h\"\n", "before": "#include \"build/build_config.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
+    ],
+    "extension_features.h": [
+      {"after": "#include \"base/metrics/field_trial_params.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "extension_l10n_util.cc": [
+      {"after": "#include \"extensions/common/utils/base_string.h\"\n", "before": "#include \"third_party/zlib/google/compression_utils.h\"\n", "n": 1, "add": ["#include \"third_party/icu/source/common/unicode/uloc.h\"\n"]}
+    ],
+    "extension_l10n_util.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "extension_l10n_util_unittest.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "extension_urls.h": [
+      {"after": "#include \"base/auto_reset.h\"\n", "before": "#include \"extensions/common/extension_id.h\"\n", "n": 1, "add": ["#include \"build/branding_buildflags.h\"\n"]}
+    ],
+    "extensions_client.h": [
+      {"after": "#include \"extensions/common/permissions/api_permission_set.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/network/public/mojom/cors_origin_pattern.mojom-forward.h\"\n"]}
+    ],
+    "features/complex_feature.cc": [
+      {"after": "#include \"extensions/common/features/permission_feature.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/complex_feature.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n", "#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "features/complex_feature_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"extensions/test/test_context_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/feature.cc": [
+      {"after": "#include \"build/build_config.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n", "#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "features/feature.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n", "#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "features/feature_flags.cc": [
+      {"after": "#include \"extensions/common/extension_features.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/common/features_generated.h\"\n"]}
+    ],
+    "features/feature_provider.cc": [
+      {"after": "#include \"base/no_destructor.h\"\n", "before": "#include \"base/strings/strcat.h\"\n", "n": 1, "add": ["#include \"base/strings/span_printf.h\"\n"]},
+      {"after": "#include \"base/strings/strcat.h\"\n", "before": "#include \"base/trace_event/trace_event.h\"\n", "n": 1, "add": ["#include \"base/strings/string_split.h\"\n", "#include \"base/strings/string_util.h\"\n"]}
+    ],
+    "features/feature_provider.h": [
+      {"after": "#include \"base/compiler_specific.h\"\n", "before": "#include \"base/containers/span.h\"\n", "n": 1, "add": ["#include \"base/containers/flat_map.h\"\n"]}
+    ],
+    "features/feature_provider_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"extensions/test/test_context_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/feature_session_type.h": [
+      {"after": "#include \"base/auto_reset.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/feature_session_type.mojom.h\"\n"]}
+    ],
+    "features/manifest_feature.cc": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/manifest_feature.h": [
+      {"after": "#include \"extensions/common/features/simple_feature.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n"]}
+    ],
+    "features/permission_feature.cc": [
+      {"after": "\n", "before": "#include \"extensions/common/permissions/permission_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/permission_feature.h": [
+      {"after": "#include \"extensions/common/features/simple_feature.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n"]}
+    ],
+    "features/simple_feature.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/background_info.h\"\n", "before": "#include \"extensions/common/switches.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "features/simple_feature.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom-forward.h\"\n", "#include \"extensions/common/mojom/feature_session_type.mojom.h\"\n", "#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "features/simple_feature_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/background_info.h\"\n", "before": "#include \"extensions/common/switches.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "file_util.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/icons_handler.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "file_util.h": [
+      {"after": "#include \"extensions/common/message_bundle.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n"]}
+    ],
+    "file_util_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/description_info.h\"\n", "before": "#include \"testing/gmock/include/gmock/gmock.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "icons/extension_icon_variant.cc": [
+      {"after": "#include \"base/files/file_path.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "icons/extension_icon_variant.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/extension_resource.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "icons/extension_icon_variants.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/icons/extension_icon_variants_diagnostics.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "icons/extension_icon_variants.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/icons/extension_icon_set.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "icons/extension_icon_variants_diagnostics.cc": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "icons/extension_icon_variants_diagnostics.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "image_util.cc": [
+      {"after": "#include \"content/public/common/color_parser.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkCanvas.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n", "#include \"third_party/skia/include/core/SkImage.h\"\n"]}
+    ],
+    "image_util_unittest.cc": [
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "#include \"ui/gfx/codec/png_codec.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkBitmap.h\"\n", "#include \"third_party/skia/include/core/SkColor.h\"\n"]}
+    ],
+    "manifest.cc": [
+      {"after": "#include \"base/value_iterators.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/shared_module.h\"\n"]}
+    ],
+    "manifest.h": [
+      {"after": "#include \"extensions/common/hashed_extension_id.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_constants.h": [
+      {"after": "#include \"build/build_config.h\"\n", "before": "\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "manifest_fuzzer.cc": [
+      {"after": "#include \"extensions/common/install_warning.h\"\n", "before": "#include \"extensions/test/test_extensions_client.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/automation.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]}
+    ],
+    "manifest_handlers/back_forward_cache_info.cc": [
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/back_forward_cache_manifest_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_test.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/background_info.cc": [
+      {"after": "#include \"extensions/common/switches.h\"\n", "before": "#include \"net/base/mime_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "manifest_handlers/chrome_url_overrides_handler.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/chrome_url_overrides.h\"\n"]}
+    ],
+    "manifest_handlers/content_capabilities_handler.cc": [
+      {"after": "#include \"content/public/common/content_switches.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]}
+    ],
+    "manifest_handlers/content_capabilities_manifest_unittest.cc": [
+      {"after": "#include \"base/command_line.h\"\n", "before": "#include \"extensions/common/extension_builder.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "manifest_handlers/content_scripts_handler.cc": [
+      {"after": "#include \"base/types/optional_util.h\"\n", "before": "#include \"extensions/common/api/scripts_internal/script_serialization.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/content_scripts.h\"\n", "#include \"extensions/common/api/extension_types.h\"\n", "#include \"extensions/common/api/scripts_internal.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_handlers/permissions_parser.h\"\n", "before": "#include \"extensions/common/permissions/permissions_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/host_id.mojom.h\"\n", "#include \"extensions/common/mojom/match_origin_as_fallback.mojom-shared.h\"\n", "#include \"extensions/common/mojom/run_location.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/cross_origin_isolation_info.cc": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/api/cross_origin_isolation.h\"\n"]}
+    ],
+    "manifest_handlers/csp_info.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/sandboxed_page_info.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/default_locale_handler.cc": [
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "manifest_handlers/devtools_page_handler.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/chrome_url_overrides.h\"\n"]}
+    ],
+    "manifest_handlers/extension_manifests_icon_variants_unittest.cc": [
+      {"after": "#include \"base/version_info/channel.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "manifest_handlers/externally_connectable.cc": [
+      {"after": "#include \"components/crx_file/id_util.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]}
+    ],
+    "manifest_handlers/icon_variants_handler.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n", "#include \"extensions/common/api/icon_variants.h\"\n"]}
+    ],
+    "manifest_handlers/icon_variants_handler.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "manifest_handlers/icons_handler.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_handlers/icon_variants_handler.h\"\n", "before": "#include \"ui/gfx/geometry/size.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "manifest_handlers/incognito_info.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/incognito.h\"\n"]}
+    ],
+    "manifest_handlers/kiosk_mode_info.cc": [
+      {"after": "#include \"base/version.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]}
+    ],
+    "manifest_handlers/manifest_url_handlers.cc": [
+      {"after": "#include \"extensions/common/manifest_handlers/shared_module_info.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "manifest_handlers/manifest_v3_permissions_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_test.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/mime_types_handler.cc": [
+      {"after": "#include \"content/public/common/webplugininfo.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/mime_handlers.h\"\n"]}
+    ],
+    "manifest_handlers/mime_types_handler.h": [
+      {"after": "#include \"extensions/common/manifest_handler.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"third_party/skia/include/core/SkColor.h\"\n"]}
+    ],
+    "manifest_handlers/mime_types_handler_permission.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/permissions/manifest_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/mime_types_handler_permission_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"extensions/common/permissions/api_permission_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/oauth2_manifest_handler.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/manifest_constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/oauth2.h\"\n"]}
+    ],
+    "manifest_handlers/oauth2_manifest_unittest.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/manifest_constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/oauth2.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_test.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/options_page_info.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extensions_manifest_types.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_constants.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "manifest_handlers/permissions_parser.h": [
+      {"after": "\n", "before": "#include \"extensions/common/permissions/api_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "manifest_handlers/protocol_handler_info.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/protocol_handlers.h\"\n"]}
+    ],
+    "manifest_handlers/requirements_info.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/requirements.h\"\n"]}
+    ],
+    "manifest_handlers/requirements_unittest.cc": [
+      {"after": "\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/buildflags/buildflags.h\"\n"]}
+    ],
+    "manifest_handlers/shared_module_info.cc": [
+      {"after": "#include \"components/crx_file/id_util.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/shared_module.h\"\n"]}
+    ],
+    "manifest_handlers/web_accessible_resources_info.cc": [
+      {"after": "#include \"components/crx_file/id_util.h\"\n", "before": "#include \"extensions/common/constants.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/web_accessible_resources.h\"\n", "#include \"extensions/common/api/web_accessible_resources_mv2.h\"\n"]}
+    ],
+    "manifest_handlers/web_file_handlers_info.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/file_handlers.h\"\n"]}
+    ],
+    "manifest_handlers/web_file_handlers_info.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/file_handlers.h\"\n"]}
+    ],
+    "manifest_test.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "mime_handler_availability.cc": [
+      {"after": "#include \"extensions/common/features/feature.h\"\n", "before": "#include \"url/gurl.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "mojom/activation_sequence_mojom_traits.cc": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/activation_sequence_mojom_traits.h\"\n"]}
+    ],
+    "mojom/channel_mojom_traits.h": [
+      {"after": "#include \"components/version_info/channel.h\"\n", "before": "#include \"mojo/public/cpp/bindings/enum_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/channel.mojom-shared.h\"\n"]}
+    ],
+    "mojom/event_dispatcher_mojom_traits.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"mojo/public/cpp/base/values_mojom_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom-shared.h\"\n"]}
+    ],
+    "mojom/event_dispatcher_mojom_traits.h": [
+      {"after": "#include \"extensions/common/event_args.h\"\n", "before": "#include \"mojo/public/cpp/bindings/struct_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom-shared.h\"\n"]}
+    ],
+    "mojom/event_dispatcher_mojom_traits_unittest.cc": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"mojo/public/cpp/test_support/test_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom.h\"\n"]}
+    ],
+    "mojom/event_router_mojom_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_router.mojom.h\"\n"]}
+    ],
+    "mojom/extension_id_mojom_traits.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/struct_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/extension_id.mojom-shared.h\"\n"]}
+    ],
+    "mojom/extension_id_mojom_traits.h": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/string_traits_stl.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/extension_id.mojom-shared.h\"\n"]}
+    ],
+    "mojom/extension_id_mojom_traits_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/test_support/test_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/extension_id.mojom.h\"\n"]}
+    ],
+    "mojom/frame_mojom_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/extra_response_data.mojom.h\"\n", "#include \"extensions/common/mojom/frame.mojom.h\"\n"]},
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/devtools/console_message.mojom-shared.h\"\n"]}
+    ],
+    "mojom/message_port_mojom_traits.cc": [
+      {"after": "#include \"extensions/common/api/messaging/message.h\"\n", "before": "#include \"mojo/public/cpp/base/big_buffer.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]},
+      {"after": "#include \"mojo/public/cpp/base/big_buffer_mojom_traits.h\"\n", "before": "#include \"third_party/blink/public/common/messaging/cloneable_message_mojom_traits.h\"\n", "n": 1, "add": ["#include \"mojo/public/mojom/base/unguessable_token.mojom.h\"\n"]}
+    ],
+    "mojom/message_port_mojom_traits.h": [
+      {"after": "#include \"extensions/common/api/messaging/port_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/struct_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n"]}
+    ],
+    "mojom/message_port_mojom_traits_unittest.cc": [
+      {"after": "#include \"extensions/common/api/messaging/port_id.h\"\n", "before": "#include \"mojo/public/cpp/test_support/test_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/message_port.mojom-shared.h\"\n", "#include \"extensions/common/mojom/message_port.mojom.h\"\n"]},
+      {"after": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/blink/public/mojom/blob/blob.mojom.h\"\n", "#include \"third_party/blink/public/mojom/blob/serialized_blob.mojom.h\"\n"]}
+    ],
+    "mojom/permission_set_mojom_traits.h": [
+      {"after": "\n", "before": "#include \"extensions/common/mojom/url_pattern_set_mojom_traits.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n", "#include \"extensions/common/mojom/permission_set.mojom-shared.h\"\n"]}
+    ],
+    "mojom/permission_set_mojom_traits_unittest.cc": [
+      {"after": "#include \"extensions/common/manifest_handler_registry.h\"\n", "before": "#include \"extensions/common/permissions/api_permission_set.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/permission_set.mojom.h\"\n"]}
+    ],
+    "mojom/renderer_host_mojom_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/renderer_host.mojom.h\"\n"]}
+    ],
+    "mojom/renderer_mojom_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/receiver.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/host_id.mojom.h\"\n", "#include \"extensions/common/mojom/renderer.mojom.h\"\n"]}
+    ],
+    "mojom/service_worker_host_mojom_unittest.cc": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"mojo/public/cpp/bindings/associated_receiver.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/event_dispatcher.mojom.h\"\n", "#include \"extensions/common/mojom/frame.mojom.h\"\n", "#include \"extensions/common/mojom/service_worker_host.mojom.h\"\n"]}
+    ],
+    "mojom/stack_frame_mojom_traits.h": [
+      {"after": "\n", "before": "#include \"extensions/common/stack_frame.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/stack_frame.mojom-shared.h\"\n"]}
+    ],
+    "mojom/url_pattern_set_mojom_traits.h": [
+      {"after": "\n", "before": "#include \"extensions/common/url_pattern.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/url_pattern_set.mojom-shared.h\"\n"]}
+    ],
+    "mojom/url_pattern_set_mojom_traits_unittest.cc": [
+      {"after": "\n", "before": "#include \"extensions/common/url_pattern.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/url_pattern_set.mojom.h\"\n"]}
+    ],
+    "permissions/api_permission.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "permissions/api_permission_set.h": [
+      {"after": "#include \"base/values.h\"\n", "before": "#include \"extensions/common/permissions/api_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "permissions/permission_set.h": [
+      {"after": "#include \"base/gtest_prod_util.h\"\n", "before": "#include \"extensions/common/permissions/api_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "permissions/permissions_data.h": [
+      {"after": "#include \"extensions/common/manifest.h\"\n", "before": "#include \"extensions/common/permissions/api_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n", "#include \"extensions/common/mojom/manifest.mojom-shared.h\"\n"]}
+    ],
+    "permissions/permissions_info.h": [
+      {"after": "#include \"base/no_destructor.h\"\n", "before": "#include \"extensions/common/permissions/api_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/api_permission_id.mojom-shared.h\"\n"]}
+    ],
+    "permissions/settings_override_permission.cc": [
+      {"after": "#include \"extensions/common/permissions/api_permission_set.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "permissions/socket_permission.cc": [
+      {"after": "#include \"extensions/common/permissions/set_disjunction_permission.h\"\n", "before": "#include \"ui/base/l10n/l10n_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "permissions/usb_device_permission.cc": [
+      {"after": "#include \"extensions/common/permissions/permissions_info.h\"\n", "before": "#include \"services/device/public/cpp/usb/usb_ids.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "permissions/usb_device_permission.h": [
+      {"after": "#include \"extensions/common/permissions/usb_device_permission_data.h\"\n", "before": "\n", "n": 1, "add": ["#include \"services/device/public/mojom/usb_device.mojom.h\"\n"]}
+    ],
+    "permissions/usb_device_permission_unittest.cc": [
+      {"after": "#include \"extensions/common/features/feature_session_type.h\"\n", "before": "#include \"extensions/common/permissions/usb_device_permission.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/feature_session_type.mojom.h\"\n"]},
+      {"after": "#include \"services/device/public/cpp/test/fake_usb_device_info.h\"\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"services/device/public/mojom/usb_device.mojom.h\"\n"]}
+    ],
+    "stack_frame.cc": [
+      {"after": "#include \"base/strings/utf_string_conversions.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/re2/src/re2/re2.h\"\n"]}
+    ],
+    "switches.cc": [
+      {"after": "#include \"base/feature_list.h\"\n", "before": "#include \"extensions/common/extension_features.h\"\n", "n": 1, "add": ["#include \"build/chromeos_buildflags.h\"\n"]}
+    ],
+    "trace_util.h": [
+      {"after": "\n", "before": "#include \"extensions/common/extension_id.h\"\n", "n": 1, "add": ["#include \"base/tracing/protos/chrome_track_event.pbzero.h\"\n"]},
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/perfetto/include/perfetto/tracing/traced_proto.h\"\n"]}
+    ],
+    "user_script.cc": [
+      {"after": "#include \"base/strings/string_util.h\"\n", "before": "#include \"extensions/common/switches.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/host_id.mojom.h\"\n"]}
+    ],
+    "user_script.h": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "#include \"extensions/common/url_pattern.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/execution_world.mojom-shared.h\"\n", "#include \"extensions/common/mojom/host_id.mojom.h\"\n", "#include \"extensions/common/mojom/match_origin_as_fallback.mojom-shared.h\"\n", "#include \"extensions/common/mojom/run_location.mojom-shared.h\"\n"]}
+    ],
+    "user_script_unittest.cc": [
+      {"after": "#include \"base/pickle.h\"\n", "before": "#include \"extensions/common/user_script.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/host_id.mojom.h\"\n", "#include \"extensions/common/mojom/run_location.mojom-shared.h\"\n"]}
+    ],
+    "user_scripts_availability.cc": [
+      {"after": "#include \"extensions/common/features/feature.h\"\n", "before": "#include \"extensions/common/user_scripts_allowed_state.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ],
+    "utils/content_script_utils.cc": [
+      {"after": "#include \"content/public/common/url_constants.h\"\n", "before": "#include \"extensions/common/error_utils.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/content_scripts.h\"\n"]},
+      {"after": "#include \"extensions/common/manifest_handlers/permissions_parser.h\"\n", "before": "#include \"extensions/common/permissions/permissions_data.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/match_origin_as_fallback.mojom-shared.h\"\n"]},
+      {"after": "#include \"extensions/common/user_script.h\"\n", "before": "#include \"net/base/mime_util.h\"\n", "n": 1, "add": ["#include \"extensions/strings/grit/extensions_strings.h\"\n"]}
+    ],
+    "utils/content_script_utils.h": [
+      {"after": "#include \"base/files/file_path.h\"\n", "before": "#include \"extensions/common/extension.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/content_scripts.h\"\n", "#include \"extensions/common/api/scripts_internal.h\"\n"]},
+      {"after": "#include \"extensions/common/extension_resource.h\"\n", "before": "#include \"extensions/common/user_script.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/match_origin_as_fallback.mojom-forward.h\"\n"]}
+    ],
+    "utils/extension_types_utils.cc": [
+      {"after": "#include \"base/notreached.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/api/extension_types.h\"\n", "#include \"extensions/common/mojom/execution_world.mojom-shared.h\"\n"]}
+    ],
+    "utils/extension_types_utils.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/api/extension_types.h\"\n", "#include \"extensions/common/mojom/execution_world.mojom-shared.h\"\n", "#include \"extensions/common/mojom/run_location.mojom-shared.h\"\n"]}
+    ],
+    "utils/extension_types_utils_unittest.cc": [
+      {"after": "\n", "before": "#include \"testing/gtest/include/gtest/gtest.h\"\n", "n": 1, "add": ["#include \"extensions/common/api/extension_types.h\"\n", "#include \"extensions/common/mojom/execution_world.mojom-shared.h\"\n"]}
+    ],
+    "utils/extension_utils.h": [
+      {"after": "#include \"extensions/common/extension_id.h\"\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/host_id.mojom.h\"\n"]}
+    ],
+    "view_type_util.cc": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/view_type.mojom.h\"\n"]}
+    ],
+    "view_type_util.h": [
+      {"after": "\n", "before": "\n", "n": 1, "add": ["#include \"extensions/common/mojom/view_type.mojom-forward.h\"\n"]}
+    ],
+    "webstore_override.cc": [
+      {"after": "#include \"extensions/common/features/feature.h\"\n", "before": "#include \"extensions/common/switches.h\"\n", "n": 1, "add": ["#include \"extensions/common/mojom/context_type.mojom.h\"\n"]}
+    ]
+  }
+}

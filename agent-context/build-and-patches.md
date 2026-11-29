@@ -50,7 +50,30 @@
    `#if` that needs them and with their blank lines. The libxml manifest names
    all 28 files that lost includes, not only the three the build stopped on,
    so a tree built without a mirror comes back whole rather than one failing
-   object at a time. The zlib manifest names
+   object at a time. Every other directory the desktop executable compiles
+   lost the same lines, and each has a manifest of its own: the shell and its
+   platform tree (`ci/ash-includes.json`, `ci/chromeos-includes.json`,
+   `ci/ui-includes.json`, `ci/components-includes.json`,
+   `ci/services-includes.json`, `ci/media-includes.json`,
+   `ci/net-includes.json`, `ci/cc-includes.json`, `ci/gpu-includes.json`,
+   `ci/mojo-includes.json`, `ci/device-includes.json`,
+   `ci/skia-includes.json`, `ci/crypto-includes.json`,
+   `ci/sandbox-includes.json`, `ci/ipc-includes.json`, `ci/url-includes.json`),
+   the headers the shell reaches through them (`ci/content-public-includes.json`,
+   `ci/blink-public-includes.json`, `ci/extensions-common-includes.json`), and
+   the third-party libraries they pull (`ci/crashpad-includes.json`,
+   `ci/opus-includes.json`, `ci/ipcz-includes.json`,
+   `ci/libpng-includes.json`, `ci/fontconfig-includes.json`,
+   `ci/boringssl-includes.json`, `ci/expat-includes.json`,
+   `ci/jsoncpp-includes.json`). The set is the dependency closure of the
+   `chrome` executable, which is `lumen/main.cc` plus `//ash` and never
+   `//chrome`: blink appears only as its `public/` headers because the renderer
+   is not built, and the browser-only trees (blink's sources, `remoting/`,
+   `pdf/`) have no manifest. Several of those directories carry some of
+   Lumen's own later Chromium code, so a manifest restores the include lines
+   and leaves the rest of each file exactly as Lumen has it; the counts are
+   what the import removed, not a promise that every file matches the pin byte
+   for byte. The zlib manifest names
    the whole subtree rather than the file that failed first, and it carries
    the `#   include "inffixed.h"` inside `#else /* !BUILDFIXED */` as well as
    the five includes above it: `fixedtables()` assigns `lenfix` and `distfix`

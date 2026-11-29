@@ -385,12 +385,22 @@ for bad in '../escape' "${abseil}" 'other/dir'; do
         fail "--exclude-dir '${bad}' exited ${status}, expected 2"
 done
 
-echo "==> the manifests beside the tool cover base/ and build/ without --manifest"
+echo "==> every manifest beside the tool is restored without --manifest"
 mkdir -p "${work}/empty"
 status=0
 python3 "${tool}" --tree "${work}/empty" >"${out}" 2>&1 || status=$?
 [[ ${status} -eq 0 ]] ||
     fail "the default manifest run exited ${status}, expected 0"
+manifests=0
+for manifest in "${repo_root}"/ci/*-includes.json; do
+    manifests=$((manifests + 1))
+    directory=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["directory"])' \
+        "${manifest}")
+    grep -q "==> imported-includes: ${directory}: " "${out}" ||
+        fail "${manifest} is not restored without --manifest"
+done
+[[ ${manifests} -ge 30 ]] ||
+    fail "only ${manifests} manifests beside the tool, expected the tree's"
 for directory in \
     third_party/abseil-cpp \
     third_party/protobuf/src \
@@ -398,6 +408,14 @@ for directory in \
     build \
     third_party/zlib \
     third_party/libxml \
+    ash \
+    ui \
+    chromeos \
+    components \
+    services \
+    media \
+    net \
+    content/public \
     base/allocator/partition_allocator/src/partition_alloc; do
     grep -q "==> imported-includes: ${directory}: " "${out}" ||
         fail "no manifest beside the tool covers ${directory}"
@@ -495,6 +513,38 @@ assert '#include "zutil.h"\n' in adds, adds
 # in-function include is as load-bearing as the block at the top.
 assert '#   include "inffixed.h"\n' in adds, adds
 EOF
+
+echo "==> the shipped desktop manifests carry the closure's include blocks"
+if ! python3 - "${repo_root}/ci" <<'EOF'
+import json, os, sys
+root = sys.argv[1]
+# The executable is lumen/main.cc plus //ash; these are the directories that
+# closure compiles, and each must have a manifest generated against the pin.
+for name, directory in (
+        ("ash", "ash"), ("ui", "ui"), ("chromeos", "chromeos"),
+        ("components", "components"), ("services", "services"),
+        ("media", "media"), ("net", "net"), ("cc", "cc"),
+        ("gpu", "gpu"), ("mojo", "mojo"), ("device", "device"),
+        ("skia", "skia"), ("crypto", "crypto"), ("sandbox", "sandbox"),
+        ("ipc", "ipc"), ("url", "url"),
+        ("content-public", "content/public"),
+        ("blink-public", "third_party/blink/public"),
+        ("crashpad", "third_party/crashpad"),
+        ("opus", "third_party/opus"), ("ipcz", "third_party/ipcz")):
+    path = os.path.join(root, name + "-includes.json")
+    data = json.load(open(path))
+    assert data["directory"] == directory, (path, data["directory"])
+    assert data["baseline"].startswith("chromium/src "), (path, data["baseline"])
+    assert data["files"], path + " has no blocks"
+    assert data["include"] == '^\\s*#\\s*include\\s+"', (path, data["include"])
+# The browser trees are not in the closure: blink is headers only, so there is
+# no manifest for its sources, and nothing claims chrome/.
+for absent in ("blink", "chrome", "remoting", "pdf"):
+    assert not os.path.exists(os.path.join(root, absent + "-includes.json")), absent
+EOF
+then
+    fail "the desktop closure's manifests are missing or mislabelled"
+fi
 
 echo "==> the shipped libxml manifest carries the private headers"
 if ! python3 - "${repo_root}/ci/libxml-includes.json" <<'EOF'
