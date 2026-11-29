@@ -70,9 +70,19 @@
    the line above), so the same tree always produces the same result and a
    second run writes nothing. A block with nowhere to go stops the build and
    names itself instead of being guessed at, and a file Lumen has already
-   restored is left exactly as it is. Both tools run before ninja, in the
-   package build too, and a header whose includes are still missing fails its
-   first user on `ABSL_NAMESPACE_BEGIN` or on a protobuf type (see the
+   restored is left exactly as it is. `--sweep` needs no manifest at all:
+   given the chromium mirror and the ref it carries (the
+   `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair the ash package build
+   already hands the gn gen loop), it compares every source file in the tree
+   with the mirror's copy, so a directory nobody has written a manifest for
+   yet is repaired on the same build. Files whose bytes match are skipped
+   without a diff, files the mirror does not carry are left alone, and only
+   deleted runs that held an include are put back, so Lumen's own edits
+   between those blocks survive. The manifests stay for the bootstrap, which
+   has no mirror, and for pinning a revision a moved mirror no longer
+   carries. Both tools run before ninja, in the package build too, and a
+   header whose includes are still missing fails its first user on
+   `ABSL_NAMESPACE_BEGIN` or on a protobuf type (see the
    `abseil-cpp` section below), and partition_alloc's own `check.cc` on
    `CheckError` and `PA_BUILDFLAG`.
 3. **Patch series** — the patches in `patches/SERIES` are applied to the

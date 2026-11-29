@@ -297,6 +297,20 @@ build() {
             echo "ERROR: the includes the import dropped could not be restored (see the ==> imported-includes: lines above); ninja would fail on a header that looks intact" >&2
             exit 1
         fi
+        # The manifests name the directories found stripped so far; the mirror
+        # names every file. When the pair the gn gen loop recovers with is
+        # present, sweep the whole tree, so a directory nobody has written a
+        # manifest for yet is repaired on this build instead of the next one.
+        if [ -n "${KIBAOS_CHROMIUM_MIRROR:-}" ] &&
+           [ -n "${KIBAOS_CHROMIUM_REF:-}" ]; then
+            if ! python3 "${ci_dir}/restore-imported-includes.py" \
+                    --tree "${chrome_src}" --sweep --apply \
+                    --chromium "${KIBAOS_CHROMIUM_MIRROR}" \
+                    --ref "${KIBAOS_CHROMIUM_REF}"; then
+                echo "ERROR: the tree-wide include sweep could not restore what the import took (see the ==> imported-includes: sweep: lines above); ninja would fail on a header that looks intact" >&2
+                exit 1
+            fi
+        fi
     fi
 
     # The import that pruned this tree also emptied the `sources`/`inputs`

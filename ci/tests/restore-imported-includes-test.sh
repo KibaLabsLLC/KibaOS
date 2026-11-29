@@ -494,4 +494,82 @@ assert '#include "zutil.h"\n' in adds, adds
 assert '#   include "inffixed.h"\n' in adds, adds
 EOF
 
+echo "==> --sweep repairs every source in every directory from the mirror"
+sweep_mirror="${work}/sweep/mirror"
+sweep_tree="${work}/sweep/tree"
+write "${sweep_mirror}/a/deep/dir/base.c" \
+    '/* deep */' \
+    '' \
+    '#include "one.h"' \
+    '#include "two.h"' \
+    '' \
+    'int f(void);'
+write "${sweep_tree}/a/deep/dir/base.c" \
+    '/* deep */' \
+    '' \
+    '' \
+    'int f(void);'
+write "${sweep_mirror}/other/third/header.h" \
+    '#ifndef HEADER_H_' \
+    '#define HEADER_H_' \
+    '' \
+    '#include "base.h"' \
+    '' \
+    '#endif'
+write "${sweep_tree}/other/third/header.h" \
+    '#ifndef HEADER_H_' \
+    '#define HEADER_H_' \
+    '' \
+    '' \
+    '#endif'
+# A file Lumen has edited: its code must survive the sweep untouched.
+write "${sweep_mirror}/other/code.cc" \
+    '#include "kept.h"' \
+    '' \
+    'int g() {}'
+write "${sweep_tree}/other/code.cc" \
+    '#include "kept.h"' \
+    '' \
+    'int g() { return 1; }'
+git init -q "${sweep_mirror}"
+git -C "${sweep_mirror}" add -A
+git -C "${sweep_mirror}" -c user.name=test -c user.email=test@example.com \
+    commit -qm baseline
+cp "${sweep_tree}/a/deep/dir/base.c" "${work}/sweep/before.c"
+status=0
+python3 "${tool}" --tree "${sweep_tree}" --sweep \
+    --chromium "${sweep_mirror}" --ref HEAD >"${out}" 2>&1 || status=$?
+[[ ${status} -eq 1 ]] || fail "--sweep report mode exited ${status}, expected 1"
+grep -q 'missing 2: a/deep/dir/base.c' "${out}" ||
+    fail "the sweep did not name the deep file's two includes"
+grep -q 'missing 1: other/third/header.h' "${out}" ||
+    fail "the sweep did not reach the second directory"
+cmp -s "${work}/sweep/before.c" "${sweep_tree}/a/deep/dir/base.c" ||
+    fail "report mode changed a file"
+python3 "${tool}" --tree "${sweep_tree}" --sweep \
+    --chromium "${sweep_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    fail "--sweep --apply failed"
+grep -q 'restored 3 include line(s) in 2 file(s)' "${out}" ||
+    fail "the sweep does not report three lines in two files"
+diff "${sweep_mirror}/a/deep/dir/base.c" "${sweep_tree}/a/deep/dir/base.c" ||
+    fail "the deep file was not put back"
+diff "${sweep_mirror}/other/third/header.h" \
+    "${sweep_tree}/other/third/header.h" ||
+    fail "the second directory's header was not put back"
+grep -qx 'int g() { return 1; }' "${sweep_tree}/other/code.cc" ||
+    fail "the sweep reverted a file's own edit"
+python3 "${tool}" --tree "${sweep_tree}" --sweep \
+    --chromium "${sweep_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    fail "the second --sweep failed"
+grep -q 'every include the import took is already back' "${out}" ||
+    fail "the second sweep did not report a whole tree"
+
+# --sweep replaces the manifests rather than being another list to keep.
+status=0
+python3 "${tool}" --tree "${sweep_tree}" --sweep --apply >"${out}" 2>&1 ||
+    status=$?
+[[ ${status} -eq 2 ]] || fail "--sweep without a mirror exited ${status}, expected 2"
+grep -q 'needs --chromium' "${out}" ||
+    fail "--sweep without a mirror did not say what it needs"
+
 echo "==> all imported include cases passed"

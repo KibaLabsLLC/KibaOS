@@ -94,11 +94,21 @@ copy minus these blocks, plus a few unrelated deltas) out of the repair:
 anything else the import took with them is a difference between the two
 trees, not damage, and stays gone.
 
+`--sweep` is the same repair without a manifest: pointed at a chromium mirror
+and the ref it carries, it walks every source file in the tree and compares it
+with the mirror's copy, so every directory and subdirectory is repaired rather
+than the ones a manifest happens to name. A file whose bytes match the mirror
+is skipped without a diff, one the mirror does not carry is left alone, and a
+file that lost include blocks gets them back exactly where `--generate` would
+have recorded them. The manifests stay for a tree built without a mirror, and
+for pinning a revision the mirror has moved past.
+
 Report unless --apply is given, like ci/restore-truncated-sources.py: the
 build tree is expensive to recreate, so the list comes first.
 """
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -107,6 +117,12 @@ import sys
 
 PREFIX = "==> imported-includes: "
 MANIFEST_SUFFIX = "-includes.json"
+QUOTED_INCLUDE = '^\\s*#\\s*include\\s+"'
+# What --sweep reads: the sources a C/C++ include line can appear in.
+SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
+               ".inc", ".mm", ".m"}
+SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
+              "__pycache__"}
 
 
 def default_manifests():
@@ -299,16 +315,57 @@ def excluded(rel, prefixes):
     return False
 
 
+def file_hunks(base_lines, tree_lines, include):
+    """The blocks `tree_lines` lost from `base_lines`, and the tree they land in.
+
+    Every run of lines the tree is missing that held an include the pattern
+    names becomes one block, anchored by the unchanged lines on either side of
+    the run, so the block goes back where the run was. A run that also lost
+    something else records only its includes: the rest is a difference between
+    the two trees (a BUILD.gn entry, a symbol list, a revision change) and
+    putting it back would be a guess.
+
+    Shared by --generate, which writes the blocks to a manifest, and --sweep,
+    which applies them straight away, so both repair the same damage the same
+    way and land each block in the same place.
+    """
+    matcher = difflib.SequenceMatcher(None, base_lines, tree_lines,
+                                      autojunk=False)
+    hunks = []
+    # The tree as each block will find it: every block before this one is
+    # back, so the occurrence counted below is the one the restore will pick,
+    # not the baseline's.
+    placed = list(tree_lines)
+    inserted = 0
+    for tag, i1, i2, j1, _ in matcher.get_opcodes():
+        if tag != "delete":
+            continue
+        removed = [line for line in base_lines[i1:i2]
+                   if include.match(line)]
+        if not removed:
+            continue
+        after = base_lines[i1 - 1] if i1 else ""
+        before = base_lines[i2] if i2 < len(base_lines) else ""
+        anchor = j1 - 1 + inserted
+        n = 1 + sum(1 for spot in occurrences(placed, after, before)
+                    if spot < anchor)
+        placed[anchor + 1:anchor + 1] = removed
+        inserted += len(removed)
+        hunks.append({
+            "after": after,
+            "before": before,
+            "n": n,
+            "add": removed,
+        })
+    return hunks, placed
+
+
 def generate(baseline_dir, tree_dir, directory, include, ref="", exclude=()):
     """The manifest for `tree_dir` as a damaged copy of `baseline_dir`.
 
-    Every run of lines the tree lost that held an include the pattern names
-    becomes one block, anchored by the unchanged lines on either side of the
-    run, so the block goes back where the run was. A run that also lost
-    something else records only its includes: the rest is a difference
-    between the two trees (a BUILD.gn entry, a symbol list, a revision
-    change) and putting it back would be a guess. `exclude` names subtrees of
-    `directory` another manifest owns; they are recorded, not repaired here.
+    Walks `directory` in both trees and records each file's blocks (see
+    `file_hunks`). `exclude` names subtrees of `directory` another manifest
+    owns; they are recorded, not repaired here.
     """
     base_root = os.path.join(baseline_dir, directory)
     tree_root = os.path.join(tree_dir, directory)
@@ -327,38 +384,7 @@ def generate(baseline_dir, tree_dir, directory, include, ref="", exclude=()):
             tree_lines = read_lines(other)
             if base_lines == tree_lines:
                 continue
-            matcher = difflib.SequenceMatcher(None, base_lines, tree_lines,
-                                              autojunk=False)
-            hunks = []
-            # The tree as each block will find it: every block before this one
-            # is back, so the occurrence counted below is the one the restore
-            # will pick, not the baseline's.
-            placed = list(tree_lines)
-            inserted = 0
-            for tag, i1, i2, j1, _ in matcher.get_opcodes():
-                if tag != "delete":
-                    continue
-                # Only the includes of a removed run are this import's damage.
-                # Anything else it took with them is a difference between the
-                # two trees that is not ours to undo, so it stays gone and the
-                # block records the includes alone.
-                removed = [line for line in base_lines[i1:i2]
-                           if include.match(line)]
-                if not removed:
-                    continue
-                after = base_lines[i1 - 1] if i1 else ""
-                before = base_lines[i2] if i2 < len(base_lines) else ""
-                anchor = j1 - 1 + inserted
-                n = 1 + sum(1 for spot in occurrences(placed, after, before)
-                            if spot < anchor)
-                placed[anchor + 1:anchor + 1] = removed
-                inserted += len(removed)
-                hunks.append({
-                    "after": after,
-                    "before": before,
-                    "n": n,
-                    "add": removed,
-                })
+            hunks, _ = file_hunks(base_lines, tree_lines, include)
             if hunks:
                 files[rel] = hunks
     return {
@@ -479,10 +505,156 @@ def restore_manifest(tree, manifest, apply_restore):
     return 0
 
 
+def blob_sha(data):
+    """The sha git would store `data` as, so a copy can be compared by hash."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def mirror_tree(chromium, ref):
+    """{path: blob sha} for every file the mirror carries at `ref`."""
+    proc = subprocess.run(["git", "-C", chromium, "ls-tree", "-r", "-z",
+                           "--full-tree", ref], capture_output=True)
+    if proc.returncode != 0:
+        raise ValueError("cannot read %s at %s: %s"
+                         % (chromium, ref,
+                            proc.stderr.decode("utf-8", "replace").strip()))
+    out = {}
+    for record in proc.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, _, path = record.partition(b"\t")
+        fields = meta.split()
+        if len(fields) != 3 or fields[1] != b"blob":
+            continue
+        out[path.decode("utf-8", "replace")] = fields[2].decode()
+    return out
+
+
+def read_blobs(chromium, shas):
+    """Yield (sha, bytes) from one cat-file process, in the order asked."""
+    proc = subprocess.Popen(["git", "-C", chromium, "cat-file", "--batch"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        for sha in shas:
+            proc.stdin.write(sha.encode() + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            if len(header) != 3:
+                raise ValueError("cannot read blob %s from %s"
+                                 % (sha, chromium))
+            yield sha, proc.stdout.read(int(header[2]))
+            proc.stdout.read(1)
+    finally:
+        proc.stdin.close()
+        proc.wait()
+
+
+def sweep(tree, chromium, ref, include, apply_restore):
+    """Repair every file in the tree, in any directory, from the mirror.
+
+    The import deleted whole lines wherever it ran, so a file it stripped is
+    one whose bytes differ from the mirror's copy at `ref` by those lines.
+    Comparing every source file in the tree with its counterpart is what makes
+    this the whole tree's repair rather than one directory's: no manifest has
+    to be written, or regenerated, for a directory the build has not reached
+    yet. Byte-identical files are skipped without a diff, and a file the
+    mirror does not carry is left alone -- a dependency checkout's own copy,
+    or a file Chromium never had.
+    """
+    upstream = mirror_tree(chromium, ref)
+    candidates = []
+    for dirpath, dirnames, filenames in os.walk(tree):
+        dirnames[:] = sorted(d for d in dirnames if d not in SWEEP_SKIP)
+        for name in sorted(filenames):
+            if os.path.splitext(name)[1] not in SOURCE_EXTS:
+                continue
+            full = os.path.join(dirpath, name)
+            if os.path.islink(full):
+                continue
+            rel = os.path.relpath(full, tree).replace(os.sep, "/")
+            sha = upstream.get(rel)
+            if sha is None:
+                continue
+            try:
+                with open(full, "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            if blob_sha(data) != sha:
+                candidates.append((rel, sha))
+
+    def say(text):
+        print(PREFIX + "sweep: " + text)
+
+    say("%d source file(s) differ from %s at %s"
+        % (len(candidates), chromium, ref))
+    pending = []
+    for (rel, _), (_, blob) in zip(candidates,
+                                   read_blobs(chromium, [c[1] for c in
+                                                         candidates])):
+        base_lines = blob.decode("utf-8", "replace").splitlines(True)
+        tree_lines = read_lines(os.path.join(tree, rel))
+        hunks, _ = file_hunks(base_lines, tree_lines, include)
+        if not hunks:
+            continue
+        lines = list(tree_lines)
+        inserted, unresolved = place(lines, hunks)
+        if inserted or unresolved:
+            pending.append((rel, lines, inserted, unresolved, hunks))
+
+    restored = sum(len(inserted) for _, _, inserted, _, _ in pending)
+    if not pending:
+        say("every include the import took is already back")
+        return 0
+    for rel, _, inserted, unresolved, _ in pending:
+        say("missing %d: %s" % (len(inserted), rel))
+        for line in inserted:
+            say("  " + line.rstrip())
+        for line in unresolved:
+            say("  cannot place " + line)
+    if not apply_restore:
+        say("%d include line(s) missing from %d file(s); rerun with --apply "
+            "to restore them" % (restored, len(pending)))
+        return 1
+
+    failed = unresolved = 0
+    for rel, lines, _, unplaced, hunks in pending:
+        path = os.path.join(tree, rel)
+        try:
+            with open(path, "w", encoding="utf-8", errors="replace",
+                      newline="") as fh:
+                fh.writelines(lines)
+        except OSError as error:
+            failed += 1
+            print("error: sweep: could not write %s: %s" % (rel, error),
+                  file=sys.stderr)
+            continue
+        # Verify the write: run the same blocks over the file as it now is
+        # and it must have nothing left to do.
+        again, still = place(list(read_lines(path)), hunks)
+        if again or still:
+            failed += 1
+            print("error: sweep: %s still needs repair after it was written: "
+                  "%s" % (rel, ", ".join(again + still)), file=sys.stderr)
+        unresolved += len(unplaced)
+        for line in unplaced:
+            print("error: sweep: cannot place " + line + " in " + rel,
+                  file=sys.stderr)
+    if failed or unresolved:
+        print("error: sweep: repair incomplete: %d file(s) not written, "
+              "%d block(s) without a home" % (failed, unresolved),
+              file=sys.stderr)
+        return 1
+    say("restored %d include line(s) in %d file(s)"
+        % (restored, len(pending)))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
-        description="Put back the includes the Lumen source import removed, "
-                    "as named by the manifests beside this script")
+        description="Put back the includes the Lumen source import removed: "
+                    "from the manifests beside this script, or from a "
+                    "chromium mirror with --sweep")
     ap.add_argument("--tree", default=".",
                     help="Chromium/Lumen source root (default: .)")
     ap.add_argument("--manifest", action="append", metavar="FILE",
@@ -506,6 +678,15 @@ def main():
                     metavar="PATH",
                     help="tree-relative subtree --generate leaves to another "
                          "manifest (repeatable)")
+    ap.add_argument("--sweep", action="store_true",
+                    help="repair every file in the tree, in any directory, by "
+                         "comparing each one with --chromium at --ref (no "
+                         "manifest needed; replaces the manifests)")
+    ap.add_argument("--chromium", metavar="DIR",
+                    help="chromium mirror checkout (git), for --sweep")
+    ap.add_argument("--ref", metavar="REF",
+                    help="chromium ref the mirror carries (pins/chromium.sha), "
+                         "for --sweep")
     args = ap.parse_args()
 
     tree = os.path.abspath(args.tree)
@@ -568,6 +749,19 @@ def main():
                 manifest["exclude"])
         print(message)
         return 0
+
+    if args.sweep:
+        for needed in ("chromium", "ref"):
+            if not getattr(args, needed):
+                print("error: --sweep needs --%s" % needed, file=sys.stderr)
+                return 2
+        try:
+            include = re.compile(args.include_pattern or QUOTED_INCLUDE)
+        except re.error as error:
+            print("error: --include-pattern is not usable: %s" % error,
+                  file=sys.stderr)
+            return 2
+        return sweep(tree, args.chromium, args.ref, include, args.apply)
 
     paths = args.manifest or default_manifests()
     if not paths:
