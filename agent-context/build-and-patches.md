@@ -18,7 +18,13 @@
    that cannot do the job keeps Chromium's copy instead (an older `gn` cannot
    read the tree's list-form `script_executable`), the package build stops at
    once on such a `gn` link instead of running the recovery loop, and
-   `KIBAOS_SYSTEM_TOOLS=0` keeps the downloads.
+   `KIBAOS_SYSTEM_TOOLS=0` keeps the downloads. An object `DEPS` ships
+   unarchived (`buildtools/linux64-format`'s `clang-format` is the one the
+   build spawns) is installed executable, the bit gclient takes from the
+   object's `x-goog-meta-executable`; a tree synced before the resolver set it
+   is repaired in place on the next run rather than downloaded again, so the
+   build does not stop on `Permission denied` from a tool that is present and
+   correct.
    `ci/restore-truncated-sources.py --restore-dir third_party/abseil-cpp`
    puts the pinned `third_party/abseil-cpp` back when a checkout has lost or
    emptied part of it (which reads as undefined `ABSL_*` macros), deletions

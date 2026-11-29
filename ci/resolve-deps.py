@@ -313,6 +313,43 @@ def gcs_receipt_matches(dest, skip):
     return recorded == gcs_receipt_entries(dest, skip)
 
 
+def gcs_artifact_path(dest, obj):
+    """Where an object lands: its explicit output_file, else its own name."""
+    return os.path.join(dest, obj.get("output_file")
+                        or os.path.basename(obj["object_name"]))
+
+
+def make_executable(path):
+    """Give a downloaded artifact the executable bit the build needs.
+
+    gclient stats the object and sets the bit when GCS carries
+    `x-goog-meta-executable`; the resolver has no gsutil, and every object DEPS
+    ships unarchived (the clang-format family under buildtools/) is one of
+    those. Written the obvious way the file keeps the tempfile's 0600, and the
+    build then dies thousands of targets in on a tool that is present and
+    correct: `Failed to spawn clang-format ... Permission denied`.
+    """
+    mode = os.stat(path).st_mode & 0o777
+    os.chmod(path, mode | 0o555)
+
+
+def repair_artifact_modes(dest, objects, path):
+    """Put that bit back on artifacts an earlier download left unexecutable.
+
+    A synced tree is skipped whole when its stamp and receipt match, so the
+    repair happens in place instead of downloading the objects again: the
+    receipt records names and sizes, and a mode is neither. A tree synced
+    before the download set the bit is therefore repaired on the next run.
+    """
+    for obj in objects:
+        artifact = gcs_artifact_path(dest, obj)
+        if not os.path.isfile(artifact) or tarfile.is_tarfile(artifact):
+            continue
+        if os.stat(artifact).st_mode & 0o111 != 0o111:
+            make_executable(artifact)
+            log("  gcs   %s (executable bit restored)" % path)
+
+
 def fetch_gcs(root, path, bucket, objects):
     dest = os.path.join(root, path)
     os.makedirs(dest, exist_ok=True)
@@ -327,6 +364,7 @@ def fetch_gcs(root, path, bucket, objects):
     except OSError:
         up_to_date = False
     if up_to_date and gcs_receipt_matches(dest, skip):
+        repair_artifact_modes(dest, objects, path)
         return
     if up_to_date:
         # The stamp says this bucket was synced, but the tree no longer matches
@@ -345,16 +383,21 @@ def fetch_gcs(root, path, bucket, objects):
         try:
             download(url, tmp, obj.get("sha256sum"), obj.get("size_bytes"))
             if obj.get("output_file"):
-                archive = os.path.join(dest, obj["output_file"])
-                os.replace(tmp, archive)
-                if tarfile.is_tarfile(archive):
-                    extract_tar(archive, dest)
-                    os.remove(archive)
+                artifact = gcs_artifact_path(dest, obj)
+                os.replace(tmp, artifact)
+                if tarfile.is_tarfile(artifact):
+                    extract_tar(artifact, dest)
+                    os.remove(artifact)
+                else:
+                    # An unarchived object is a tool (clang-format), and the
+                    # tempfile it came from is not executable.
+                    make_executable(artifact)
             elif tarfile.is_tarfile(tmp):
                 extract_tar(tmp, dest)
             else:
-                os.replace(tmp, os.path.join(
-                    dest, os.path.basename(obj["object_name"])))
+                artifact = gcs_artifact_path(dest, obj)
+                os.replace(tmp, artifact)
+                make_executable(artifact)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
