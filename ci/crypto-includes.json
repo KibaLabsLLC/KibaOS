@@ -12,6 +12,9 @@
     "aes_cbc.cc": [
       {"after": "#include \"crypto/openssl_util.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/aes.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n"]}
     ],
+    "aes_ctr.cc": [
+      {"after": "#include \"base/containers/span.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/aes.h\"\n"]}
+    ],
     "apple/test_helpers.mm": [
       {"after": "#include \"crypto/evp.h\"\n", "before": "\n", "n": 1, "add": ["#include \"third_party/boringssl/src/include/openssl/base.h\"\n", "#include \"third_party/boringssl/src/include/openssl/bytestring.h\"\n", "#include \"third_party/boringssl/src/include/openssl/ec_key.h\"\n", "#include \"third_party/boringssl/src/include/openssl/evp.h\"\n", "#include \"third_party/boringssl/src/include/openssl/rsa.h\"\n"]}
     ],
