@@ -17,19 +17,19 @@ macOS-only dependencies stay out unless --target-os asks for them.
 Requires python3 (>= 3.8) and git. cipd is only needed if DEPS contains cipd
 dependencies (it ships with depot_tools; gclient itself is never run).
 """
+# The resolver runs on every build, and a synced tree changes nothing, so the
+# imports it always pays for are kept to the ones it always uses: urllib,
+# tarfile, tempfile and shutil are imported where a bucket is actually
+# fetched, a tarball is extracted or cipd is looked up, which is a third of a
+# warm run's start-up spent on a sync that downloads nothing.
 import argparse
 import hashlib
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import time
-import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 OS_NAMES = ("android", "chromeos", "fuchsia", "ios", "linux", "mac", "win")
@@ -201,20 +201,42 @@ def split_git_url(spec):
     return spec, "HEAD"
 
 
+def checked_out(dest):
+    """The commit a dependency checkout is on, without starting git.
+
+    A sync re-checks every dependency on every run and most of them are
+    already where DEPS says, so this is the hot path: the resolver only ever
+    detaches, which writes the revision itself into .git/HEAD, and a file read
+    costs a few microseconds where a git process costs milliseconds. A checkout
+    left on a symbolic ref (someone checked out a branch in it) is not guessed
+    at -- git answers for that one.
+    """
+    try:
+        with open(os.path.join(dest, ".git", "HEAD"), encoding="utf-8") as f:
+            text = f.read().strip()
+    except OSError:
+        text = ""
+    if SHA_RE.match(text):
+        return text
+    if not os.path.isdir(os.path.join(dest, ".git")):
+        return None
+    try:
+        return git(["rev-parse", "--verify", "-q", "HEAD"], dest)
+    except ResolveError:
+        return None
+
+
 def fetch_git(root, path, url, rev):
     dest = os.path.join(root, path)
+    want = rev if SHA_RE.match(rev) else None
+    if want and checked_out(dest) == want:
+        return                  # already on the revision DEPS pins
     os.makedirs(dest, exist_ok=True)
     if os.path.isdir(os.path.join(dest, ".git")):
         try:
             git(["remote", "set-url", "origin", url], dest)
         except ResolveError:
             git(["remote", "add", "origin", url], dest)
-        if SHA_RE.match(rev):
-            try:
-                if git(["rev-parse", "--verify", "-q", "HEAD"], dest) == rev:
-                    return
-            except ResolveError:
-                pass
     else:
         git(["init", "-q"], dest)
         git(["remote", "add", "origin", url], dest)
@@ -227,10 +249,10 @@ def fetch_git(root, path, url, rev):
         git(["fetch", "-q", "--tags", "origin",
              "+refs/heads/*:refs/remotes/origin/*"], dest, retries=3)
         git(["checkout", "-q", "--detach", "--force", rev], dest)
-    if SHA_RE.match(rev):
-        head = git(["rev-parse", "HEAD"], dest)
-        if head != rev:
-            raise ResolveError("checked out %s, wanted %s" % (head, rev))
+    if want:
+        head = checked_out(dest)
+        if head != want:
+            raise ResolveError("checked out %s, wanted %s" % (head, want))
 
 
 def fetch_cipd(root, path, packages, cipd):
@@ -248,6 +270,8 @@ def fetch_cipd(root, path, packages, cipd):
 
 
 def download(url, dest, sha256, size):
+    import urllib.request
+
     last = None
     for attempt in range(3):
         if attempt:
@@ -275,6 +299,8 @@ def download(url, dest, sha256, size):
 
 
 def extract_tar(archive, dest):
+    import tarfile
+
     with tarfile.open(archive, "r:*") as tar:
         try:
             tar.extractall(dest, filter="tar")
@@ -286,19 +312,47 @@ GCS_RECEIPT_NAME = ".kibaos-gcs-receipt"
 
 
 def gcs_receipt_entries(dest, skip):
-    """Sorted relpath + size for every file under dest, stamp files excluded."""
+    """Sorted relpath + size for every file under dest, stamp files excluded.
+
+    An up-to-date bucket is verified by walking its whole tree on every run,
+    and these buckets are the toolchains and node_modules -- tens of thousands
+    of files -- so the walk is what a synced tree costs. os.scandir hands back
+    each entry's type from the directory listing instead of making os.walk
+    build the same listings and then a path-based stat per name.
+    """
     entries = []
-    for dirpath, dirnames, filenames in os.walk(dest):
-        dirnames.sort()
-        for name in sorted(filenames):
-            p = os.path.join(dirpath, name)
-            if p in skip:
-                continue
-            rel = os.path.relpath(p, dest)
-            try:
-                entries.append("%s %d" % (rel, os.stat(p).st_size))
-            except OSError:
-                entries.append("%s missing" % rel)
+    sep = os.sep
+    # The stamp files the receipt leaves out sit directly in dest, so the
+    # exclusion is a name check at the top instead of a joined path per file.
+    skip_names = {os.path.basename(p) for p in skip}
+
+    def walk(path, rel):
+        try:
+            listing = os.scandir(path)
+        except OSError:
+            return              # unreadable directory: os.walk skipped it too
+        with listing:
+            for entry in listing:
+                name = entry.name
+                if not rel and name in skip_names:
+                    continue
+                child = path + sep + name
+                child_rel = rel + "/" + name if rel else name
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        walk(child, child_rel)
+                    elif entry.is_symlink() and entry.is_dir():
+                        # os.walk lists a symlinked directory and never
+                        # descends into it, so it was never in the receipt;
+                        # the same tree must keep matching it.
+                        continue
+                    else:
+                        entries.append("%s %d" % (
+                            child_rel, entry.stat().st_size))
+                except OSError:
+                    entries.append("%s missing" % child_rel)
+
+    walk(dest, "")
     entries.sort()
     return entries
 
@@ -341,6 +395,8 @@ def repair_artifact_modes(dest, objects, path):
     receipt records names and sizes, and a mode is neither. A tree synced
     before the download set the bit is therefore repaired on the next run.
     """
+    import tarfile
+
     for obj in objects:
         artifact = gcs_artifact_path(dest, obj)
         if not os.path.isfile(artifact) or tarfile.is_tarfile(artifact):
@@ -351,6 +407,10 @@ def repair_artifact_modes(dest, objects, path):
 
 
 def fetch_gcs(root, path, bucket, objects):
+    import tarfile
+    import tempfile
+    import urllib.parse
+
     dest = os.path.join(root, path)
     os.makedirs(dest, exist_ok=True)
     stamp = os.path.join(dest, ".kibaos-gcs-stamp")
@@ -467,7 +527,12 @@ class Resolver:
         # cros_boards stays at its DEPS default: the board SDKs and the
         # Simple Chrome setup that hang off it are not needed for the
         # desktop build. Pass --var cros_boards=<board> for a device build.
-        self.cipd = args.cipd or shutil.which("cipd")
+        if args.cipd:
+            self.cipd = args.cipd
+        else:
+            import shutil
+
+            self.cipd = shutil.which("cipd")
         self.skip_dep_paths = tuple(
             os.path.normpath(p) for p in (args.skip_dep_path or []))
         self.skip_hook_names = set(args.skip_hook_name or [])
