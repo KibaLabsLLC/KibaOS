@@ -1,0 +1,10 @@
+{
+  "baseline": "chromium/src 430a50d9a629d4a755b1d5593e003c9af48e23af (pins/chromium.sha), third_party/jsoncpp",
+  "directory": "third_party/jsoncpp",
+  "include": "^\\s*#\\s*include\\s+\"",
+  "files": {
+    "fuzzers/json_fuzzer.cc": [
+      {"after": "#include <memory>\n", "before": "\n", "n": 1, "add": ["#include \"third_party/jsoncpp/source/include/json/json.h\"\n"]}
+    ]
+  }
+}
