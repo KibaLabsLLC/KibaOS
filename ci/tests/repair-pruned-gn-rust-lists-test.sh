@@ -9,7 +9,9 @@
 # list a patch left short -- utf8_iter's committed patch names three of its
 # seven files, and the rest failed the build in rustc_wrapper.py -- is
 # completed with only the entries it is missing; a crate with nothing
-# derivable is left alone; and the same tree always yields the same repair.
+# derivable is left alone; the same tree always yields the same repair,
+# including when discovery and repair run on separate threads with more than
+# one worker; and a worker count below one is refused.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -320,5 +322,28 @@ python3 "${tool}" --lumen "${apply_tree}" >"${log}" 2>&1 || status=$?
     fail "a repair with neither --out nor --apply exited ${status}, expected 2"
 grep -qF -- '--out or --apply is required' "${log}" ||
     fail "--apply/--out are not required together with --lumen"
+
+echo "==> the worker count changes the speed, not the result"
+threaded_log="${work}/threaded.log"
+python3 "${tool}" --lumen "${lumen}" --chromium "${mirror}" --ref HEAD \
+    --out "${work}/serial" --jobs 1 >"${work}/serial.log" 2>&1 ||
+    fail "the one-worker repair failed"
+python3 "${tool}" --lumen "${lumen}" --chromium "${mirror}" --ref HEAD \
+    --out "${work}/threaded" --jobs 4 >"${threaded_log}" 2>&1 ||
+    fail "the threaded repair failed"
+diff -r "${work}/serial" "${work}/threaded" >"${work}/diff.log" 2>&1 ||
+    fail "the threaded repair does not match the one-worker repair"
+grep -q 'summary: 4 repaired, 0 unrepaired, 0 skipped, 0 files still broken' \
+    "${threaded_log}" ||
+    fail "the threaded repair did not repair all four crates"
+grep -q 'scanned: 0 broken files, 4 with incomplete rust lists' \
+    "${threaded_log}" ||
+    fail "the discovery thread did not report what it found"
+status=0
+python3 "${tool}" --lumen "${lumen}" --out "${work}/no-workers" --jobs 0 \
+    >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 2 ]] || fail "--jobs 0 exited ${status}, expected 2"
+grep -qF -- '--jobs must be at least 1' "${log}" ||
+    fail "--jobs 0 was not refused"
 
 echo "==> all pruned rust list cases passed"

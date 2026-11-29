@@ -58,31 +58,16 @@ series_check_workdir="${WORKDIR}/clean-series-check"
 install -d -o "${chrome_owner_uid}" -g "${chrome_owner_gid}" -m 755 \
   "${series_check_workdir}"
 
-# abseil-cpp lives in the tree's git and every TU includes it, so a header that
-# was emptied or lost there fails as undefined ABSL_* names far from the cause.
-# Put the pinned copy back as the owner, as the package build does, so this
-# validation build fails on its own behaviour and not on a damaged checkout.
-if [[ -f "${SCRIPT_DIR}/restore-truncated-sources.py" ]]; then
+# The import left several kinds of damage -- include lines deleted, files the
+# build needs whole emptied, tracked files truncated after the sync, GN value
+# lines and rust crate lists stripped -- and fixing the one the last build
+# reported leaves the next one waiting. One tree-wide pass repairs them all as
+# the owner, in the order where no stage undoes another; --strict makes this
+# validation build fail on the checkout rather than on its own behaviour.
+if [[ -f "${SCRIPT_DIR}/repair-tree.sh" ]]; then
   runuser -u "${chrome_owner}" -- \
-    python3 "${SCRIPT_DIR}/restore-truncated-sources.py" \
-      --tree "${CHROME_SRC}" --restore-dir third_party/abseil-cpp --apply || {
-    echo "Could not restore ${CHROME_SRC}/third_party/abseil-cpp." >&2
-    exit 1
-  }
-fi
-
-# The import behind that tree also took its include lines -- every
-# `#include "absl/..."` line from abseil-cpp, every quoted include from
-# protobuf, and every quoted include from base/ and build/ -- so the headers it
-# kept include nothing and the first abseil TU fails on ABSL_NAMESPACE_BEGIN
-# while the first protobuf TU fails on `absl`. Every manifest beside the tool
-# is applied. Restore them as the owner too, so this build fails on its own
-# behaviour rather than on a stripped checkout.
-if [[ -f "${SCRIPT_DIR}/restore-imported-includes.py" ]]; then
-  runuser -u "${chrome_owner}" -- \
-    python3 "${SCRIPT_DIR}/restore-imported-includes.py" \
-      --tree "${CHROME_SRC}" --apply || {
-    echo "Could not restore the includes the import dropped in ${CHROME_SRC}." >&2
+    bash "${SCRIPT_DIR}/repair-tree.sh" --tree "${CHROME_SRC}" --strict || {
+    echo "Could not repair ${CHROME_SRC} (see the ==> repair-tree: lines above)." >&2
     exit 1
   }
 fi

@@ -30,6 +30,11 @@ Any such file that GN loads then fails to parse. This tool:
          locally, so drifted content is never reverted,
   4. re-parses every repaired file and only emits syntax-valid repairs.
 
+Discovery and repair run on separate threads: one thread classifies files as
+it walks the tree and --jobs workers repair them while the walk continues.
+Each repair reads and writes only its own file, so the result is the same for
+any worker count and only the time it takes changes.
+
 Repaired files are written to --out preserving relative paths; the caller
 overlays them on the Lumen checkout and records the diff as a KibaOS patch.
 With --apply they are written back into the checkout itself, which is what the
@@ -43,9 +48,11 @@ Requires python3 (>= 3.8) and git.
 import argparse
 import difflib
 import os
+import queue
 import re
 import subprocess
 import sys
+import threading
 
 RUST_FILE_RE = re.compile(r"^third_party/rust/[^/]+/v[^/]+/BUILD\.gn$")
 VENDOR_URL = "//third_party/rust/chromium_crates_io/vendor"
@@ -361,27 +368,64 @@ def parses(text):
 # Scanning
 # ---------------------------------------------------------------------------
 
-def scan_tree(root, overlay=None):
-    """Parse every .gn/.gni under root; return {relpath: first error} for broken files."""
-    broken = {}
+def iter_gn_files(root):
+    """Every .gn/.gni under root, relative and in a stable order.
+
+    Discovery, --check and the validation scan all walk through this, so they
+    see the same files in the same order.
+    """
     for dirpath, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "out")]
-        for f in files:
-            if not (f.endswith(".gn") or f.endswith(".gni")):
-                continue
-            p = os.path.join(dirpath, f)
-            rel = os.path.relpath(p, root)
-            if overlay and os.path.exists(os.path.join(overlay, rel)):
-                p = os.path.join(overlay, rel)
-            try:
-                with open(p, encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError as e:
-                broken[rel] = "unreadable: %s" % e
-                continue
-            ok, err = parses(text)
-            if not ok:
-                broken[rel] = err
+        dirs[:] = sorted(d for d in dirs if d not in (".git", "out"))
+        for name in sorted(files):
+            if name.endswith(".gn") or name.endswith(".gni"):
+                rel = os.path.relpath(os.path.join(dirpath, name), root)
+                yield rel.replace(os.sep, "/")
+
+
+def inspect_file(root, rel, chromium=None, ref=None, overlay=None,
+                 rust_lists=True):
+    """(read error, parse error, rust list keys) for one GN file.
+
+    One read and one parse answer both questions, so the scans, --check and
+    the discovery thread in repair() cannot disagree about a file.
+    """
+    path = os.path.join(root, rel)
+    if overlay:
+        alt = os.path.join(overlay, rel)
+        if os.path.exists(alt):
+            path = alt
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError as error:
+        return "unreadable: %s" % error, None, []
+    ok, err = parses(text)
+    keys = []
+    if rust_lists and RUST_FILE_RE.match(rel):
+        # A file that no longer parses can still hold lists worth refilling,
+        # so this runs whether or not the parse succeeded.
+        lines = text.split("\n")
+        short = incomplete_sources(root, lines)
+        if empty_list_regions(lines) or short:
+            up_text = upstream_show(chromium, ref, rel) \
+                if chromium and ref else None
+            found = set(rust_list_gaps(root, lines, up_text))
+            if short:
+                found.add("sources")
+            keys = sorted(found)
+    return None, None if ok else err, keys
+
+
+def scan_tree(root, overlay=None):
+    """Parse every .gn/.gni under root; return {relpath: first error}."""
+    broken = {}
+    for rel in iter_gn_files(root):
+        read_err, parse_err, _keys = inspect_file(root, rel, overlay=overlay,
+                                                  rust_lists=False)
+        if read_err:
+            broken[rel] = read_err
+        elif parse_err:
+            broken[rel] = parse_err
     return broken
 
 
@@ -790,31 +834,13 @@ def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None):
     crate whose upstream `inputs` are empty stays quiet.
     """
     found = {}
-    for dirpath, dirs, files in os.walk(lumen):
-        dirs[:] = [d for d in dirs if d not in (".git", "out")]
-        if "BUILD.gn" not in files:
-            continue
-        rel = os.path.relpath(os.path.join(dirpath, "BUILD.gn"), lumen)
-        rel = rel.replace(os.sep, "/")
+    for rel in iter_gn_files(lumen):
         if not RUST_FILE_RE.match(rel):
             continue
-        path = os.path.join(lumen, rel)
-        if overlay and os.path.exists(os.path.join(overlay, rel)):
-            path = os.path.join(overlay, rel)
-        try:
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                lines = fh.read().split("\n")
-        except OSError:
-            continue
-        short = incomplete_sources(lumen, lines)
-        if not empty_list_regions(lines) and not short:
-            continue
-        up_text = upstream_show(chromium, ref, rel) if chromium and ref else None
-        keys = set(rust_list_gaps(lumen, lines, up_text))
-        if short:
-            keys.add("sources")
+        _read_err, _parse_err, keys = inspect_file(lumen, rel, chromium, ref,
+                                                   overlay)
         if keys:
-            found[rel] = sorted(keys)
+            found[rel] = keys
     return found
 
 
@@ -1073,57 +1099,128 @@ def check_only(lumen, overlay=None, chromium=None, ref=None):
     return 1 if broken or pruned else 0
 
 
-def repair(lumen, chromium, ref, out_dir=None, apply=False):
-    """Repair into out_dir for the caller to overlay, or in place with apply."""
-    broken = scan_tree(lumen)
-    pruned = scan_rust_lists(lumen, chromium, ref)
-    print("scanned: %d broken files, %d with incomplete rust lists"
-          % (len(broken), len(pruned)))
+DEFAULT_JOBS = min(8, os.cpu_count() or 1)
+
+
+def repair_one(lumen, rel, err_msg, chromium, ref, out_dir, apply):
+    """Repair one file; (status, note) with nothing written to the console.
+
+    Status is "repaired", "unchanged" or "skipped"; a RuntimeError is raised
+    for the caller to record as "unrepaired". Each call reads and writes only
+    its own file, so any number of them can run at once.
+    """
+    if RUST_FILE_RE.match(rel):
+        up_text = upstream_show(chromium, ref, rel)
+        new_text, n = repair_rust_file(lumen, rel, up_text)
+        note = "%d sites" % n
+    else:
+        up_text = upstream_show(chromium, ref, rel)
+        if up_text is None:
+            # In a checkout being built in place there is no mirror to align
+            # against; the caller's gn run is the referee for that file, so
+            # report it and leave it exactly as found instead of stopping a
+            # build it would otherwise finish.
+            if apply and not (chromium and ref):
+                return "skipped", "broken, and no chromium mirror to align against"
+            raise RuntimeError("no upstream counterpart at %s" % ref)
+        new_text, note = repair_generic_file(lumen, rel, up_text, err_msg)
+    ok, err = parses(new_text)
+    if not ok:
+        raise RuntimeError("repair still invalid: %s" % err)
+    dest = os.path.join(lumen, rel) if apply else os.path.join(out_dir, rel)
+    try:
+        with open(dest, encoding="utf-8", errors="replace") as fh:
+            if fh.read() == new_text:
+                return "unchanged", note
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(new_text)
+    return "repaired", note
+
+
+def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS):
+    """Repair into out_dir for the caller to overlay, or in place with apply.
+
+    Discovery and repair run on separate threads: one thread walks the tree and
+    classifies each file as it reaches it, handing findings to `jobs` workers
+    that repair them while the walk is still going. A repair touches only its
+    own file, so the result does not depend on how the two sides interleave,
+    only on how long the pass takes.
+    """
+    findings = queue.Queue(maxsize=max(2, jobs * 2))
+    lock = threading.Lock()
     repaired, unrepaired, skipped = [], [], []
-    for rel in sorted(set(broken) | set(pruned)):
-        err_msg = broken.get(rel)
+    done = object()
+    discovery_error = []
+
+    def say(text):
+        with lock:
+            print(text)
+
+    def discover():
+        broken = pruned = 0
         try:
-            if RUST_FILE_RE.match(rel):
-                up_text = upstream_show(chromium, ref, rel)
-                new_text, n = repair_rust_file(lumen, rel, up_text)
-                note = "%d sites" % n
-            else:
-                up_text = upstream_show(chromium, ref, rel)
-                if up_text is None:
-                    # In a checkout being built in place there is no mirror to
-                    # align against; the caller's gn run is the referee for
-                    # that file, so report it and leave it exactly as found
-                    # instead of stopping a build it would otherwise finish.
-                    if apply and not (chromium and ref):
-                        skipped.append(rel)
-                        print("SKIPPED %s: broken, and no chromium mirror to "
-                              "align against" % rel)
-                        continue
-                    raise RuntimeError("no upstream counterpart at %s" % ref)
-                new_text, note = repair_generic_file(lumen, rel, up_text, err_msg)
-        except RuntimeError as e:
-            unrepaired.append(rel)
-            print("UNREPAIRED %s: %s" % (rel, e))
-            continue
-        ok, err = parses(new_text)
-        if not ok:
-            unrepaired.append(rel)
-            print("UNREPAIRED %s: repair still invalid: %s" % (rel, err))
-            continue
-        dest = os.path.join(lumen, rel) if apply else os.path.join(out_dir, rel)
-        try:
-            with open(dest, encoding="utf-8", errors="replace") as fh:
-                if fh.read() == new_text:
-                    repaired.append(rel)
-                    print("UNCHANGED %s (%s)" % (rel, note))
+            for rel in iter_gn_files(lumen):
+                read_err, parse_err, keys = inspect_file(lumen, rel, chromium,
+                                                         ref)
+                err = read_err or parse_err
+                if not err and not keys:
                     continue
-        except OSError:
-            pass
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as fh:
-            fh.write(new_text)
-        repaired.append(rel)
-        print("REPAIRED %s (%s)" % (rel, note))
+                if err:
+                    broken += 1
+                if keys:
+                    pruned += 1
+                findings.put((rel, err))
+        except BaseException as error:  # a failed walk must not hang workers
+            discovery_error.append(error)
+        finally:
+            say("scanned: %d broken files, %d with incomplete rust lists"
+                % (broken, pruned))
+            for _ in range(jobs):
+                findings.put(done)
+
+    def worker():
+        while True:
+            item = findings.get()
+            if item is done:
+                return
+            rel, err_msg = item
+            try:
+                status, note = repair_one(lumen, rel, err_msg, chromium, ref,
+                                          out_dir, apply)
+            except RuntimeError as error:
+                status, note = "unrepaired", str(error)
+            except Exception as error:  # a worker never drops a file silently
+                status, note = "unrepaired", "%s: %s" % (type(error).__name__,
+                                                          error)
+            with lock:
+                if status == "skipped":
+                    skipped.append(rel)
+                    print("SKIPPED %s: %s" % (rel, note))
+                elif status == "unrepaired":
+                    unrepaired.append(rel)
+                    print("UNREPAIRED %s: %s" % (rel, note))
+                else:
+                    repaired.append(rel)
+                    print("%s %s (%s)" % ("UNCHANGED" if status == "unchanged"
+                                          else "REPAIRED", rel, note))
+
+    scanner = threading.Thread(target=discover, name="repair-discovery",
+                               daemon=True)
+    workers = [threading.Thread(target=worker, name="repair-worker-%d" % i,
+                                daemon=True) for i in range(jobs)]
+    scanner.start()
+    for thread in workers:
+        thread.start()
+    scanner.join()
+    for thread in workers:
+        thread.join()
+    if discovery_error:
+        print("error: discovery stopped: %s" % discovery_error[0],
+              file=sys.stderr)
+        return 2
 
     overlay = None if apply else out_dir
     remaining = scan_tree(lumen, overlay)
@@ -1155,12 +1252,18 @@ def main():
                     help="only scan and report broken files and incomplete "
                          "rust crate lists")
     ap.add_argument("--overlay", help="validation overlay for --check")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS,
+                    help="repair threads: discovery walks the tree on a "
+                         "thread of its own and this many workers repair what "
+                         "it finds (default: %d)" % DEFAULT_JOBS)
     ap.add_argument("--verify-imports", action="store_true",
                     help="restore import() targets deleted by the pruner "
                          "(needs --chromium and --ref; DEPS-managed paths "
                          "are reported instead of restored)")
     args = ap.parse_args()
 
+    if args.jobs < 1:
+        ap.error("--jobs must be at least 1")
     if args.verify_imports:
         for req in ("chromium", "ref"):
             if not getattr(args, req):
@@ -1174,7 +1277,8 @@ def main():
         ap.error("--chromium and --ref must be given together")
     if not args.apply and not args.out:
         ap.error("--out or --apply is required without --check")
-    sys.exit(repair(args.lumen, args.chromium, args.ref, args.out, args.apply))
+    sys.exit(repair(args.lumen, args.chromium, args.ref, args.out, args.apply,
+                    args.jobs))
 
 
 if __name__ == "__main__":

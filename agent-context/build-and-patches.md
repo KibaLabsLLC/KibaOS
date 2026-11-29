@@ -86,11 +86,19 @@
    deleted runs that held an include are put back, so Lumen's own edits
    between those blocks survive. The manifests stay for the bootstrap, which
    has no mirror, and for pinning a revision a moved mirror no longer
-   carries. Both tools run before ninja, in the package build too, and a
-   header whose includes are still missing fails its first user on
+   carries. `ci/repair-tree.sh` is the entry point the package build and both
+   warm-checkout wrappers run: it walks every directory and every nested DEPS
+   checkout and runs the vendored-subtree and source restores, the include
+   manifests and sweep, the GN repairs and, with a mirror, the deleted
+   `import()` targets in the order where no stage undoes another, so a class
+   found anywhere is repaired everywhere in one pass. `--report-only` lists
+   what it would do and `--strict` fails on a stage it cannot finish. A header
+   whose includes are still missing fails its first user on
    `ABSL_NAMESPACE_BEGIN` or on a protobuf type (see the
    `abseil-cpp` section below), and partition_alloc's own `check.cc` on
-   `CheckError` and `PA_BUILDFLAG`.
+   `CheckError` and `PA_BUILDFLAG`. The source check runs first because it
+   restores from HEAD and would throw away an include repaired before it, and
+   the GN repairs run last for the same reason.
 3. **Patch series** — the patches in `patches/SERIES` are applied to the
    Lumen tree. `ci/verify-patch-series.sh` and `ci/refresh-bootstrap-series.sh`
    manage this; the series is the integration contract between the two repos.
@@ -143,8 +151,9 @@ Full builds need Docker, ~15 GB free space, and Linux.
   `utf8_iter`'s seven `.rs` files, so the crate failed at target 1763 of 27921
   on `str.rs`, `basic.rs`, `handler.rs` and `macros.rs`. `0181`, `0182`
   and `0185` predate that and stand as written. The `chromiumos-ash` package
-  build runs the tool with `--apply` immediately before `gn gen`, so a crate
-  the series does not name is refilled from its vendored tree on every build;
+  build runs it, through `ci/repair-tree.sh`, immediately before `gn gen`, so
+  a crate the series does not name is refilled from its vendored tree on every
+  build;
   `0186` declares itoa and ryu for trees built without `ci/` beside them.
 - `patches/generated/` holds machine-produced content. Do not hand-edit it;
   regenerate via CI tooling instead.

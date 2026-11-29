@@ -59,6 +59,33 @@ verify-patch-series.sh checks that the pinned Chromium source and patches/SERIES
 describe the same tree. The package smoke scripts check PKGBUILD, .SRCINFO,
 dependencies, and package contents.
 
+## Repairing an imported tree
+
+~~~bash
+ci/repair-tree.sh --tree /path/to/chromium/src \
+  --chromium /path/to/chromium-mirror \
+  --ref "$(tr -d '[:space:]' < pins/chromium.sha)"
+~~~
+
+The Lumen source import removed content in several independent ways, and each
+one surfaces as a build failure far from the file that lost it: deleted include
+lines, emptied files the build needs whole, tracked files truncated after the
+sync, stripped GN value lines and emptied or short rust crate lists, and
+deleted `import()` targets. `ci/repair-tree.sh` is the one entry point: it
+walks every directory and every nested DEPS checkout and runs each repair in
+the order where no stage undoes another. The package build and the
+warm-checkout wrappers all call it, so a class is repaired on every path into
+the build. `--report-only` names what it would do and writes nothing, and
+`--strict` fails on a stage it cannot finish (the source check and the
+vendored subtrees warn otherwise). Pass the same mirror the build uses: the GN
+aligner and the include sweep read upstream content, and a later pass without
+it cannot repeat their repairs.
+
+The GN repair discovers and repairs on separate threads: one thread walks the
+tree and classifies files as it reaches them, and `--jobs` workers repair what
+it finds while the walk continues (default: up to 8). Every repair touches
+only its own file, so the result does not depend on the worker count.
+
 ## Installer and ISO checks
 
 ~~~bash

@@ -57,6 +57,13 @@ the tree legitimately has none.
 Checkouts are the tree itself plus every DEPS dependency checkout nested inside
 it, since each carries its own .git and can be truncated independently.
 
+--skip-gn leaves GN files alone. They belong to ci/repair-pruned-gn.py, which
+reads them, and its repair needs upstream content: a run with a mirror repairs
+a GN file and a later run without one restores it from HEAD, which holds the
+import's broken copy, and cannot repeat the repair. So a caller with no mirror
+passes --skip-gn and lets the GN tool report what it cannot align instead of
+reverting a repair to damage.
+
 Report only unless --apply is given: the build tree is expensive to recreate,
 so the list is printed first and nothing is written before it is read.
 """
@@ -209,9 +216,10 @@ def hollow_sources(tree, max_depth):
     return sorted(hollow)
 
 
-def scan(tree, patched, max_depth):
+def scan(tree, patched, max_depth, skip_gn=False):
     """Classify what differs from HEAD in every checkout under the tree."""
     damaged, pruned, chrome, patched_hits, added, other = [], 0, [], [], 0, []
+    gn_owned = []
     checkouts = find_checkouts(tree, max_depth)
     if not checkouts:
         return None
@@ -240,12 +248,16 @@ def scan(tree, patched, max_depth):
             if shown in patched or rel in patched:
                 patched_hits.append(shown)
                 continue
+            if skip_gn and rel.rsplit(".", 1)[-1] in ("gn", "gni"):
+                gn_owned.append(shown)
+                continue
             full = os.path.join(checkout, rel)
             if not os.path.isfile(full):
                 other.append("differs but is not a regular file: %s" % shown)
                 continue
             damaged.append((checkout, rel, shown))
-    return checkouts, damaged, pruned, chrome, patched_hits, added, other
+    return (checkouts, damaged, pruned, chrome, patched_hits, added, other,
+            gn_owned)
 
 
 def restore(checkout, rel):
@@ -405,6 +417,11 @@ def main():
                          "directory from HEAD, deletions included, then "
                          "re-apply the series' hunks under it (reports unless "
                          "--apply is given)")
+    ap.add_argument("--skip-gn", action="store_true",
+                    help="never restore GN files from HEAD: "
+                         "ci/repair-pruned-gn.py reads them, and without a "
+                         "mirror a restore here would undo a repair that can "
+                         "only be repeated from upstream")
     args = ap.parse_args()
 
     tree = os.path.abspath(args.tree)
@@ -429,17 +446,21 @@ def main():
               file=sys.stderr)
         return 2
 
-    scanned = scan(tree, patched, args.max_depth)
+    scanned = scan(tree, patched, args.max_depth, args.skip_gn)
     if scanned is None:
         print(PREFIX + "no git checkouts under %s, nothing to check" % tree,
               file=sys.stderr)
         return 1
-    checkouts, damaged, pruned, chrome, patched_hits, added, other = scanned
+    (checkouts, damaged, pruned, chrome, patched_hits, added, other,
+     gn_owned) = scanned
 
     print(PREFIX + "%d checkout(s), %d damaged, %d patched, %d pruned, "
           "%d added, %d under chrome/"
           % (len(checkouts), len(damaged), len(patched_hits), pruned, added,
              len(chrome)))
+    if gn_owned:
+        print(PREFIX + "%d GN file(s) left to ci/repair-pruned-gn.py, which "
+                       "reads them" % len(gn_owned))
 
     if chrome and not args.quiet_chrome:
         for shown in chrome:
