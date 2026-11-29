@@ -46,6 +46,13 @@ name is refilled on every build; --apply needs no --out, and --chromium/--ref
 stay optional because the vendored tree supplies both lists (a mirror only
 makes `inputs` match upstream's exactly).
 
+Nothing here lists every file it touches. A pruner that stripped a thousand
+GN files leaves a report nobody reads to the end, while the one line that
+matters scrolls away. A run therefore draws a spinner while it walks, an
+ASCII bar while it classifies and repairs, names a sample of the paths it
+changed or could not change, and counts the rest. A redirected stream gets the
+counts and the sample with no animation, so a build log stays readable.
+
 Requires python3 (>= 3.8) and git.
 """
 import argparse
@@ -57,9 +64,75 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 RUST_FILE_RE = re.compile(r"^third_party/rust/[^/]+/v[^/]+/BUILD\.gn$")
 VENDOR_URL = "//third_party/rust/chromium_crates_io/vendor"
+# How many paths a run names before counting the rest. The count is what a
+# builder acts on; a list longer than a screen is not read at all.
+SHOWN = 10
+BAR_WIDTH = 34
+# npm's spinner in the ASCII it falls back to where braille is not drawn,
+# which is also the console this runs on most often.
+SPINNER = "|/-\\"
+SPIN_LIMIT = 56
+SPIN_EVERY = 128
+PREFIX = "==> gn-repair: "
+
+
+class Progress:
+    """The one line a run draws while it works, and nothing in a log.
+
+    A terminal gets the animation and the summary; a redirected stream gets
+    the summary only. Either way the run says the same thing at the end, so a
+    build log still holds the counts, the sample of paths and the failures.
+    """
+
+    def __init__(self, stream=None):
+        self.stream = stream if stream is not None else sys.stdout
+        self.live = self.stream.isatty()
+        self.width = 0
+        self.frame = 0
+        self.since = time.monotonic()
+
+    def spin(self, text):
+        if not self.live:
+            return
+        self.frame += 1
+        self._draw("%s %s (%ds)"
+                   % (SPINNER[(self.frame - 1) % len(SPINNER)],
+                      text[:SPIN_LIMIT], time.monotonic() - self.since))
+
+    def bar(self, done, total, text):
+        if not self.live:
+            return
+        filled = 0 if not total else BAR_WIDTH * done // total
+        self._draw("[%s%s] %d/%d %s"
+                   % ("#" * filled, "-" * (BAR_WIDTH - filled), done, total,
+                      text[:SPIN_LIMIT]))
+
+    def step(self, number, total, text):
+        """A bar when the total is known, a spinner when it is not."""
+        if total:
+            self.bar(number, total, text)
+        else:
+            self.spin("%s %d" % (text, number))
+
+    def _draw(self, line):
+        full = PREFIX + line
+        pad = " " * max(0, self.width - len(full))
+        self.stream.write("\r" + full + pad)
+        self.stream.flush()
+        self.width = len(full)
+
+    def done(self, text=None):
+        """Clear the line, then say the one line that stays in the log."""
+        if self.live and self.width:
+            self.stream.write("\r" + " " * self.width + "\r")
+            self.stream.flush()
+            self.width = 0
+        if text is not None:
+            print(PREFIX + text, flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -386,6 +459,16 @@ def iter_gn_files(root):
                 yield rel.replace(os.sep, "/")
 
 
+def count_gn_files(root, match=None):
+    """How many files inspect_many will classify, for the progress bar.
+
+    Worth one extra walk: the walk is a fraction of a second against a parse
+    of every file, and a bar needs a total to move against.
+    """
+    return sum(1 for rel in iter_gn_files(root)
+               if match is None or match.match(rel))
+
+
 def inspect_file(root, rel, chromium=None, ref=None, overlay=None,
                  rust_lists=True):
     """(read error, parse error, rust list keys) for one GN file.
@@ -486,11 +569,14 @@ def new_pool(procs):
         return None
 
 
-def scan_tree(root, overlay=None, procs=1, pool=None):
+def scan_tree(root, overlay=None, procs=1, pool=None, progress=None, total=0):
     """Parse every .gn/.gni under root; return {relpath: first error}."""
     broken = {}
-    for rel, read_err, parse_err, _keys in inspect_many(
-            root, overlay=overlay, rust_lists=False, procs=procs, pool=pool):
+    for number, (rel, read_err, parse_err, _keys) in enumerate(inspect_many(
+            root, overlay=overlay, rust_lists=False, procs=procs,
+            pool=pool), 1):
+        if progress is not None and number % SPIN_EVERY == 0:
+            progress.step(number, total, "scanning")
         if read_err:
             broken[rel] = read_err
         elif parse_err:
@@ -541,7 +627,7 @@ def resolve_import_path(import_path, cur_rel):
     return os.path.normpath(os.path.join(d, import_path)) if d else import_path
 
 
-def missing_imports(root):
+def missing_imports(root, progress=None):
     """Return {missing relpath: [importer relpaths]} for every import() argument
     that does not exist locally. Import paths containing GN variables cannot
     be resolved statically and are skipped."""
@@ -552,7 +638,10 @@ def missing_imports(root):
             if f.endswith(".gn") or f.endswith(".gni"):
                 present.add(os.path.relpath(os.path.join(dirpath, f), root))
     missing = {}
-    for rel in sorted(present):
+    for number, rel in enumerate(sorted(present), 1):
+        if progress is not None and number % SPIN_EVERY == 0:
+            progress.spin("reading imports: %d/%d file(s)"
+                          % (number, len(present)))
         try:
             with open(os.path.join(root, rel), encoding="utf-8",
                       errors="replace") as fh:
@@ -568,7 +657,7 @@ def missing_imports(root):
     return missing
 
 
-def verify_imports(lumen, chromium, ref):
+def verify_imports(lumen, chromium, ref, progress):
     """Restore pruned importable GN files from upstream at ref.
 
     Files that upstream does not carry (DEPS-managed trees supplied by
@@ -577,8 +666,9 @@ def verify_imports(lumen, chromium, ref):
     in the upstream tree is restored, and only when it parses. Returns 0:
     the report is the deliverable, the authoritative validation is GN itself
     at build time."""
-    missing = missing_imports(lumen)
+    missing = missing_imports(lumen, progress)
     restores, deferred = [], {}
+    progress.done()
     for rel in sorted(missing):
         up = upstream_show(chromium, ref, rel) if chromium and ref else None
         if up is not None and parses(up)[0]:
@@ -592,12 +682,16 @@ def verify_imports(lumen, chromium, ref):
     for rel, who in sorted(missing_imports(lumen).items()):
         if rel not in missing:
             deferred.setdefault(rel, who)
-    for rel in sorted(restores):
+    for rel in sorted(restores)[:SHOWN]:
         print("restored import %s from upstream %s" % (rel, ref))
-    for rel in sorted(deferred):
+    if len(restores) > SHOWN:
+        print("... and %d more import(s) restored" % (len(restores) - SHOWN))
+    for rel in sorted(deferred)[:SHOWN]:
         print("deferred import %s (imported by %s): DEPS-managed, "
               "hook-generated, or dynamic" %
               (rel, ", ".join(deferred[rel][:4])))
+    if len(deferred) > SHOWN:
+        print("... and %d more import(s) deferred" % (len(deferred) - SHOWN))
     print("summary: %d missing imports, %d restored, %d deferred" %
           (len(missing), len(restores), len(deferred)))
     return 0
@@ -974,7 +1068,7 @@ def rust_list_gaps(lumen, lines, up_text):
 
 
 def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None, procs=1,
-                    pool=None):
+                    pool=None, progress=None):
     """{relpath: [key, ...]} for rust crate lists that can be refilled.
 
     These files parse, so scan_tree cannot see them; they fail at compile time
@@ -984,9 +1078,14 @@ def scan_rust_lists(lumen, chromium=None, ref=None, overlay=None, procs=1,
     crate whose upstream `inputs` are empty stays quiet.
     """
     found = {}
+    seen = 0
     for rel, _read_err, _parse_err, keys in inspect_many(
             lumen, chromium, ref, overlay, procs=procs, pool=pool,
             match=RUST_FILE_RE):
+        seen += 1
+        if progress is not None and seen % SPIN_EVERY == 0:
+            progress.spin("checking rust crate lists: %d file(s), %d to "
+                          "refill" % (seen, len(found)))
         if keys:
             found[rel] = keys
     return found
@@ -1233,19 +1332,31 @@ def repair_generic_file(lumen, relpath, up_text, err_msg=None):
 # Driver
 # ---------------------------------------------------------------------------
 
-def check_only(lumen, overlay=None, chromium=None, ref=None, procs=1):
+def check_only(lumen, overlay=None, chromium=None, ref=None, procs=1,
+               progress=None):
+    total = count_gn_files(lumen)
     pool = new_pool(procs)
     try:
-        broken = scan_tree(lumen, overlay, procs, pool)
-        pruned = scan_rust_lists(lumen, chromium, ref, overlay, procs, pool)
+        broken = scan_tree(lumen, overlay, procs, pool, progress, total)
+        progress.done()
+        pruned = scan_rust_lists(lumen, chromium, ref, overlay, procs, pool,
+                                 progress)
     finally:
         if pool is not None:
             pool.shutdown()
-    for rel in sorted(broken):
+    progress.done()
+    # The paths are a sample of the counts: a file the pruner broke is silent
+    # until gn or rustc reaches it, and the log is read for the first failure.
+    for rel in sorted(broken)[:SHOWN]:
         print("BROKEN %s: %s" % (rel, broken[rel]))
-    for rel in sorted(pruned):
+    if len(broken) > SHOWN:
+        print("... and %d more broken file(s)" % (len(broken) - SHOWN))
+    for rel in sorted(pruned)[:SHOWN]:
         print("INCOMPLETE %s: %s list(s) can be refilled"
               % (rel, ", ".join(pruned[rel])))
+    if len(pruned) > SHOWN:
+        print("... and %d more file(s) with incomplete rust lists"
+              % (len(pruned) - SHOWN))
     print("%d broken, %d with incomplete rust lists" % (len(broken), len(pruned)))
     return 1 if broken or pruned else 0
 
@@ -1292,7 +1403,7 @@ def repair_one(lumen, rel, err_msg, chromium, ref, out_dir, apply):
 
 
 def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
-           procs=1):
+           procs=1, progress=None):
     """Repair into out_dir for the caller to overlay, or in place with apply.
 
     Discovery and repair run on separate threads: one thread walks the tree and
@@ -1304,6 +1415,7 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
     sides interleave, only on how long the pass takes.
     """
     pool = new_pool(procs)
+    total = count_gn_files(lumen)
     findings = queue.Queue(maxsize=max(2, jobs * 2))
     lock = threading.Lock()
     repaired, unrepaired, skipped = [], [], []
@@ -1317,8 +1429,12 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
     def discover():
         broken = pruned = 0
         try:
-            for rel, read_err, parse_err, keys in inspect_many(
-                    lumen, chromium, ref, procs=procs, pool=pool):
+            for number, (rel, read_err, parse_err, keys) in enumerate(
+                    inspect_many(lumen, chromium, ref, procs=procs,
+                                 pool=pool), 1):
+                if progress is not None and number % SPIN_EVERY == 0:
+                    progress.step(number, total,
+                                 "checking: %d repaired" % len(repaired))
                 err = read_err or parse_err
                 if not err and not keys:
                     continue
@@ -1330,12 +1446,17 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
         except BaseException as error:  # a failed walk must not hang workers
             discovery_error.append(error)
         finally:
+            if progress is not None:
+                progress.done()
             say("scanned: %d broken files, %d with incomplete rust lists"
                 % (broken, pruned))
             for _ in range(jobs):
                 findings.put(done)
 
     def worker():
+        # Workers record no lines of their own: with a thousand findings they
+        # are the wall of text this exists to remove, and the main thread
+        # names what failed once every worker has stopped.
         while True:
             item = findings.get()
             if item is done:
@@ -1351,15 +1472,11 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
                                                           error)
             with lock:
                 if status == "skipped":
-                    skipped.append(rel)
-                    print("SKIPPED %s: %s" % (rel, note))
+                    skipped.append((rel, note))
                 elif status == "unrepaired":
-                    unrepaired.append(rel)
-                    print("UNREPAIRED %s: %s" % (rel, note))
+                    unrepaired.append((rel, note))
                 else:
                     repaired.append(rel)
-                    print("%s %s (%s)" % ("UNCHANGED" if status == "unchanged"
-                                          else "REPAIRED", rel, note))
 
     scanner = threading.Thread(target=discover, name="repair-discovery",
                                daemon=True)
@@ -1371,6 +1488,7 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
     scanner.join()
     for thread in workers:
         thread.join()
+    progress.done()
     if discovery_error:
         print("error: discovery stopped: %s" % discovery_error[0],
               file=sys.stderr)
@@ -1378,22 +1496,36 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
             pool.shutdown()
         return 2
 
+    for rel, note in skipped[:SHOWN]:
+        print("SKIPPED %s: %s" % (rel, note))
+    if len(skipped) > SHOWN:
+        print("... and %d more skipped file(s)" % (len(skipped) - SHOWN))
+    for rel, note in unrepaired[:SHOWN]:
+        print("UNREPAIRED %s: %s" % (rel, note))
+    if len(unrepaired) > SHOWN:
+        print("... and %d more unrepaired file(s)" % (len(unrepaired) - SHOWN))
+
     overlay = None if apply else out_dir
-    remaining = scan_tree(lumen, overlay, procs, pool)
+    remaining = scan_tree(lumen, overlay, procs, pool, progress, total)
+    progress.done()
     # A file skipped above is reported, not repaired: without a mirror it is
     # gn's to reject, so it must not fail a build that would otherwise finish.
-    for rel in skipped:
+    for rel, _note in skipped:
         remaining.pop(rel, None)
     for rel, keys in scan_rust_lists(lumen, chromium, ref, overlay, procs,
-                                     pool).items():
+                                     pool, progress).items():
         remaining.setdefault(rel, "emptied %s lists" % ", ".join(keys))
+    progress.done()
     if pool is not None:
         pool.shutdown()
     print("summary: %d repaired, %d unrepaired, %d skipped, "
           "%d files still broken"
           % (len(repaired), len(unrepaired), len(skipped), len(remaining)))
-    for rel in sorted(remaining):
+    for rel in sorted(remaining)[:SHOWN]:
         print("STILL BROKEN %s: %s" % (rel, remaining[rel]))
+    if len(remaining) > SHOWN:
+        print("... and %d more file(s) still broken"
+              % (len(remaining) - SHOWN))
     return 0 if not remaining else 2
 
 
@@ -1436,10 +1568,11 @@ def main():
         for req in ("chromium", "ref"):
             if not getattr(args, req):
                 ap.error("--%s is required with --verify-imports" % req)
-        sys.exit(verify_imports(args.lumen, args.chromium, args.ref))
+        sys.exit(verify_imports(args.lumen, args.chromium, args.ref,
+                               Progress()))
     if args.check:
         sys.exit(check_only(args.lumen, args.overlay, args.chromium, args.ref,
-                            args.discovery_procs))
+                            args.discovery_procs, Progress()))
     if args.apply and args.out:
         ap.error("--apply and --out are mutually exclusive")
     if bool(args.chromium) != bool(args.ref):
@@ -1447,7 +1580,7 @@ def main():
     if not args.apply and not args.out:
         ap.error("--out or --apply is required without --check")
     sys.exit(repair(args.lumen, args.chromium, args.ref, args.out, args.apply,
-                    args.jobs, args.discovery_procs))
+                    args.jobs, args.discovery_procs, Progress()))
 
 
 if __name__ == "__main__":

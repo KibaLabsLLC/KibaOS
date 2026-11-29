@@ -103,6 +103,14 @@ file that lost include blocks gets them back exactly where `--generate` would
 have recorded them. The manifests stay for a tree built without a mirror, and
 for pinning a revision the mirror has moved past.
 
+The repair is quiet while it works. A bad import strips thousands of lines
+across hundreds of files, so naming every one of them buries the error that
+stops the build instead of pointing at it. A terminal gets a spinner while the
+manifests are placed and an ASCII bar while the files are written, and a
+report names a sample of the affected paths and counts the rest. A redirected
+stream gets the sample and the summary with no animation, because a carriage
+return redrawn into a file bakes every frame into one long line.
+
 Report unless --apply is given, like ci/restore-truncated-sources.py: the
 build tree is expensive to recreate, so the list comes first.
 """
@@ -114,6 +122,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 PREFIX = "==> imported-includes: "
 MANIFEST_SUFFIX = "-includes.json"
@@ -123,6 +132,70 @@ SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
                ".inc", ".mm", ".m"}
 SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
               "__pycache__"}
+# How many paths a report names before counting the rest. The count is what a
+# builder acts on; a list longer than a screen is not read at all.
+SHOWN = 10
+BAR_WIDTH = 34
+# npm's spinner in the ASCII it falls back to where braille is not drawn,
+# which is also the console this runs on most often.
+SPINNER = "|/-\\"
+SPIN_LIMIT = 56
+SPIN_EVERY = 64
+
+
+class Progress:
+    """The one line the repair draws while it works, and nothing in a log.
+
+    A terminal gets the animation and the summary; a redirected stream gets
+    the summary only. Either way the tool says the same thing at the end, so
+    a build log still holds the counts, the sample of paths and the failures.
+    """
+
+    def __init__(self, stream=None):
+        self.stream = stream if stream is not None else sys.stdout
+        self.live = self.stream.isatty()
+        self.width = 0
+        self.frame = 0
+        self.since = time.monotonic()
+
+    def spin(self, text):
+        if not self.live:
+            return
+        self.frame += 1
+        self._draw("%s %s (%ds)"
+                   % (SPINNER[(self.frame - 1) % len(SPINNER)],
+                      text[:SPIN_LIMIT], time.monotonic() - self.since))
+
+    def bar(self, done, total, text):
+        if not self.live:
+            return
+        filled = 0 if not total else BAR_WIDTH * done // total
+        self._draw("[%s%s] %d/%d %s"
+                   % ("#" * filled, "-" * (BAR_WIDTH - filled), done, total,
+                      text[:SPIN_LIMIT]))
+
+    def step(self, number, total, text):
+        """A bar when the total is known, a spinner when it is not."""
+        if total:
+            self.bar(number, total, text)
+        else:
+            self.spin("%s %d" % (text, number))
+
+    def _draw(self, line):
+        full = PREFIX + line
+        pad = " " * max(0, self.width - len(full))
+        self.stream.write("\r" + full + pad)
+        self.stream.flush()
+        self.width = len(full)
+
+    def done(self, text=None):
+        """Clear the line, then say the one line that stays in the log."""
+        if self.live and self.width:
+            self.stream.write("\r" + " " * self.width + "\r")
+            self.stream.flush()
+            self.width = 0
+        if text is not None:
+            print(PREFIX + text, flush=True)
 
 
 def default_manifests():
@@ -418,7 +491,7 @@ def write_manifest(path, manifest):
         fh.write("\n".join(out) + "\n")
 
 
-def restore_manifest(tree, manifest, apply_restore):
+def restore_manifest(tree, manifest, apply_restore, progress):
     """Report or restore one manifest's includes; the process exit status."""
     directory = manifest["directory"]
     include = include_matcher(manifest)
@@ -432,7 +505,10 @@ def restore_manifest(tree, manifest, apply_restore):
 
     absent = 0
     pending = []
-    for name in sorted(files):
+    for number, name in enumerate(sorted(files), 1):
+        if number % SPIN_EVERY == 0:
+            progress.spin("%s: checking %d/%d file(s)"
+                          % (directory, number, len(files)))
         if os.path.isabs(name) or ".." in name.split("/"):
             fail("the manifest names a path outside the tree: %s" % name)
             return 2
@@ -444,17 +520,26 @@ def restore_manifest(tree, manifest, apply_restore):
         inserted, unresolved = place(lines, files[name])
         if inserted or unresolved:
             pending.append((name, lines, inserted, unresolved))
+    progress.done()
 
     restored = sum(len(inserted) for _, _, inserted, _ in pending)
     if not pending:
         say("every include in the manifest is already there (%d file(s) "
             "listed, %d not in this tree)" % (len(files), absent))
         return 0
-    for name, _, inserted, unresolved in pending:
+    # The count is the report; the paths are a sample of it, because a file
+    # that lost its includes never announces itself and the list is not what
+    # a builder reads. Blocks with nowhere to go are failures, and stay named.
+    for name, _, inserted, unresolved in pending[:SHOWN]:
         say("missing %d: %s" % (len(inserted), name))
-        for line in inserted:
-            say("  " + line.rstrip())
         for line in unresolved:
+            say("  cannot place " + line)
+    if len(pending) > SHOWN:
+        say("... and %d more file(s) with missing includes"
+            % (len(pending) - SHOWN))
+        unplaced = [line for _, _, _, lost_lines in pending[SHOWN:]
+                    for line in lost_lines]
+        for line in unplaced:
             say("  cannot place " + line)
     if not apply_restore:
         say("%d include line(s) missing from %d file(s); rerun with --apply "
@@ -464,7 +549,8 @@ def restore_manifest(tree, manifest, apply_restore):
     failed = 0
     unresolved = 0
     lost = 0
-    for name, lines, _, unplaced in pending:
+    for number, (name, lines, _, unplaced) in enumerate(pending, 1):
+        progress.bar(number, len(pending), directory + ": restoring")
         path = os.path.join(tree, directory, name)
         try:
             with open(path, "w", encoding="utf-8", errors="replace",
@@ -472,6 +558,7 @@ def restore_manifest(tree, manifest, apply_restore):
                 fh.writelines(lines)
         except OSError as error:
             failed += 1
+            progress.done()
             fail("could not write %s: %s" % (name, error))
             continue
         # Verify the write instead of trusting it: the restore, run over the
@@ -494,10 +581,12 @@ def restore_manifest(tree, manifest, apply_restore):
         for line in unplaced:
             fail("cannot place " + line + " in " + name)
     if failed or lost or unresolved:
+        progress.done()
         fail("repair incomplete: %d file(s) not written, %d missing includes, "
              "%d block(s) without a home; the build would fail on these "
              "headers" % (failed, lost, unresolved))
         return 1
+    progress.done()
     say("restored %d include line(s) in %d file(s)%s"
         % (restored, len(pending),
            "; %d manifest file(s) are not in this tree" % absent
@@ -549,7 +638,7 @@ def read_blobs(chromium, shas):
         proc.wait()
 
 
-def sweep(tree, chromium, ref, include, apply_restore):
+def sweep(tree, chromium, ref, include, apply_restore, progress):
     """Repair every file in the tree, in any directory, from the mirror.
 
     The import deleted whole lines wherever it ran, so a file it stripped is
@@ -563,11 +652,16 @@ def sweep(tree, chromium, ref, include, apply_restore):
     """
     upstream = mirror_tree(chromium, ref)
     candidates = []
+    walked = 0
     for dirpath, dirnames, filenames in os.walk(tree):
         dirnames[:] = sorted(d for d in dirnames if d not in SWEEP_SKIP)
         for name in sorted(filenames):
             if os.path.splitext(name)[1] not in SOURCE_EXTS:
                 continue
+            walked += 1
+            if walked % 512 == 0:
+                progress.spin("sweep: %d source file(s) read, %d differ"
+                              % (walked, len(candidates)))
             full = os.path.join(dirpath, name)
             if os.path.islink(full):
                 continue
@@ -586,12 +680,14 @@ def sweep(tree, chromium, ref, include, apply_restore):
     def say(text):
         print(PREFIX + "sweep: " + text)
 
+    progress.done()
     say("%d source file(s) differ from %s at %s"
         % (len(candidates), chromium, ref))
     pending = []
-    for (rel, _), (_, blob) in zip(candidates,
-                                   read_blobs(chromium, [c[1] for c in
-                                                         candidates])):
+    for number, ((rel, _), (_, blob)) in enumerate(
+            zip(candidates,
+                read_blobs(chromium, [c[1] for c in candidates])), 1):
+        progress.bar(number, len(candidates), "sweep: comparing")
         base_lines = blob.decode("utf-8", "replace").splitlines(True)
         tree_lines = read_lines(os.path.join(tree, rel))
         hunks, _ = file_hunks(base_lines, tree_lines, include)
@@ -602,15 +698,20 @@ def sweep(tree, chromium, ref, include, apply_restore):
         if inserted or unresolved:
             pending.append((rel, lines, inserted, unresolved, hunks))
 
+    progress.done()
     restored = sum(len(inserted) for _, _, inserted, _, _ in pending)
     if not pending:
         say("every include the import took is already back")
         return 0
-    for rel, _, inserted, unresolved, _ in pending:
+    for rel, _, inserted, unresolved, _ in pending[:SHOWN]:
         say("missing %d: %s" % (len(inserted), rel))
-        for line in inserted:
-            say("  " + line.rstrip())
         for line in unresolved:
+            say("  cannot place " + line)
+    if len(pending) > SHOWN:
+        say("... and %d more file(s) with missing includes"
+            % (len(pending) - SHOWN))
+        for line in [line for rel, _, _, lost_lines, _ in pending[SHOWN:]
+                     for line in lost_lines]:
             say("  cannot place " + line)
     if not apply_restore:
         say("%d include line(s) missing from %d file(s); rerun with --apply "
@@ -618,7 +719,8 @@ def sweep(tree, chromium, ref, include, apply_restore):
         return 1
 
     failed = unresolved = 0
-    for rel, lines, _, unplaced, hunks in pending:
+    for number, (rel, lines, _, unplaced, hunks) in enumerate(pending, 1):
+        progress.bar(number, len(pending), "sweep: restoring")
         path = os.path.join(tree, rel)
         try:
             with open(path, "w", encoding="utf-8", errors="replace",
@@ -626,6 +728,7 @@ def sweep(tree, chromium, ref, include, apply_restore):
                 fh.writelines(lines)
         except OSError as error:
             failed += 1
+            progress.done()
             print("error: sweep: could not write %s: %s" % (rel, error),
                   file=sys.stderr)
             continue
@@ -641,10 +744,12 @@ def sweep(tree, chromium, ref, include, apply_restore):
             print("error: sweep: cannot place " + line + " in " + rel,
                   file=sys.stderr)
     if failed or unresolved:
+        progress.done()
         print("error: sweep: repair incomplete: %d file(s) not written, "
               "%d block(s) without a home" % (failed, unresolved),
               file=sys.stderr)
         return 1
+    progress.done()
     say("restored %d include line(s) in %d file(s)"
         % (restored, len(pending)))
     return 0
@@ -761,13 +866,15 @@ def main():
             print("error: --include-pattern is not usable: %s" % error,
                   file=sys.stderr)
             return 2
-        return sweep(tree, args.chromium, args.ref, include, args.apply)
+        return sweep(tree, args.chromium, args.ref, include, args.apply,
+                     Progress())
 
     paths = args.manifest or default_manifests()
     if not paths:
         print("error: no *%s found; nothing to restore" % MANIFEST_SUFFIX,
               file=sys.stderr)
         return 2
+    progress = Progress()
     status = 0
     for path in paths:
         try:
@@ -776,7 +883,8 @@ def main():
             print("error: cannot read %s: %s" % (path, error),
                   file=sys.stderr)
             return 2
-        status = max(status, restore_manifest(tree, manifest, args.apply))
+        status = max(status, restore_manifest(tree, manifest, args.apply,
+                                             progress))
     return status
 
 
