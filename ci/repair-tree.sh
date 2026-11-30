@@ -244,7 +244,7 @@ command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v git >/dev/null 2>&1 || die "git is required"
 
 for tool in restore-truncated-sources.py restore-imported-includes.py \
-        restore-missing-includes.py repair-pruned-gn.py; do
+        restore-missing-includes.py repair-pruned-gn.py mirror_warm.py; do
     [[ -r ${script_dir}/${tool} ]] || die "missing ${script_dir}/${tool}"
 done
 

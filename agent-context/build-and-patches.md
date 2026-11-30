@@ -122,13 +122,15 @@
    deleted runs that held an include are put back, so Lumen's own edits
    between those blocks survive. A blobless mirror answers a file it has never
    fetched with one server round trip of its own, which on a damaged checkout
-   is thousands of them, so the sweep first asks for the pinned tree's
-   source-sized blobs in one filtered fetch (`blob:limit=64k`, recorded beside
-   the mirror so a cached clone is not fetched again) and reads them from
-   disk; a file above the limit still arrives the one time it is read, and a
-   file whose include lines are all still there is skipped before the diff. The manifests stay for the bootstrap, which
-   has no mirror, and for pinning a revision a moved mirror no longer
-   carries. `ci/repair-tree.sh` is the entry point the package build and both
+   is thousands of them, so the sweep, the missing-header restore and both GN
+   stages first ask for the pinned tree's source-sized blobs in one filtered
+   fetch (`blob:limit=64k`) and read them from disk. The ref that fetch warmed
+   is recorded beside the mirror, which every one of those stages shares, so
+   the stages after the first and a cached clone read it from disk rather than
+   fetching again; a file above the limit still arrives the one time it is
+   read, and a file whose include lines are all still there is skipped before
+   the diff. The manifests stay for the bootstrap, which has no mirror, and
+   for pinning a revision a moved mirror no longer carries. `ci/repair-tree.sh` is the entry point the package build and both
    warm-checkout wrappers run: it walks every directory and every nested DEPS
    checkout and runs the vendored-subtree and source restores, the include
    manifests and sweep, the GN repairs and, with a mirror, the deleted

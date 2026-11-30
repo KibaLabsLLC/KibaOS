@@ -71,6 +71,8 @@ import sys
 import threading
 import time
 
+from mirror_warm import WARM_BLOB_LIMIT, start_blob_warm
+
 RUST_FILE_RE = re.compile(r"^third_party/rust/[^/]+/v[^/]+/BUILD\.gn$")
 # A dependency can ship the generator's own BUILD.gn template: SwiftShader's
 # llvm-16.0 checkout has scripts/template_BUILD.gn, with %$% substitutions where
@@ -684,7 +686,17 @@ def verify_imports(lumen, chromium, ref, progress):
     in the upstream tree is restored, and only when it parses. Returns 0:
     the report is the deliverable, the authoritative validation is GN itself
     at build time."""
-    missing = missing_imports(lumen, progress)
+    # The mirror is blobless, so an import file it has never fetched is a
+    # server round trip of its own, and the pruner deleted them by the
+    # thousand; the one-pack fetch covers them while the tree is walked.
+    warm = start_blob_warm(chromium, ref)
+    if warm.started:
+        print(PREFIX + "fetching the mirror's source blobs in one pack "
+              "(blob:limit=%s)" % WARM_BLOB_LIMIT, flush=True)
+    try:
+        missing = missing_imports(lumen, progress)
+    finally:
+        warm.finish()
     restores, deferred = [], {}
     progress.done()
     for rel in sorted(missing):
@@ -1446,7 +1458,15 @@ def repair_generic_file(lumen, relpath, up_text, err_msg=None):
 
 def check_only(lumen, overlay=None, chromium=None, ref=None, procs=1,
                progress=None):
+    # The mirror is blobless, so every GN file it has never fetched is a
+    # server round trip of its own; the one-pack fetch covers the whole tree,
+    # and the walk that counts the files runs while the pack arrives.
+    warm = start_blob_warm(chromium, ref)
+    if warm.started:
+        print(PREFIX + "fetching the mirror's source blobs in one pack "
+              "(blob:limit=%s)" % WARM_BLOB_LIMIT, flush=True)
     total = count_gn_files(lumen)
+    warm.finish()
     pool = new_pool(procs)
     try:
         broken = scan_tree(lumen, overlay, procs, pool, progress, total)
@@ -1526,8 +1546,16 @@ def repair(lumen, chromium, ref, out_dir=None, apply=False, jobs=DEFAULT_JOBS,
     touches only its own file, so the result does not depend on how the two
     sides interleave, only on how long the pass takes.
     """
-    pool = new_pool(procs)
+    # The mirror is blobless, so every GN file it has never fetched is a
+    # server round trip of its own; the one-pack fetch covers the whole tree,
+    # and the walk that counts the files runs while the pack arrives.
+    warm = start_blob_warm(chromium, ref)
+    if warm.started:
+        print(PREFIX + "fetching the mirror's source blobs in one pack "
+              "(blob:limit=%s)" % WARM_BLOB_LIMIT, flush=True)
     total = count_gn_files(lumen)
+    warm.finish()
+    pool = new_pool(procs)
     findings = queue.Queue(maxsize=max(2, jobs * 2))
     lock = threading.Lock()
     repaired, unrepaired, skipped = [], [], []

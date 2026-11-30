@@ -145,6 +145,10 @@ import subprocess
 import sys
 import time
 
+# The one-pack warm fetch of the mirror's blobs, shared through the marker it
+# leaves beside the mirror with the other mirror-backed stages of repair-tree.sh.
+from mirror_warm import BlobWarm, WARM_BLOB_LIMIT, start_blob_warm
+
 PREFIX = "==> imported-includes: "
 MANIFEST_SUFFIX = "-includes.json"
 QUOTED_INCLUDE = '^\\s*#\\s*include\\s+"'
@@ -163,13 +167,6 @@ SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
 # cap keeps a very wide machine from opening one file per core at once.
 DEFAULT_JOBS = min(8, os.cpu_count() or 1)
 CHUNK = 256
-# The size the warm fetch asks for in one pack: every normal source file is
-# below it, so the sweep reads the mirror's side locally, and the binaries and
-# generated tables above it stay lazy (there are few, and one is one read).
-WARM_BLOB_LIMIT = "64k"
-# Beside the mirror's git directory: the ref and limit a successful warm fetch
-# brought in, so the run that restores a cached mirror does not fetch again.
-WARM_MARKER = "kibaos-sweep-warm"
 # How many paths a report names before counting the rest. The count is what a
 # builder acts on; a list longer than a screen is not read at all.
 SHOWN = 10
@@ -885,102 +882,6 @@ def compare_chunk(task):
         else:
             out.append(None)
     return out
-
-
-def git_dir(chromium):
-    """The mirror's git directory, wherever its worktree and checkout put it."""
-    proc = subprocess.run(["git", "-C", chromium, "rev-parse",
-                           "--absolute-git-dir"], capture_output=True)
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.decode("utf-8", "replace").strip() or None
-
-
-def promisor_mirror(chromium):
-    """True when the mirror fetches a file's content the first time it reads it."""
-    proc = subprocess.run(["git", "-C", chromium, "config", "--bool",
-                           "remote.origin.promisor"], capture_output=True)
-    return proc.returncode == 0 and proc.stdout.strip() == b"true"
-
-
-class BlobWarm:
-    """The one fetch that gives a blobless mirror its source-sized blobs.
-
-    It starts before the tree is hashed and is finished before the diff, so
-    the download overlaps the scan instead of following it. `finish` is
-    idempotent: the sweep calls it on the way in and again when it leaves, and
-    only the first call waits for the fetch.
-    """
-
-    def __init__(self, proc=None, marker=None, wanted=None):
-        self.proc = proc
-        self.marker = marker
-        self.wanted = wanted
-
-    @property
-    def started(self):
-        return self.proc is not None
-
-    def finish(self):
-        if self.proc is None:
-            return
-        proc, self.proc = self.proc, None
-        _, error = proc.communicate()
-        if proc.returncode != 0:
-            # The tail of git's own message, not the whole transfer's: the
-            # reason is the last fatal: line, and the sweep still runs.
-            lines = [line.strip() for line in
-                     error.decode("utf-8", "replace").splitlines()
-                     if line.strip()]
-            reasons = [line for line in lines
-                       if "fatal:" in line or "error:" in line]
-            detail = reasons[-1] if reasons else (lines[-1] if lines else "")
-            print("warning: sweep: the mirror's source blobs could not be "
-                  "fetched in one pack%s; reading them one at a time"
-                  % (": " + detail if detail else ""), file=sys.stderr)
-            return
-        try:
-            with open(self.marker, "w", encoding="utf-8") as fh:
-                fh.write(self.wanted + "\n")
-        except OSError:
-            pass
-
-
-def start_blob_warm(chromium, ref):
-    """Start the one-pack fetch; an unstarted `BlobWarm` when it is not needed.
-
-    A read of a blob the mirror has never fetched is a whole server round trip
-    of its own, and a damaged checkout has thousands of files to read, which
-    is where the sweep's hour went. One filtered fetch asks for the pinned
-    tree's smaller blobs at once, and the marker keeps a later run -- or the
-    CI job that restores the cached mirror -- from asking a second time. A
-    mirror that already holds every blob (a full clone) is left alone.
-    """
-    if not promisor_mirror(chromium):
-        return BlobWarm()
-    directory = git_dir(chromium)
-    if not directory:
-        return BlobWarm()
-    marker = os.path.join(directory, WARM_MARKER)
-    wanted = "%s %s" % (ref, WARM_BLOB_LIMIT)
-    try:
-        with open(marker, encoding="utf-8") as fh:
-            if fh.read().strip() == wanted:
-                return BlobWarm()
-    except OSError:
-        pass
-    command = ["git", "-C", chromium, "fetch", "--quiet", "--no-tags",
-               "--refetch", "--depth", "1",
-               "--filter=blob:limit=" + WARM_BLOB_LIMIT, "origin", ref]
-    try:
-        return BlobWarm(subprocess.Popen(command, stdout=subprocess.DEVNULL,
-                                         stderr=subprocess.PIPE),
-                        marker, wanted)
-    except OSError as error:
-        print("warning: sweep: cannot fetch the mirror's source blobs in one "
-              "pack (%s); reading them one at a time" % error,
-              file=sys.stderr)
-        return BlobWarm()
 
 
 def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):

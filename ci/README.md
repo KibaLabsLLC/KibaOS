@@ -98,12 +98,13 @@ the pinned tree's entries and no file content, so that the download stays the
 files a repair compares rather than a checkout of Chromium. Reading a blob the
 clone has never fetched is a server round trip of its own -- about a third of
 a second against the Chromium remote, and a damaged checkout needs thousands
--- so the include sweep asks for the pinned tree's source-sized blobs in one
-filtered fetch (`blob:limit=64k`) and records the ref it warmed in the
-mirror's git directory, which the CI cache carries: a later sweep, and the
-job that restores the cache, reads them from disk instead of asking again. A
-file above the limit still arrives the one time it is read, and the other
-mirror-backed stages keep reading lazily. The mirror is Chromium's own tree,
+-- so the mirror-backed stages ask for the pinned tree's source-sized blobs
+in one filtered fetch (`blob:limit=64k`), and the first of them records the
+ref it warmed in the mirror's git directory, which the CI cache carries: the
+include sweep, the missing-header restore and both GN stages share that
+record, so every stage after the first, and the job that restores the cache,
+read them from disk instead of asking again. A file above the limit still
+arrives the one time it is read. The mirror is Chromium's own tree,
 never the tree being repaired: restoring a file from the checkout it sits in
 would put the import's own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
 `KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and

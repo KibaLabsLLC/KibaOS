@@ -51,6 +51,8 @@ import re
 import subprocess
 import sys
 
+from mirror_warm import WARM_BLOB_LIMIT, start_blob_warm
+
 SOURCE_EXTENSIONS = frozenset((
     ".h", ".hh", ".hpp", ".hxx", ".inc", ".ipp",
     ".cc", ".cpp", ".cxx", ".c", ".mm", ".m",
@@ -215,7 +217,19 @@ def main():
                   % args.ref, file=sys.stderr)
             return 2
 
-    queue = collections.deque(missing_includes(tree))
+    # The mirror is blobless, so every header it has never fetched is a server
+    # round trip of its own, and a damaged tree names thousands of them; the
+    # one-pack fetch covers them all while the tree is walked, and the marker
+    # it leaves means the sweep before this stage already made it free.
+    warm = start_blob_warm(args.chromium, args.ref)
+    if warm.started:
+        print("==> restore-missing-includes: fetching the mirror's source "
+              "blobs in one pack (blob:limit=%s)" % WARM_BLOB_LIMIT,
+              flush=True)
+    try:
+        queue = collections.deque(missing_includes(tree))
+    finally:
+        warm.finish()
     pending_keys = set((relfile, include) for relfile, include, _p in queue)
     seen = set()
     restored = []

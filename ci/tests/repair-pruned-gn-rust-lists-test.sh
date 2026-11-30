@@ -543,4 +543,58 @@ python3 "${tool}" --lumen "${lumen}" --out "${work}/no-procs" \
 grep -qF -- '--discovery-procs must be at least 1' "${work}/procs0.log" ||
     fail "--discovery-procs 0 was not refused"
 
+echo "==> --verify-imports warms a blobless mirror in one fetch, and once"
+# The pruner deleted import() targets by the thousand, and the mirror the CI
+# jobs cache carries no blob until one is read: the one-pack fetch gives the
+# stage every source-sized GN file at once, and the marker it leaves means the
+# next stage, and the next run, read them from disk.
+warm_work="${work}/blobless"
+warm_upstream="${warm_work}/upstream"
+warm_mirror="${warm_work}/mirror"
+warm_lumen="${warm_work}/lumen"
+write "${warm_upstream}/BUILD.gn" 'group("root") {}'
+write "${warm_upstream}/tools/imported.gni" 'declare_args() {' \
+    '  imported = 1' '}'
+git -C "${warm_upstream}" init -q
+git -C "${warm_upstream}" add -A
+git -C "${warm_upstream}" -c user.name=t -c user.email=t@example.invalid \
+    commit -qm blobless
+git -C "${warm_upstream}" config uploadpack.allowFilter true
+git clone -q --filter=blob:none --no-checkout --depth 1 \
+    "file://${warm_upstream}" "${warm_mirror}"
+cat >"${warm_work}/upload-pack" <<EOF
+#!/bin/sh
+echo x >> "${warm_work}/calls"
+exec git-upload-pack "\$@"
+EOF
+chmod +x "${warm_work}/upload-pack"
+git -C "${warm_mirror}" config remote.origin.uploadpack \
+    "${warm_work}/upload-pack"
+write "${warm_lumen}/BUILD.gn" 'import("//tools/imported.gni")' \
+    'group("root") {}'
+: >"${warm_work}/calls"
+python3 "${tool}" --lumen "${warm_lumen}" --chromium "${warm_mirror}" \
+    --ref HEAD --verify-imports >"${warm_work}/warm.log" 2>&1 ||
+    fail "--verify-imports against a blobless mirror failed"
+grep -q 'one pack' "${warm_work}/warm.log" ||
+    fail "the import restore did not warm the blobless mirror"
+grep -q 'restored import tools/imported.gni' "${warm_work}/warm.log" ||
+    fail "the import restore did not restore the import target"
+[[ -f ${warm_mirror}/.git/kibaos-sweep-warm ]] ||
+    fail "the warm fetch was not recorded beside the mirror"
+[[ $(wc -l <"${warm_work}/calls") -eq 1 ]] ||
+    fail "the import restore made $(wc -l <"${warm_work}/calls") fetches, not one"
+rm -f "${warm_lumen}/tools/imported.gni"
+: >"${warm_work}/calls"
+python3 "${tool}" --lumen "${warm_lumen}" --chromium "${warm_mirror}" \
+    --ref HEAD --verify-imports >"${warm_work}/warm.log" 2>&1 ||
+    fail "the second blobless import restore failed"
+grep -q 'restored import tools/imported.gni' "${warm_work}/warm.log" ||
+    fail "the second import restore did not restore the target"
+[[ ! -s ${warm_work}/calls ]] ||
+    fail "a recorded warm fetch was made again"
+if grep -q 'one pack' "${warm_work}/warm.log"; then
+    fail "a recorded warm fetch was announced again"
+fi
+
 echo "==> all pruned rust list cases passed"

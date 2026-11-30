@@ -172,4 +172,61 @@ python3 "${tool}" --tree "${tree}" --ref "${ref}" --pinned "${pinned}" \
     --apply >"${log}" 2>&1 || status=$?
 [[ ${status} -eq 2 ]] || fail "--ref alone exited ${status}, expected 2"
 
+echo "==> a blobless mirror is warmed in one fetch, and the record reused"
+# The mirror the CI jobs cache is a blobless clone, so every header it has
+# never fetched is a server round trip of its own. The stage asks for the
+# pinned tree's source-sized blobs in one filtered fetch and records that it
+# did beside the mirror, so the stages after it -- and the next run -- read
+# them from disk.
+blobless="${work}/blobless"
+blobless_upstream="${blobless}/upstream"
+blobless_mirror="${blobless}/mirror"
+blobless_tree="${blobless}/tree"
+write "${blobless_upstream}/BUILD.gn" 'group("root") {}'
+write "${blobless_upstream}/mojo/public/cpp/system/handle.h" '#pragma once'
+write "${blobless_upstream}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    '#include "mojo/public/cpp/system/handle.h"'
+git -C "${blobless_upstream}" init -q
+git -C "${blobless_upstream}" add -A
+git -C "${blobless_upstream}" -c user.name=t -c user.email=t@example.invalid \
+    commit -qm blobless
+git -C "${blobless_upstream}" config uploadpack.allowFilter true
+git clone -q --filter=blob:none --no-checkout --depth 1 \
+    "file://${blobless_upstream}" "${blobless_mirror}"
+cat >"${blobless}/upload-pack" <<EOF
+#!/bin/sh
+echo x >> "${blobless}/calls"
+exec git-upload-pack "\$@"
+EOF
+chmod +x "${blobless}/upload-pack"
+git -C "${blobless_mirror}" config remote.origin.uploadpack \
+    "${blobless}/upload-pack"
+write "${blobless_tree}/BUILD.gn" 'group("root") {}'
+write "${blobless_tree}/mojo/public/cpp/bindings/connector.h" \
+    '#include "mojo/public/cpp/system/handle_signal_tracker.h"'
+: >"${blobless}/calls"
+python3 "${tool}" --tree "${blobless_tree}" --chromium "${blobless_mirror}" \
+    --ref HEAD --apply >"${log}" 2>&1 || fail "the blobless restore failed"
+grep -q 'one pack' "${log}" ||
+    fail "the restore did not warm the blobless mirror"
+grep -qF '2 restored' "${log}" ||
+    fail "the blobless restore did not restore the header and its own include"
+[[ -f ${blobless_mirror}/.git/kibaos-sweep-warm ]] ||
+    fail "the warm fetch was not recorded beside the mirror"
+[[ $(wc -l <"${blobless}/calls") -eq 1 ]] ||
+    fail "the restore made $(wc -l <"${blobless}/calls") fetches, not one"
+rm -f "${blobless_tree}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    "${blobless_tree}/mojo/public/cpp/system/handle.h"
+: >"${blobless}/calls"
+python3 "${tool}" --tree "${blobless_tree}" --chromium "${blobless_mirror}" \
+    --ref HEAD --apply >"${log}" 2>&1 ||
+    fail "the second blobless restore failed"
+grep -qF '2 restored' "${log}" ||
+    fail "the second blobless restore restored nothing"
+[[ ! -s ${blobless}/calls ]] ||
+    fail "a recorded warm fetch was made again"
+if grep -q 'one pack' "${log}"; then
+    fail "a recorded warm fetch was announced again"
+fi
+
 echo "==> all missing include cases passed"
