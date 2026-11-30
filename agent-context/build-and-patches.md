@@ -164,11 +164,12 @@ Full builds need Docker, ~15 GB free space, and Linux.
   (e.g. `0071-files-a-cut-file-stays-dimmed.patch`). Match the tone and
   numbering when adding patches.
 - The `00xx-files-*` range builds the KibaOS Files app port inside Ash;
-  `0162`–`0187` reconcile the build after the `chrome/` cut (GN parse fixes,
+  `0162`–`0188` reconcile the build after the `chrome/` cut (GN parse fixes,
   dropped chrome dependency edges, restored protos/buildflags, the GN list
-  entries the pruner emptied, and two headers whose whole body was a single
-  include); `0900` is the GN evaluation convergence step
-  that runs last.
+  entries the pruner emptied, a multiline `read_file` that lost its path
+  argument when the toolchain stamp line was pruned (`0188`), and two headers
+  whose whole body was a single include); `0900` is the GN evaluation
+  convergence step that runs last.
 - A header whose whole body was one `#include` does not survive the import as
   a stripped file, it survives as an empty one: there is nothing left for the
   sweep to put back into place. Two of those are in the production graph and

@@ -100,4 +100,5 @@
 0185-clap-sources-and-inputs-are-declared.patch
 0186-the-gtest-header-declares-the-friend-macro.patch
 0187-the-oblivious-http-config-header-forwards-to-quiche.patch
+0188-the-clang-revision-reads-its-build-stamp-again.patch
 0900-gn-evaluation-converges.patch
