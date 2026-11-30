@@ -508,12 +508,15 @@ def inspect_file(root, rel, chromium=None, ref=None, overlay=None,
         # so this runs whether or not the parse succeeded.
         lines = text.split("\n")
         short = incomplete_sources(root, lines)
-        if empty_list_regions(lines) or short:
+        short_inputs = incomplete_inputs(root, lines)
+        if empty_list_regions(lines) or short or short_inputs:
             up_text = upstream_show(chromium, ref, rel) \
                 if chromium and ref else None
             found = set(rust_list_gaps(root, lines, up_text))
             if short:
                 found.add("sources")
+            if short_inputs:
+                found.add("inputs")
             keys = sorted(found)
     return None, None if ok else err, keys
 
@@ -1066,6 +1069,74 @@ def incomplete_sources(lumen, lines):
     return found
 
 
+INPUT_LIST_RE = re.compile(r'^  inputs =[ \t]*(.*)$')
+INPUT_ENTRY_RE = re.compile(r'"([^"]+)"')
+
+
+def input_list_spans(lines):
+    """(start, end, entries, inline) for each `inputs` list holding paths.
+
+    Both shapes gnrt writes are covered: a list on one line, which the pruner
+    left holding a single entry when it deleted the rest, and a list opened
+    after `inputs =` that closes on a later line, including the one where the
+    brackets share a continuation line.
+    """
+    spans = []
+    for i, line in enumerate(lines):
+        m = INPUT_LIST_RE.match(line)
+        if not m:
+            continue
+        rest = m.group(1)
+        if "]" in rest:
+            entries = INPUT_ENTRY_RE.findall(rest.split("]")[0])
+            if entries:
+                spans.append((i, i + 1, entries, True))
+            continue
+        body = ""
+        end = None
+        for j in range(i + 1, len(lines)):
+            body += lines[j] + "\n"
+            if "]" in lines[j]:
+                end = j + 1
+                break
+        if end is None:
+            continue
+        entries = INPUT_ENTRY_RE.findall(body.split("]")[0])
+        if entries:
+            spans.append((i, end, entries, False))
+    return spans
+
+
+def incomplete_inputs(lumen, lines):
+    """(start, end, missing entries, existing entries, inline) for short inputs.
+
+    A KibaOS patch generated from an older crate, or the pruner collapsing a
+    list to the entries it did not delete, leaves an `inputs` list that parses
+    and names some of the files rustc reads while missing others. skrifa's
+    one-line list named generated_autohint_styles.rs but not the README its
+    lib.rs include_str!s; flate2's README failed the build the same way once
+    its whole list was emptied, and a short list fails it without any other
+    sign, because only rustc_wrapper.py ever reads the depfile. The vendored
+    crate is the authority here too: the non-.rs files under its src/ tree are
+    what `extra_input_roots` names, and the files its sources include from the
+    roots beside src/ are the rest.
+    """
+    found = []
+    vendor = os.path.join(lumen, VENDOR_URL[2:])
+    for s, e, existing, inline in input_list_spans(lines):
+        vdir = vendor_dir_for(lumen, lines, s)
+        if not vdir:
+            continue
+        have = set(os.path.normpath(entry) for entry in existing)
+        want = [entry for entry in sorted(
+            set(walk_vendor_inputs(vendor, vdir)) |
+            set(walk_vendor_includes(vendor, vdir)))
+            if os.path.normpath(entry) not in have]
+        if want:
+            found.append((s, e, want, existing, inline))
+    return found
+
+
 def rust_list_gaps(lumen, lines, up_text):
     """{key: value lines} for emptied lists that this tree can refill."""
     up_blocks = parse_crate_blocks(up_text) if up_text else []
@@ -1171,6 +1242,30 @@ def repair_rust_file(lumen, relpath, up_text):
     # nothing.
     for s, e, entries in incomplete_sources(lumen, lines):
         if s in repairs:
+            continue
+        body = list(lines[s + 1:e - 1])
+        for entry in entries:
+            pos = len(body)
+            for k, line in enumerate(body):
+                m = SRC_ENTRY_RE.match(line)
+                if m and m.group(1) > entry:
+                    pos = k
+                    break
+            body.insert(pos, '    "%s",' % entry)
+        repairs[s] = (e, [lines[s]] + body + [lines[e - 1]])
+
+    # The same completion for `inputs`: a list the pruner left with one entry
+    # is short of the headers and READMEs the crate reads, and only the files
+    # rustc opened at build time would ever say so. A one-line list is
+    # expanded; a multi-line one keeps its lines and gains the missing entry
+    # at its sorted position.
+    for s, e, entries, existing, inline in incomplete_inputs(lumen, lines):
+        if s in repairs:
+            continue
+        if inline:
+            body = ['    "%s",' % entry
+                    for entry in sorted(set(existing) | set(entries))]
+            repairs[s] = (e, ["  inputs = ["] + body + ["  ]"])
             continue
         body = list(lines[s + 1:e - 1])
         for entry in entries:
