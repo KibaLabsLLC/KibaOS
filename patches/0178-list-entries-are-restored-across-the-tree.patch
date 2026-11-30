@@ -1437,11 +1437,14 @@ index e7d1aba..7af61ec 100644
    extra_args = [
      "-e",
      "API_LEVEL=$_api_level",
-@@ -131,6 +134,7 @@ process_version("impl_version") {
-   sources = [ lastchange_file ]
+@@ -131,6 +134,9 @@ process_version("impl_version") {
+-  sources = [ lastchange_file ]
++  sources = [
++    "//chrome/VERSION",
++    lastchange_file,
++  ]
    extra_args = [
      "-e",
-+    "//chrome/VERSION",
      "API_LEVEL=$_api_level",
    ]
    output = _generated_impl_version_java
