@@ -5,7 +5,8 @@
 #
 #   * it deleted whole lines, so files that survived lost the `#include` lines
 #     that made them self-contained (abseil, protobuf, base/, build/,
-#     partition_alloc, zlib);
+#     partition_alloc, zlib), and it deleted whole files those lines name
+#     (mojo's handle_signal_tracker.h);
 #   * it emptied or deleted files the build needs whole, so a vendored subtree
 #     stopped defining what it declares (third_party/abseil-cpp);
 #   * it truncated or emptied tracked files in the tree's own checkouts and in
@@ -30,7 +31,8 @@
 #   3. the include lines the import took: from the manifests beside
 #      restore-imported-includes.py, and with a mirror from every file in the
 #      tree, so a directory nobody has written a manifest for is repaired in
-#      the same run
+#      the same run, then the headers those includes name that the tree no
+#      longer holds, restored from the same mirror
 #   4. the GN files: stripped values, emptied and short rust crate lists, and
 #      the import() targets the pruner deleted
 #   5. optionally, gn gen convergence with --gn, which needs a configured
@@ -237,7 +239,7 @@ command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v git >/dev/null 2>&1 || die "git is required"
 
 for tool in restore-truncated-sources.py restore-imported-includes.py \
-        repair-pruned-gn.py; do
+        restore-missing-includes.py repair-pruned-gn.py; do
     [[ -r ${script_dir}/${tool} ]] || die "missing ${script_dir}/${tool}"
 done
 
@@ -445,6 +447,22 @@ if [[ -n ${chromium} ]]; then
         "${jobs_args[@]}" "${apply_args[@]}"
 else
     skip includes-sweep "no chromium mirror"
+fi
+
+# A restored include can name a header the tree does not hold at all: the
+# import deleted the file, not only the line. Restore it from the same mirror,
+# after the include stages so the include that names it is already back.
+if [[ -n ${chromium} ]]; then
+    declare -a missing_args=(--tree "${tree}" --chromium "${chromium}"
+                             --ref "${ref}")
+    if (( report_only == 0 )); then
+        missing_args+=(--apply)
+    fi
+    stage missing-includes fatal \
+        python3 "${script_dir}/restore-missing-includes.py" \
+        "${missing_args[@]}"
+else
+    skip missing-includes "no chromium mirror"
 fi
 
 # ---------------------------------------------------------------------------

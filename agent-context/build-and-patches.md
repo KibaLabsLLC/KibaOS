@@ -185,6 +185,17 @@ Full builds need Docker, ~15 GB free space, and Linux.
   `raw_ref.h`, `raw_ptr_cast.h`, `raw_ptr_exclusion.h` and
   `base/trace_event/base_tracing_forward.h`) need no patch:
   `ci/base-includes.json` restores them on every build path, mirror or not.
+  A file the import deleted outright is neither emptied nor stripped, and no
+  stage looked for one until the build did: `connector.h` includes
+  `mojo/public/cpp/system/handle_signal_tracker.h`, `ci/mojo-includes.json`
+  puts the line back, and the header is not in the checkout at all, so the
+  first translation unit to reach the connector stops on `file not found`.
+  `ci/restore-missing-includes.py` resolves every quoted include beside the
+  file that names it and then from the source root, and restores a target the
+  tree lacks from the same mirror at the pin, scanning each restored file in
+  turn; `ci/repair-tree.sh` runs it right after the include stages, so the
+  include that names the file is already back, and a generated or
+  mirror-missing target is reported rather than guessed at.
   The other emptied headers are upstream placeholders (an empty
   `device/fido/fido_parsing_utils.h`, the generated `*_autogen.h` files) or
   are included only by tests and fuzzers (`testing/gtest/*.h`,

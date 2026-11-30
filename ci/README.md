@@ -68,9 +68,11 @@ ci/repair-tree.sh --tree /path/to/chromium/src
 
 The Lumen source import removed content in several independent ways, and each
 one surfaces as a build failure far from the file that lost it: deleted include
-lines, emptied files the build needs whole, tracked files truncated after the
-sync, stripped GN value lines and emptied or short rust crate lists, and
-deleted `import()` targets. `ci/repair-tree.sh` is the one entry point: it
+lines, headers and sources those lines name that are not in the tree at all
+(`mojo/public/cpp/system/handle_signal_tracker.h`, restored from the mirror),
+emptied files the build needs whole, tracked files truncated after the sync,
+stripped GN value lines and emptied or short rust crate lists, and deleted
+`import()` targets. `ci/repair-tree.sh` is the one entry point: it
 walks every directory and every nested DEPS checkout and runs each repair in
 the order where no stage undoes another. The package build and the
 warm-checkout wrappers all call it, so a class is repaired on every path into
@@ -78,7 +80,8 @@ the build. `--report-only` names what it would do and writes nothing, and
 `--strict` fails on a stage it cannot finish (the source check and the
 vendored subtrees warn otherwise).
 
-The include sweep and the GN aligner read upstream content, and a later pass
+The include sweep, the missing-include restore and the GN aligner read upstream
+content, and a later pass
 without it cannot repeat their repairs, so the pass takes a mirror by default:
 `chromium-mirror/` at this repository's root, a blobless, checkout-less clone
 of Chromium with the revision `pins/chromium.sha` names fetched into it -- the

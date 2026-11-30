@@ -229,6 +229,8 @@ grep -q 'third_party/dep/lib.h' "${tree}/build/config/foo.gni" ||
 grep -q 'demo-v1/src/inner.rs' "${tree}/third_party/rust/demo/v1/BUILD.gn" ||
     fail "the short rust crate sources list was not completed"
 grep -q 'includes-sweep' "${log}" || fail "the sweep stage did not run"
+grep -q 'missing-includes' "${log}" ||
+    fail "the missing include stage did not run"
 grep -q 'gn-imports' "${log}" || fail "the imports stage did not run"
 
 echo "==> a second pass changes nothing"

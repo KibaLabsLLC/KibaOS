@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# ci/restore-missing-includes.py: a header the tree still includes but no
+# longer holds is restored from the chromium mirror at the pin -- the class
+# connector.h failed in on mojo/public/cpp/system/handle_signal_tracker.h.
+# A quoted include resolves beside the file that names it and then from the
+# source root; a target under gen/ is generated, not pruned; one the mirror
+# does not carry either is left to its build or platform; a restored header
+# that includes another missing one has that one restored in the same run;
+# report mode writes nothing and exits 1, apply mode writes the mirror's bytes
+# and a second run changes nothing.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+tool="${repo_root}/ci/restore-missing-includes.py"
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+
+tree="${work}/tree"
+mirror="${work}/mirror"
+log="${work}/log"
+
+fail() {
+    echo "FAIL: $*" >&2
+    if [[ -s ${log} ]]; then
+        sed 's/^/    /' "${log}" >&2
+    fi
+    exit 1
+}
+
+write() {
+    local path=$1
+    shift
+    mkdir -p "$(dirname "${path}")"
+    printf '%s\n' "$@" >"${path}"
+}
+
+# --- the tree the import left: the include survived, the header did not ---
+
+write "${tree}/BUILD.gn" 'group("root") {}'
+write "${tree}/mojo/public/cpp/bindings/connector.h" \
+    '#include "mojo/public/cpp/system/message_pipe.h"' \
+    '#include "mojo/public/cpp/system/handle_signal_tracker.h"' \
+    'namespace mojo { class Connector {}; }'
+write "${tree}/mojo/public/cpp/system/message_pipe.h" '#pragma once'
+write "${tree}/base/relative.cc" \
+    '#include "util/helper.h"' \
+    'int helper();'
+write "${tree}/base/parent.cc" \
+    '#include "../util/parent.h"' \
+    'int parent();'
+# Beside the file that names it: a relative include resolves there first.
+# gen/ is written into the build directory, never checked in.
+write "${tree}/base/generated.cc" '#include "gen/generated.h"'
+# A dependency checkout the mirror does not carry: reported, not guessed at.
+write "${tree}/base/dependency.cc" '#include "third_party/dep/include/dep.h"'
+# Escapes the tree: not a path this tool may place.
+write "${tree}/base/outside.cc" '#include "../../../../etc/passwd"'
+# An angle include is resolved by the build's -I flags, not by this tool.
+write "${tree}/base/system.cc" '#include <string>'
+
+# --- the mirror at the pin: the content the include expects ---
+
+write "${mirror}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    '// Copyright 2017 The Chromium Authors' \
+    '#include "mojo/public/cpp/system/handle.h"' \
+    'namespace mojo { class HandleSignalTracker {}; }'
+write "${mirror}/mojo/public/cpp/system/handle.h" '#pragma once'
+write "${mirror}/base/util/helper.h" 'int helper() { return 1; }'
+write "${mirror}/util/parent.h" 'int parent() { return 1; }'
+git -C "${mirror}" init -q
+git -C "${mirror}" add -A
+git -C "${mirror}" -c user.name=t -c user.email=t@example.invalid \
+    commit -qm 'upstream'
+ref="$(git -C "${mirror}" rev-parse HEAD)"
+
+echo "==> report mode names what the mirror can restore and writes nothing"
+status=0
+python3 "${tool}" --tree "${tree}" --chromium "${mirror}" --ref "${ref}" \
+    >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 1 ]] || fail "report mode exited ${status}, expected 1"
+for want in mojo/public/cpp/system/handle_signal_tracker.h \
+    mojo/public/cpp/system/handle.h base/util/helper.h util/parent.h; do
+    grep -qF "would restore ${want}" "${log}" ||
+        fail "report mode did not name ${want}"
+done
+grep -qF '4 to restore' "${log}" || fail "report mode miscounted the targets"
+grep -qF 'third_party/dep/include/dep.h' "${log}" ||
+    fail "report mode did not name the target the mirror lacks"
+[[ ! -e ${tree}/mojo/public/cpp/system/handle_signal_tracker.h ]] ||
+    fail "report mode wrote a header"
+[[ ! -e ${tree}/base/util/helper.h ]] ||
+    fail "report mode wrote a restored include"
+
+echo "==> apply mode writes the mirror's bytes, transitively"
+python3 "${tool}" --tree "${tree}" --chromium "${mirror}" --ref "${ref}" \
+    --apply >"${log}" 2>&1 || fail "apply mode failed"
+cmp -s "${tree}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    "${mirror}/mojo/public/cpp/system/handle_signal_tracker.h" ||
+    fail "the restored header is not the mirror's content"
+cmp -s "${tree}/base/util/helper.h" "${mirror}/base/util/helper.h" ||
+    fail "the include beside the file that names it was not restored"
+cmp -s "${tree}/util/parent.h" "${mirror}/util/parent.h" ||
+    fail "the include that walks up out of its directory was not restored"
+cmp -s "${tree}/mojo/public/cpp/system/handle.h" \
+    "${mirror}/mojo/public/cpp/system/handle.h" ||
+    fail "the restored header's own missing include was not restored"
+grep -qF '4 restored' "${log}" || fail "apply mode miscounted the restores"
+[[ ! -e ${tree}/gen/generated.h ]] ||
+    fail "a generated include was restored as a source file"
+[[ ! -e ${tree}/third_party/dep/include/dep.h ]] ||
+    fail "a target the mirror lacks was invented"
+[[ ! -e ${tree}/etc/passwd ]] ||
+    fail "an include that escapes the tree was followed"
+
+echo "==> a second run writes nothing"
+sum_before="$(find "${tree}" -type f | sort | xargs sha256sum | sha256sum)"
+python3 "${tool}" --tree "${tree}" --chromium "${mirror}" --ref "${ref}" \
+    --apply >"${log}" 2>&1 || fail "the second apply failed"
+sum_after="$(find "${tree}" -type f | sort | xargs sha256sum | sha256sum)"
+[[ ${sum_before} == "${sum_after}" ]] ||
+    fail "the second apply changed the tree again"
+grep -qF '0 restored' "${log}" || fail "the second apply restored something"
+
+echo "==> a mirror without the ref is a setup error"
+status=0
+python3 "${tool}" --tree "${tree}" --chromium "${mirror}" \
+    --ref deadbeefdeadbeefdeadbeefdeadbeefdeadbeef \
+    >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 2 ]] || fail "a missing ref exited ${status}, expected 2"
+
+echo "==> all missing include cases passed"
