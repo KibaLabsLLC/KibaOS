@@ -143,8 +143,11 @@ SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
 # The work is Python around the read (a match, a diff, an insert), which holds
 # the GIL: the same reads in threads measured slower than doing them here, so
 # a second core needs a process. A chunk amortises the pipe, which is why a
-# task is a batch of files rather than one.
-DEFAULT_JOBS = min(4, os.cpu_count() or 1)
+# task is a batch of files rather than one. Eight processes measured faster
+# than four even oversubscribed on a four-core machine (a chunk waits on the
+# disk while another diffs), so a builder's spare cores are worth using; the
+# cap keeps a very wide machine from opening one file per core at once.
+DEFAULT_JOBS = min(8, os.cpu_count() or 1)
 CHUNK = 256
 # How many paths a report names before counting the rest. The count is what a
 # builder acts on; a list longer than a screen is not read at all.
@@ -654,7 +657,9 @@ def restore_manifest(tree, manifest, apply_restore, progress):
 
 def blob_sha(data):
     """The sha git would store `data` as, so a copy can be compared by hash."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    digest = hashlib.sha1(b"blob %d\0" % len(data))
+    digest.update(data)
+    return digest.hexdigest()
 
 
 def mirror_tree(chromium, ref):
@@ -748,18 +753,62 @@ def scan_candidates(tree, upstream, progress, pool):
     return candidates
 
 
+_COMPILED = {}
+
+
+def compiled_include(pattern):
+    """The include regex, compiled once per process rather than per chunk."""
+    include = _COMPILED.get(pattern)
+    if include is None:
+        include = _COMPILED[pattern] = re.compile(pattern)
+    return include
+
+
+_READERS = {}
+
+
+def blob_reader(chromium):
+    """This worker's `git cat-file --batch`, started once and reused.
+
+    Every file that differs needs its mirror copy, and a process per batch
+    cost more than reading the blobs did. A worker keeps one for the whole
+    pass, so the reads run beside the diffs in the other workers instead of
+    ahead of them, one blob at a time, on the parent.
+    """
+    proc = _READERS.get(chromium)
+    if proc is None or proc.poll() is not None:
+        proc = subprocess.Popen(["git", "-C", chromium, "cat-file", "--batch"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        _READERS[chromium] = proc
+    return proc
+
+
+def read_blob(proc, sha, chromium):
+    """The bytes of `sha`, from a reader `blob_reader` handed out."""
+    proc.stdin.write(sha.encode() + b"\n")
+    proc.stdin.flush()
+    header = proc.stdout.readline().split()
+    if len(header) != 3:
+        raise ValueError("cannot read blob %s from %s" % (sha, chromium))
+    data = proc.stdout.read(int(header[2]))
+    proc.stdout.read(1)
+    return data
+
+
 def compare_chunk(task):
     """What each file in this chunk needs, or None for one that needs nothing.
 
-    `task` is the mirror's bytes for a batch of files beside the tree they
-    came from: the diff and the insert are the repair itself, which is Python
-    and holds the GIL, so this runs in a process and returns only the files
-    the caller still has to write.
+    `task` is a batch of (path, blob sha) from the tree, with the mirror to
+    read each blob from: the diff and the insert are the repair itself, which
+    is Python and holds the GIL, so this runs in a process and returns only
+    the files the caller still has to write.
     """
-    tree, pattern, entries = task
-    include = re.compile(pattern)
+    chromium, tree, pattern, entries = task
+    include = compiled_include(pattern)
+    reader = blob_reader(chromium)
     out = []
-    for rel, blob in entries:
+    for rel, sha in entries:
+        blob = read_blob(reader, sha, chromium)
         base_lines = blob.decode("utf-8", "replace").splitlines(True)
         tree_lines = read_lines(os.path.join(tree, rel))
         hunks, _ = file_hunks(base_lines, tree_lines, include)
@@ -773,25 +822,6 @@ def compare_chunk(task):
         else:
             out.append(None)
     return out
-
-
-def read_blobs(chromium, shas):
-    """Yield (sha, bytes) from one cat-file process, in the order asked."""
-    proc = subprocess.Popen(["git", "-C", chromium, "cat-file", "--batch"],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    try:
-        for sha in shas:
-            proc.stdin.write(sha.encode() + b"\n")
-            proc.stdin.flush()
-            header = proc.stdout.readline().split()
-            if len(header) != 3:
-                raise ValueError("cannot read blob %s from %s"
-                                 % (sha, chromium))
-            yield sha, proc.stdout.read(int(header[2]))
-            proc.stdout.read(1)
-    finally:
-        proc.stdin.close()
-        proc.wait()
 
 
 def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
@@ -819,18 +849,18 @@ def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
         progress.done()
         say("%d source file(s) differ from %s at %s"
             % (len(candidates), chromium, ref))
-        blobs = read_blobs(chromium, [sha for _rel, sha in candidates])
-        pairs = [(rel, blob) for (rel, _sha), (_from_mirror, blob)
-                 in zip(candidates, blobs)]
         compared = 0
         pending = []
-        tasks = ((tree, include.pattern, batch)
-                 for batch in chunks(pairs, CHUNK))
+        # The mirror's bytes are read inside the chunk that diffs them, so a
+        # slow blob arrives beside another worker's diff rather than holding
+        # up every diff behind it.
+        tasks = ((chromium, tree, include.pattern, batch)
+                 for batch in chunks(candidates, CHUNK))
         for results in map_chunks(compare_chunk, tasks, pool):
             for item in results:
                 compared += 1
                 if compared % SPIN_EVERY == 0:
-                    progress.bar(compared, len(pairs), "sweep: comparing")
+                    progress.bar(compared, len(candidates), "sweep: comparing")
                 if item is not None:
                     pending.append(item)
     finally:
