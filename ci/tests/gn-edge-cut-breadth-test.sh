@@ -266,4 +266,42 @@ for f in "${tree}/ash/webui/eche_app_ui/BUILD.gn" \
     parses "${f}" >/dev/null || fail "the added dep left a file gn cannot parse: ${f}"
 done
 
+# ---------------------------------------------------------------------------
+# A broad pass is many cuts: the log keeps the count and a bounded sample
+# instead of one line per path.
+# ---------------------------------------------------------------------------
+tree="${work}/many"
+mkdir -p "${tree}/targets"
+cat >"${tree}/BUILD.gn" <<'EOF'
+group("root") {
+}
+EOF
+for i in $(seq 1 40); do
+    mkdir -p "${tree}/targets/t${i}"
+    printf 'group("t%s") {\n  deps = [ "//chrome" ]\n}\n' "${i}" \
+        >"${tree}/targets/t${i}/BUILD.gn"
+done
+
+log="${work}/many.log"
+cat >"${log}" <<EOF
+ERROR at //targets/t1/BUILD.gn:2:13: Unable to load "${tree}/chrome/BUILD.gn".
+      deps = [ "//chrome" ]
+               ^---------
+EOF
+
+out=$(run_cut "${tree}" "${log}") ||
+    fail "recovery reported nothing to cut for many references"
+grep -Fq 'dropped references: 40' <<<"${out}" ||
+    fail "the pass did not count its cuts: ${out}"
+grep -Fq 'and 30 more' <<<"${out}" ||
+    fail "the pass did not bound its sample: ${out}"
+(( $(grep -cF '"//chrome"' <<<"${out}") <= 10 )) ||
+    fail "the pass printed more than ten sample paths: ${out}"
+(( $(wc -l <<<"${out}") <= 15 )) ||
+    fail "the pass printed a line per cut: ${out}"
+
+for f in "${tree}/targets/t1/BUILD.gn" "${tree}/targets/t40/BUILD.gn"; do
+    grep -Fq '//chrome' "${f}" && fail "the pass left a reference in ${f}"
+done
+
 echo "gn-edge-cut breadth: ok"

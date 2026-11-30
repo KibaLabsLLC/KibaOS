@@ -29,7 +29,7 @@ import os
 import subprocess
 import sys
 
-from gn_edge_cut import MAX_ITERATIONS, recover
+from gn_edge_cut import MAX_ITERATIONS, recover, summarize_actions
 
 GN_ARGS = """\
 target_os = "chromeos"
@@ -99,8 +99,8 @@ def main():
             print("==> converge: %s" % error_line, flush=True)
         changed, actions = recover(root, args.out_dir, text,
                                    args.chromium, args.ref)
-        for action in actions:
-            print("==> converge: %s" % action, flush=True)
+        for line in summarize_actions(actions):
+            print("==> converge: %s" % line, flush=True)
         if not changed:
             break
 

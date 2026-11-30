@@ -58,6 +58,15 @@ DUP_OBJ_RE = re.compile(
 SOURCE_EXTS = (".cc", ".cpp", ".cxx", ".c", ".m", ".mm", ".s", ".S", ".asm")
 
 MAX_ITERATIONS = 1000
+# A broad pass cuts every reference to a pruned subtree: hundreds of lines on
+# the real tree. The log keeps a count per kind and at most this many paths.
+SHOWN = 10
+ACTION_TITLES = {
+    "dropped": ("dropped reference", "dropped references"),
+    "added": ("added", "added"),
+    "restored": ("restored file", "restored files"),
+    "missing": ("could not restore", "could not restore"),
+}
 
 
 def up_show(chromium, ref, relpath):
@@ -806,20 +815,49 @@ def recover(root, out_dir, text, chromium=None, ref=None):
                              dead_imports)
     deduped = dedupe_object_sources(root, text)
     input_drops, dep_adds = fix_generated_inputs(root, text)
-    actions = ["dropped %s" % d
+    actions = [("dropped", d)
                for d in drops + unresolved + breadth + deduped + input_drops]
-    actions += ["added %s" % a for a in dep_adds]
+    actions += [("added", a) for a in dep_adds]
     rels = missing_inputs(root, out_dir, text) + import_rels
     if chromium and ref:
         restorable, missing_upstream = restore(root, chromium, ref, rels)
     else:
         restorable, missing_upstream = [], sorted(set(rels))
     for r in restorable:
-        actions.append("restored %s from upstream %s" % (r, ref))
+        actions.append(("restored", "%s from upstream %s" % (r, ref)))
     for m in missing_upstream:
-        actions.append("not in upstream, cannot restore: %s" % m)
+        actions.append(("missing", m))
     return bool(drops or unresolved or breadth or deduped or input_drops
                 or dep_adds or restorable), actions
+
+
+def summarize_actions(actions, show=SHOWN):
+    """Report a pass as counts with a bounded sample of its paths.
+
+    One action is one line; a broad pass has one action per reference in the
+    tree, and printing them all buries the gn error that asked for the pass
+    in thousands of cut paths. Each kind keeps a single entry when it has
+    one, and a count plus at most `show` samples when it has more.
+    """
+    order, grouped = [], {}
+    for kind, text in actions:
+        if kind not in grouped:
+            grouped[kind] = []
+            order.append(kind)
+        grouped[kind].append(text)
+    lines = []
+    for kind in order:
+        texts = grouped[kind]
+        one, many = ACTION_TITLES.get(kind, (kind, kind))
+        if len(texts) == 1:
+            lines.append("%s: %s" % (one, texts[0]))
+            continue
+        lines.append("%s: %d" % (many, len(texts)))
+        for text in texts[:show]:
+            lines.append("    %s" % text)
+        if len(texts) > show:
+            lines.append("    ... and %d more" % (len(texts) - show))
+    return lines
 
 
 def main():
@@ -847,8 +885,8 @@ def main():
     if os.path.isabs(out_dir):
         out_dir = os.path.relpath(out_dir, root)
     changed, actions = recover(root, out_dir, text, args.chromium, args.ref)
-    for action in actions:
-        print("==> gn-edge-cut: %s" % action, flush=True)
+    for line in summarize_actions(actions):
+        print("==> gn-edge-cut: %s" % line, flush=True)
     if not changed:
         print("==> gn-edge-cut: nothing to recover", file=sys.stderr)
         return 1
