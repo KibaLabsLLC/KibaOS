@@ -20,28 +20,14 @@ if [[ "$(id -u)" != "$(stat -c '%u' "${CHROME_SRC}")" ]]; then
   exit 2
 fi
 
-# The import left several kinds of damage -- include lines deleted, files the
-# build needs whole emptied, tracked files truncated after the sync, GN value
-# lines and rust crate lists stripped -- and fixing the one the last build
-# reported leaves the next one waiting. One tree-wide pass repairs them all in
-# the order where no stage undoes another; --strict keeps this wrapper as
-# strict as it was when each tool was called here, and the refresh below then
-# re-applies the series on top.
+# The pruner took value lines out of the GN files gn loads, and emptied or
+# short-listed the rust crate lists gnrt generates. One tree-wide pass repairs
+# both everywhere, and the refresh below then re-applies the series on top.
 if [[ -f "${SCRIPT_DIR}/repair-tree.sh" ]]; then
   bash "${SCRIPT_DIR}/repair-tree.sh" --tree "${CHROME_SRC}" --strict || {
     echo "error: could not repair ${CHROME_SRC} (see the ==> repair-tree: lines above)" >&2
     exit 1
   }
-fi
-
-# third_party/zlib/inffixed.h holds the fixed Huffman tables that
-# contrib/optimizations/inflate.c includes at build time. The source import
-# that stripped quoted includes from many directories also emptied this file.
-# Put the pinned copy back whenever it is hollow.
-INFFIXED="${CHROME_SRC}/third_party/zlib/inffixed.h"
-if [[ -f "${INFFIXED}" ]] && [[ ! -s "${INFFIXED}" ]]; then
-  echo "==> Restoring hollow third_party/zlib/inffixed.h from pinned copy"
-  cp "${SCRIPT_DIR}/zlib-inffixed.h" "${INFFIXED}"
 fi
 
 CHROME_SRC="${CHROME_SRC}" KIBAOS_WORKDIR="${WORKDIR}" \

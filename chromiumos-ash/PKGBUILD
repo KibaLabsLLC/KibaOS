@@ -252,22 +252,12 @@ build() {
 
     local ci_dir="${KIBAOS_CI_DIR:-${startdir}/../ci}"
 
-    # The import did not fail one way, and fixing the directory in the last
-    # report just moves the failure along: it deleted include lines from the
-    # trees it kept, emptied or truncated files the build needs whole, took
-    # value lines and the rust crate lists out of the GN files gnrt generates,
-    # and deleted import() targets. ci/repair-tree.sh is the one entry point
-    # for all of it: it walks every directory and every nested DEPS checkout,
-    # runs each repair in the order that keeps the next one from undoing it
-    # (the source check restores from HEAD, so it goes before the include
-    # repair), then the GN and rust list repairs, so a class found in one
-    # directory is repaired everywhere in the same run instead of on the next
-    # build that stops.
-    #
-    # The source check and the vendored subtree restores warn, as they always
-    # have; the include and GN repairs fail here rather than let ninja report a
-    # header that looks intact hours later, in a file that did not lose it.
-    # KIBAOS_RESTORE_ABSEIL=0 keeps the abseil subtree as it is.
+    # The pruner took value lines out of the GN files gn loads, and emptied or
+    # short-listed the rust crate lists gnrt generates. ci/repair-tree.sh walks
+    # every directory and every nested DEPS checkout and runs the GN repair
+    # everywhere in one pass, so a file the series does not name is refilled on
+    # every build instead of on the next build that stops, and a file that does
+    # not parse fails here rather than hours into ninja.
     if [ -f "${ci_dir}/repair-tree.sh" ]; then
         if ! bash "${ci_dir}/repair-tree.sh" --tree "${chrome_src}" \
                 ${KIBAOS_CHROMIUM_MIRROR:+--chromium "${KIBAOS_CHROMIUM_MIRROR}"} \
@@ -304,18 +294,6 @@ build() {
     # //lumen:chrome (patch 0163), so building chrome builds the sandbox
     # helper too.
     #
-    # gn surfaces one pruned-file failure per attempt, so the call below is
-    # a loop: every failed attempt hands its log to ci/gn_edge_cut.py, which
-    # restores inert files when a mirror is available, cuts the dep edge
-    # that requested a deleted build file, cuts refs to targets the pruner
-    # dropped (gn's Unresolved dependencies), dedupes source listings that
-    # collide into one object file, cuts input refs nothing generates, and
-    # adds the generator deps gn flags as missing. Each pass applies the
-    # whole set the log reports -- every reference to the missing subtree or
-    # target, and every target listing the same generated input -- so the
-    # loop converges in a run per reported class, not one per referrer. The
-    # graph sheds its edges into the pruned chrome/ subtree instead of
-    # growing the browser back.
     _ash_gn_gen() {
         gn gen "${out_dir}" \
         --root-target="//lumen" \
@@ -377,34 +355,13 @@ build() {
     fi
 
     local gn_log="${srcdir}/gn-gen.log"
-    local gn_attempt=1
-    local gn_max="${KIBAOS_GN_RECOVERY_ATTEMPTS:-200}"
-    while :; do
-        echo "==> gn gen attempt ${gn_attempt}/${gn_max}"
-        if _ash_gn_gen >"${gn_log}" 2>&1; then
-            rm -f "${gn_log}"
-            break
-        fi
+    echo "==> gn gen"
+    if ! _ash_gn_gen >"${gn_log}" 2>&1; then
         cat "${gn_log}"
-        if [ "${gn_attempt}" -ge "${gn_max}" ]; then
-            echo "ERROR: gn gen did not converge within ${gn_max} attempts" >&2
-            exit 1
-        fi
-        if [ ! -f "${ci_dir}/gn_edge_cut.py" ]; then
-            echo "ERROR: ci/gn_edge_cut.py not found at ${ci_dir} to recover the gn gen failure above" >&2
-            exit 1
-        fi
-        if ! python3 "${ci_dir}/gn_edge_cut.py" \
-            --lumen "${chrome_src}" \
-            --out-dir "${out_dir}" \
-            ${KIBAOS_CHROMIUM_MIRROR:+--chromium "${KIBAOS_CHROMIUM_MIRROR}"} \
-            ${KIBAOS_CHROMIUM_REF:+--ref "${KIBAOS_CHROMIUM_REF}"} \
-            --log-file "${gn_log}"; then
-            echo "ERROR: nothing in the gn log above is recoverable" >&2
-            exit 1
-        fi
-        gn_attempt=$((gn_attempt + 1))
-    done
+        echo "ERROR: gn gen failed on the tree above" >&2
+        exit 1
+    fi
+    rm -f "${gn_log}"
 
     if grep -Eq '^[[:space:]]*google_(api_key|default_client_id|default_client_secret)[[:space:]]*=[[:space:]]*"[^"]+"' "${out_dir}/args.gn"; then
         echo 'ERROR: no-key KibaOS build contains a Google credential' >&2

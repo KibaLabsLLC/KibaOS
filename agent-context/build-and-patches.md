@@ -17,7 +17,7 @@
    anything an earlier bootstrap put in its path is cleared first. A package
    that cannot do the job keeps Chromium's copy instead (an older `gn` cannot
    read the tree's list-form `script_executable`), the package build stops at
-   once on such a `gn` link instead of running the recovery loop, and
+   once on such a `gn` link instead of retrying the build, and
    `KIBAOS_SYSTEM_TOOLS=0` keeps the downloads. An object `DEPS` ships
    unarchived (`buildtools/linux64-format`'s `clang-format` is the one the
    build spawns) is installed executable, the bit gclient takes from the
@@ -25,129 +25,28 @@
    is repaired in place on the next run rather than downloaded again, so the
    build does not stop on `Permission denied` from a tool that is present and
    correct.
-   `ci/restore-truncated-sources.py --restore-dir third_party/abseil-cpp`
-   puts the pinned `third_party/abseil-cpp` back when a checkout has lost or
-   emptied part of it (which reads as undefined `ABSL_*` macros), deletions
-   included, and re-applies the series' abseil hunks;
-   `KIBAOS_RESTORE_ABSEIL=0` leaves it alone. Files that survived the import
-   are not self-contained either: it dropped every `#include "absl/..."` line
-   from that directory, every quoted `#include "..."` line from
-   `third_party/protobuf`, and every quoted include from `base/`, `build/` and
-   `base/allocator/partition_allocator/src/partition_alloc`, and, in the
-   third batch, every quoted include from `third_party/zlib`. It also took
-   the quoted includes out of `third_party/libxml` -- the seven
-   `#include "private/..."` lines in `src/HTMLtree.c`, three in `src/SAX2.c`
-   and the rest across 28 files -- which is what left those objects compiling
-   a header that looked intact and no longer included what it used. So
-   `ci/restore-imported-includes.py` puts the 4,488 abseil lines in
-   `ci/abseil-includes.json`, the 5,929 protobuf lines in
-   `ci/protobuf-includes.json`, the 722 `base/` lines in
-   `ci/base-includes.json`, the 28 `build/` lines in
-   `ci/build-includes.json`, the 1,842 partition_alloc lines in
-   `ci/partition-alloc-includes.json`, the 51 zlib lines in
-   `ci/zlib-includes.json` and the 119 libxml lines in
-   `ci/libxml-includes.json` back where the Chromium copy has them, inside the
-   `#if` that needs them and with their blank lines. The libxml manifest names
-   all 28 files that lost includes, not only the three the build stopped on,
-   so a tree built without a mirror comes back whole rather than one failing
-   object at a time. Every other directory the desktop executable compiles
-   lost the same lines, and each has a manifest of its own: the shell and its
-   platform tree (`ci/ash-includes.json`, `ci/chromeos-includes.json`,
-   `ci/ui-includes.json`, `ci/components-includes.json`,
-   `ci/services-includes.json`, `ci/media-includes.json`,
-   `ci/net-includes.json`, `ci/cc-includes.json`, `ci/gpu-includes.json`,
-   `ci/mojo-includes.json`, `ci/device-includes.json`,
-   `ci/skia-includes.json`, `ci/crypto-includes.json`,
-   `ci/sandbox-includes.json`, `ci/ipc-includes.json`, `ci/url-includes.json`),
-   the headers the shell reaches through them (`ci/content-public-includes.json`,
-   `ci/blink-public-includes.json`, `ci/extensions-common-includes.json`), and
-   the third-party libraries they pull (`ci/crashpad-includes.json`,
-   `ci/opus-includes.json`, `ci/ipcz-includes.json`,
-   `ci/libpng-includes.json`, `ci/fontconfig-includes.json`,
-   `ci/boringssl-includes.json`, `ci/expat-includes.json`,
-   `ci/jsoncpp-includes.json`). The set is the dependency closure of the
-   `chrome` executable, which is `lumen/main.cc` plus `//ash` and never
-   `//chrome`: blink appears only as its `public/` headers because the renderer
-   is not built, and the browser-only trees (blink's sources, `remoting/`,
-   `pdf/`) have no manifest. Several of those directories carry some of
-   Lumen's own later Chromium code, so a manifest restores the include lines
-   and leaves the rest of each file exactly as Lumen has it; the counts are
-   what the import removed, not a promise that every file matches the pin byte
-   for byte. The zlib manifest names
-   the whole subtree rather than the file that failed first, and it carries
-   the `#   include "inffixed.h"` inside `#else /* !BUILDFIXED */` as well as
-   the five includes above it: `fixedtables()` assigns `lenfix` and `distfix`
-   in `inflate.c`'s own translation unit, so restoring the content of
-   `ci/zlib-inffixed.h` without that line leaves the tables undeclared and
-   the file still fails. Its pattern is a bare quoted include rather than
-   `absl/`, because zlib includes `zutil.h` and friends by relative name, and
-   its `baseline` is `pins/chromium.sha`, which matches Lumen's copy once the
-   quoted includes are removed in 23 of its 29 files; the other six keep a
-   later revision's code between the same include blocks. A manifest
-   lists one directory, and `ci/base-includes.json` leaves
-   `base/allocator/partition_allocator/src/partition_alloc` to the manifest
-   that already owned it and records that exclusion, so no file is claimed
-   twice. The first two directories come out byte for byte as Chromium ships
-   them; the rest are repaired against the Chromium revision the import came
-   from, which each
-   manifest records in its `baseline`, so every file keeps its own revision's
-   lines and takes back only that revision's includes. Regenerate the manifest
-   when the import moves, always against the imported revision and never
-   against Chromium main: main's files have moved on, so a manifest built from
-   it restores headers a file did not have yet and misses ones it did, which
-   is how `partition_address_space.cc` came to be built without
-   `partition_alloc/internal/page_allocator_internal.h`. A manifest names the
-   directory it repairs, the include lines it owns, and for each block the two
-   lines it sat between and the occurrence of that pair -- counted in the tree
-   as the repair finds it, because a run taken out from between two blank
-   lines leaves those lines adjacent and makes the pair more common there --
-   and is rebuilt by `--generate` from Chromium's copy and Lumen's rather than
-   edited; the repair itself is a fixed order of rules (already there, then
-   the recorded pair, then its last occurrence, then the top of the file, then
-   the line above), so the same tree always produces the same result and a
-   second run writes nothing. A block with nowhere to go stops the build and
-   names itself instead of being guessed at, and a file Lumen has already
-   restored is left exactly as it is. `--sweep` needs no manifest at all:
-   given the chromium mirror and the ref it carries (the
-   `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair, and by default the
-   blobless `chromium-mirror/` the pass fetches at `pins/chromium.sha` itself
-   (the package build moves that default to `${KIBAOS_WORKDIR}/chromium-mirror`,
-   the one directory the container's build user owns, and the workflow caches
-   it),
-   as the CI jobs do -- it holds the tree's entries but no file content until
-   a repair reads a file), it compares every source file in the tree
-   with the mirror's copy, so a directory nobody has written a manifest for
-   yet is repaired on the same build. Files whose bytes match are skipped
-   without a diff, files the mirror does not carry are left alone, and only
-   deleted runs that held an include are put back, so Lumen's own edits
-   between those blocks survive. A blobless mirror answers a file it has never
-   fetched with one server round trip of its own, which on a damaged checkout
-   is thousands of them, so the sweep, the missing-header restore and both GN
-   stages first ask for the pinned tree's source-sized blobs in one filtered
-   fetch (`blob:limit=64k`) and read them from disk. The ref that fetch warmed
-   is recorded beside the mirror, which every one of those stages shares, so
-   the stages after the first and a cached clone read it from disk rather than
-   fetching again; a file above the limit still arrives the one time it is
-   read, and a file whose include lines are all still there is skipped before
-   the diff. The manifests stay for the bootstrap, which has no mirror, and
-   for pinning a revision a moved mirror no longer carries. `ci/repair-tree.sh` is the entry point the package build and both
-   warm-checkout wrappers run: it walks every directory and every nested DEPS
-   checkout and runs the vendored-subtree and source restores, the include
-   manifests and sweep, the GN repairs and, with a mirror, the deleted
-   `import()` targets in the order where no stage undoes another, so a class
-   found anywhere is repaired everywhere in one pass. A dependency's own GN
-   generator template is not scanned: SwiftShader's
-   `third_party/llvm-16.0/scripts/template_BUILD.gn` carries `%$%`
-   substitutions in place of the sources its generator splices in, `gn` never
-   loads it, and counting it as a broken GN file added a skipped entry no
-   repair could ever clear. `--report-only` lists
-   what it would do and `--strict` fails on a stage it cannot finish. A header
-   whose includes are still missing fails its first user on
-   `ABSL_NAMESPACE_BEGIN` or on a protobuf type (see the
-   `abseil-cpp` section below), and partition_alloc's own `check.cc` on
-   `CheckError` and `PA_BUILDFLAG`. The source check runs first because it
-   restores from HEAD and would throw away an include repaired before it, and
-   the GN repairs run last for the same reason.
+   The pruner also took lines out of the GN files gn loads and out of the
+   `sources`/`inputs` lists gnrt generates. `ci/repair-tree.sh` is the entry
+   point the package build and both warm-checkout wrappers run: it walks every
+   directory and every nested DEPS checkout and runs the GN repair everywhere
+   in one pass, so a file the series does not name is repaired on every build
+   rather than on the next build that stops. It aligns the value lines it puts
+   back against a chromium mirror -- Chromium's own tree at `pins/chromium.sha`,
+   fetched blobless into `chromium-mirror/` at this repository's root (the
+   package build moves that default to `${KIBAOS_WORKDIR}/chromium-mirror`, the
+   one directory the container's build user owns, and the workflow caches it),
+   and never against the checkout being repaired: restoring a line from the
+   tree it sits in would adopt the pruner's own copy. The rust crate lists are
+   refilled from the vendored crates whether or not a mirror is there. A mirror
+   that cannot be fetched is a warning, and the files only upstream can align
+   are reported as skipped. `--report-only` lists what it would do, and the GN
+   repair is fatal, so a file that does not parse stops the build there instead
+   of hours into ninja nowhere near the cause. Both GN stages ask for the
+   pinned tree's source-sized blobs in one filtered fetch (`blob:limit=64k`)
+   and record the ref they warmed beside the mirror, so the second reads them
+   from disk; the package build runs the pass immediately before `gn gen`, so
+   a crate the series does not name is refilled from its vendored tree on every
+   build, mirror or no mirror.
 3. **Patch series** — the patches in `patches/SERIES` are applied to the
    Lumen tree. `ci/verify-patch-series.sh` and `ci/refresh-bootstrap-series.sh`
    manage this; the series is the integration contract between the two repos.
@@ -186,31 +85,16 @@ Full builds need Docker, ~15 GB free space, and Linux.
   whose whole body was a single include); `0900` is the GN evaluation
   convergence step that runs last.
 - A header whose whole body was one `#include` does not survive the import as
-  a stripped file, it survives as an empty one: there is nothing left for the
-  sweep to put back into place. Two of those are in the production graph and
-  are patched, `testing/gtest/include/gtest/gtest_prod.h` (`0186`, the
-  `FRIEND_TEST` macro) and `net/http/oblivious_http_config.h` (`0187`, the
-  quiche oblivious-HTTP key config that syncs from `DEPS`). The `base/`
-  facades that lost their one include the same way (`base/memory/raw_ptr.h`,
-  `raw_ref.h`, `raw_ptr_cast.h`, `raw_ptr_exclusion.h` and
-  `base/trace_event/base_tracing_forward.h`) need no patch:
-  `ci/base-includes.json` restores them on every build path, mirror or not.
-  A file the import deleted outright is neither emptied nor stripped, and no
-  stage looked for one until the build did: `connector.h` includes
-  `mojo/public/cpp/system/handle_signal_tracker.h`, `ci/mojo-includes.json`
-  puts the line back, and the header is not in the checkout at all, so the
-  first translation unit to reach the connector stops on `file not found`.
-  `ci/restore-missing-includes.py` resolves every quoted include beside the
-  file that names it and then from the source root, and restores a target the
-  tree lacks from the same mirror at the pin, scanning each restored file in
-  turn; `ci/repair-tree.sh` runs it right after the include stages, so the
-  include that names the file is already back, and a generated target is
-  reported rather than guessed at. A target no mirror carries is read from
-  `ci/missing-includes/` instead, so the stage runs with or without a mirror:
-  a build with no network still gets the header its include names, where it
-  used to come back with the include line and stop in ninja at the first
-  translation unit that reached the connector.
-  The other emptied headers are upstream placeholders (an empty
+  a stripped file, it survives as an empty one. Two of those are in the
+  production graph and are patched, `testing/gtest/include/gtest/gtest_prod.h`
+  (`0186`, the `FRIEND_TEST` macro) and `net/http/oblivious_http_config.h`
+  (`0187`, the quiche oblivious-HTTP key config that syncs from `DEPS`). A
+  file the import deleted outright is neither emptied nor stripped, and nothing
+  in the build puts it back: `connector.h` includes
+  `mojo/public/cpp/system/handle_signal_tracker.h`, the header is not in the
+  checkout at all, and the first translation unit to reach the connector stops
+  on `file not found`; a header like that has to come from the series. The
+  other emptied headers are upstream placeholders (an empty
   `device/fido/fido_parsing_utils.h`, the generated `*_autogen.h` files) or
   are included only by tests and fuzzers (`testing/gtest/*.h`,
   `testing/gmock/*.h`, `testing/libfuzzer/proto/lpm_interface.h`), which the

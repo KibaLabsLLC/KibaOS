@@ -33,7 +33,6 @@ SRC_DIR="${TARGET}/src"
 JOBS="${KIBAOS_BOOTSTRAP_JOBS:-8}"
 LEAN_SYNC="${KIBAOS_LEAN_SYNC:-1}"
 SYSTEM_TOOLS="${KIBAOS_SYSTEM_TOOLS:-1}"
-RESTORE_ABSEIL="${KIBAOS_RESTORE_ABSEIL:-1}"
 
 mode="plan"
 verify_series=0
@@ -65,7 +64,6 @@ Environment:
   KIBAOS_BOOTSTRAP_JOBS=8
   KIBAOS_LEAN_SYNC=1
   KIBAOS_SYSTEM_TOOLS=1
-  KIBAOS_RESTORE_ABSEIL=1
 
 KIBAOS_LEAN_SYNC:
   1 = Skip optional dependencies when supported by DEPS.
@@ -75,12 +73,6 @@ KIBAOS_SYSTEM_TOOLS:
   1 = Use pacman's gn and ninja instead of the copies Chromium's DEPS
       downloads (ci/system-tools.sh); the clang toolchain stays Chromium's.
   0 = Download and use Chromium's toolchains.
-
-KIBAOS_RESTORE_ABSEIL:
-  1 = Put the pinned third_party/abseil-cpp back when the checkout has
-      lost or emptied part of it (ci/restore-truncated-sources.py
-      --restore-dir).
-  0 = Leave the checkout's abseil-cpp as it is.
 
 No revision is pinned. Every run fetches the latest branch HEAD.
 
@@ -313,24 +305,6 @@ fi
 
 echo "==> Lumen checked out at ${ACTUAL_REVISION}"
 
-# abseil-cpp is vendored in Lumen's git tree and nearly every TU includes it.
-# A file that was emptied or lost there does not report itself as missing: the
-# header includes fine and declares nothing, so the first abseil TU fails on
-# ABSL_NAMESPACE_BEGIN with no clue where it went. Put the pinned copy back
-# before the series is applied on top of it.
-if [[ "${RESTORE_ABSEIL}" == "1" ]]; then
-  ABSEIL_RESTORE="${SCRIPT_DIR}/restore-truncated-sources.py"
-
-  if [[ -f "${ABSEIL_RESTORE}" ]]; then
-    echo "==> Checking the vendored abseil-cpp"
-    python3 "${ABSEIL_RESTORE}" --tree "${SRC_DIR}" \
-      --restore-dir third_party/abseil-cpp --apply ||
-      echo "warning: abseil-cpp could not be restored; the build will fail on its headers" >&2
-  else
-    echo "warning: ${ABSEIL_RESTORE} is missing; abseil-cpp damage stays as it is" >&2
-  fi
-fi
-
 # Use the build root's own GN, Ninja and Clang instead of the prebuilt copies
 # Chromium's DEPS downloads. The helper links them into the checkout and names
 # the DEPS entries to leave out; it falls back to the downloads, one tool at a
@@ -391,19 +365,6 @@ fi
 
 echo "==> Dependencies and hooks completed"
 
-# A truncated dependency file is silent until something includes it, and then
-# it reads as a compile error about a missing declaration rather than a bad
-# copy. Check every checkout now that the sync has finished: the tool restores
-# only files that still exist and are modified outside chrome/ and the patch
-# series, so a pruned file stays pruned and a patched one stays patched.
-echo "==> Checking dependency sources"
-
-if ! python3 "${REPO_ROOT}/ci/restore-truncated-sources.py" \
-    --tree "${SRC_DIR}" --apply --quiet-chrome; then
-  echo "warning: the source check above found damage it could not repair" >&2
-  echo "         (see its ==> source-check: lines; a build now may fail on it)" >&2
-fi
-
 # Verify patches against the fetched source.
 if [[ "${verify_series}" == "1" ]]; then
   echo "==> Verifying patch series"
@@ -437,37 +398,6 @@ if [[ "${apply_series}" == "1" ]]; then
   done < "${REPO_ROOT}/patches/SERIES"
 
   echo "==> Patch series applied"
-fi
-
-# The import behind the tree also took the include lines out of the trees it
-# imported: every `#include "absl/..."` line from third_party/abseil-cpp,
-# every quoted include from third_party/protobuf, and every quoted include
-# from base/ and build/ -- the Rust allocator's buildflags.h among them,
-# without which its translation unit does not compile. The tool applies every
-# *-includes.json manifest beside it. The files it kept include nothing, so
-# the first abseil TU fails on ABSL_NAMESPACE_BEGIN and the first protobuf TU
-# on `absl`. Last, after the source check above: that check restores any
-# modified file it does not recognise, and these files are modified on
-# purpose.
-echo "==> Restoring the includes the source import dropped"
-
-if ! python3 "${SCRIPT_DIR}/restore-imported-includes.py" \
-    --tree "${SRC_DIR}" --apply; then
-  echo "Error: the includes the import dropped could not be restored (see" >&2
-  echo "       the ==> imported-includes: lines above); the build would fail on" >&2
-  echo "       a header that looks intact." >&2
-  exit 1
-fi
-
-# third_party/zlib/inffixed.h holds the fixed Huffman tables that
-# contrib/optimizations/inflate.c includes at build time. The source import
-# that stripped quoted includes from many directories also emptied this file,
-# and the source-check tool cannot restore it (it is not in a git checkout).
-# Put the pinned copy back whenever the DEPS extract leaves it hollow.
-INFFIXED="${SRC_DIR}/third_party/zlib/inffixed.h"
-if [[ -f "${INFFIXED}" ]] && [[ ! -s "${INFFIXED}" ]]; then
-  echo "==> Restoring hollow third_party/zlib/inffixed.h from pinned copy"
-  cp "${SCRIPT_DIR}/zlib-inffixed.h" "${INFFIXED}"
 fi
 
 echo

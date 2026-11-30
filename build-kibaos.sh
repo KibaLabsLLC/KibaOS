@@ -172,13 +172,13 @@ export KIBAOS_DEPOT_TOOLS="$DEPOT_TOOLS"
 export KIBAOS_BOOTSTRAP_TARGET="$CHROMIUM_BOOTSTRAP"
 export CHROME_SRC
 
-# ci/repair-tree.sh restores the headers the Lumen import deleted whole from
-# upstream content, so it needs a chromium mirror. Its default is
-# chromium-mirror/ at the repository root, which inside the build container is
-# the mounted checkout owned by the host user: the build user cannot clone into
-# it, the fetch fails, and the pass is left with nothing to restore from while
-# the build goes on to ninja. Point the default at the work directory the build
-# user owns and CI caches instead.
+# ci/repair-tree.sh aligns the GN lines it puts back against upstream content,
+# so it takes a chromium mirror. Its default is chromium-mirror/ at the
+# repository root, which inside the build container is the mounted checkout
+# owned by the host user: the build user cannot clone into it, the fetch fails,
+# and the pass is left with nothing to align from while the build goes on to
+# ninja. Point the default at the work directory the build user owns and CI
+# caches instead.
 export KIBAOS_CHROMIUM_MIRROR_DIR="${KIBAOS_CHROMIUM_MIRROR_DIR:-${WORKDIR}/chromium-mirror}"
 
 check_source_dependencies() {

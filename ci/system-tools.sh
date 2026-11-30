@@ -198,8 +198,7 @@ drop_clang_toolchain() {
 
 # The package build gets a prepared tree, so a link left at that path by an
 # earlier bootstrap is what crushes gn gen: it stops at //.gn before any build
-# argument is read, and the recovery loop can only report that it cannot help.
-# Fail once, with the command that fixes it.
+# argument is read. Fail once, with the command that fixes it.
 check_gn() {
   local src="$1"
   local gn="${src}/buildtools/linux64/gn"

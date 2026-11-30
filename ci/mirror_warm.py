@@ -11,9 +11,9 @@ parse, is what made a pass take an hour.
 So each mirror-backed stage asks for the pinned tree's source-sized blobs in
 one filtered fetch (`blob:limit=64k`), and records the ref it warmed beside
 the mirror's git directory, which the CI cache carries. The marker is shared
-by every stage -- the include sweep, the missing-header restore and both GN
-stages -- so the first stage of a repair-tree pass pays for the pack and the
-rest read it from disk, on that run and on a run that restores the cache. A
+by both GN stages, so the first stage of a repair-tree pass pays for the pack
+and the next read it from disk, on that run and on a run that restores the
+cache. A
 file above the limit still arrives the one time it is read, and a mirror that
 already holds every blob (a full clone) is left alone.
 """

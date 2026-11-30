@@ -58,12 +58,10 @@ series_check_workdir="${WORKDIR}/clean-series-check"
 install -d -o "${chrome_owner_uid}" -g "${chrome_owner_gid}" -m 755 \
   "${series_check_workdir}"
 
-# The import left several kinds of damage -- include lines deleted, files the
-# build needs whole emptied, tracked files truncated after the sync, GN value
-# lines and rust crate lists stripped -- and fixing the one the last build
-# reported leaves the next one waiting. One tree-wide pass repairs them all as
-# the owner, in the order where no stage undoes another; --strict makes this
-# validation build fail on the checkout rather than on its own behaviour.
+# The pruner took value lines out of the GN files gn loads, and emptied or
+# short-listed the rust crate lists gnrt generates. One tree-wide pass repairs
+# both as the owner, so this validation build fails on the checkout rather
+# than on its own behaviour.
 if [[ -f "${SCRIPT_DIR}/repair-tree.sh" ]]; then
   runuser -u "${chrome_owner}" -- \
     bash "${SCRIPT_DIR}/repair-tree.sh" --tree "${CHROME_SRC}" --strict || {
