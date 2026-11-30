@@ -275,7 +275,7 @@ index 4faa845..afa7d85 100644
 +  ]
  }
 diff --git a/base/BUILD.gn b/base/BUILD.gn
-index dea525e7..878cc6e8 100644
+index dea525e7..452baa42 100644
 --- a/base/BUILD.gn
 +++ b/base/BUILD.gn
 @@ -2095,6 +2095,7 @@ component("base") {
@@ -296,17 +296,21 @@ index dea525e7..878cc6e8 100644
        "test/data/file_util/binary_file.bin",
        "test/data/file_util/binary_file_diff.bin",
        "test/data/file_util/binary_file_same.bin",
-@@ -4406,6 +4410,9 @@ test("base_unittests") {
-       "metrics/histogram_shared_memory_unittest.cc",
+@@ -4399,7 +4403,12 @@ test("base_unittests") {
+     ]
+   }
  
-       # TODO(crbug.com/40158212): Move partition_alloc tests into its
+-  data = [ "test/data/" ]
++  data = [
++    "test/data/",
 +    "//tools/metrics/actions/actions.xml",
 +    "//tools/metrics/histograms/enums.xml",
 +    "//tools/metrics/histograms/test_data/histograms.xml",
-       # repository.
-       "allocator/partition_allocator/src/partition_alloc/tagging_unittest.cc",
-     ]
-@@ -4791,7 +4798,10 @@ test("base_unittests") {
++  ]
+ 
+   if (use_blink) {
+     sources += [
+@@ -4791,7 +4800,10 @@ test("base_unittests") {
      ]
  
      additional_manifest_fragments = [
@@ -1098,7 +1102,7 @@ index cc06ad05..8e9929e3 100644
    ]
  }
 diff --git a/components/BUILD.gn b/components/BUILD.gn
-index 614a22a..b941e4c 100644
+index 614a22aa..530dcd32 100644
 --- a/components/BUILD.gn
 +++ b/components/BUILD.gn
 @@ -157,8 +157,13 @@ test("components_unittests") {
@@ -1126,17 +1130,31 @@ index 614a22a..b941e4c 100644
    }
  }
  
-@@ -1368,6 +1375,10 @@ if (use_blink) {
-     # UtilityProcessHostBrowserTest.FailToLaunchProcess.
-     if (!is_posix || is_mac) {
-       sources += [
+@@ -1359,7 +1366,12 @@ if (use_blink) {
+     assert_no_deps = disallowed_extension_deps_
+ 
+     if (is_fuchsia) {
+-      additional_manifest_fragments = []
++      additional_manifest_fragments = [
 +        "//build/config/fuchsia/test/present_view.shard.test-cml",
 +        "//build/config/fuchsia/test/fonts.shard.test-cml",
 +        "//build/config/fuchsia/test/mark_vmo_executable.shard.test-cml",
 +        "//build/config/fuchsia/test/network.shard.test-cml",
-         "metrics/content/content_stability_metrics_provider_browsertest.cc",
-       ]
++      ]
+     }
+ 
+     # This test won't work as-is on POSIX platforms, where fork()+exec() is
+@@ -1367,9 +1379,7 @@ if (use_blink) {
+     # See also ServiceProcessLauncherTest.FailToLaunchProcess and
+     # UtilityProcessHostBrowserTest.FailToLaunchProcess.
+     if (!is_posix || is_mac) {
+-      sources += [
+-        "metrics/content/content_stability_metrics_provider_browsertest.cc",
+-      ]
++      sources += [ "metrics/content/content_stability_metrics_provider_browsertest.cc" ]
        deps += [
+         "//components/prefs:test_support",
+         "//components/variations",
 diff --git a/components/activity_reporter/BUILD.gn b/components/activity_reporter/BUILD.gn
 index abecfba5..360f672b 100644
 --- a/components/activity_reporter/BUILD.gn
