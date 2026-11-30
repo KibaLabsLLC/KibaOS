@@ -28,6 +28,15 @@ Files deleted by the source pruner fall into two classes:
     the invoker list (e.g. mojo_files_deps) when the target is spawned by a
     template.
 
+Each pass applies the whole set gn reported, not only the site it stopped at.
+gn names one unloadable build file and one target per run, but the thing it
+names is missing for every referrer: a pruned BUILD.gn's labels are cut
+everywhere they appear (keeping a reference into the subtree whose own
+BUILD.gn survived), every reference to a target gn could not resolve is cut,
+and a generated file that lacks its generator dep gets that dep in every
+target that lists it. Convergence is then one run per reported class rather
+than one run per referrer.
+
 Everything else in the gn log is left alone: real gn is the referee, so what
 it rejects is never guessed at.
 """
@@ -148,6 +157,121 @@ def drop_import(line):
     return line[:start] + line[end + 1:]
 
 
+SKIP_DIRS = frozenset((".git", "out", "gen", "node_modules", ".cipd"))
+QUOTED_RE = re.compile(r'"([^"\n]*)"')
+
+
+def iter_build_files(root):
+    """Every build file under root, nested DEPS checkouts included."""
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for name in sorted(filenames):
+            if name == "BUILD.gn" or name.endswith(".gni"):
+                yield os.path.relpath(os.path.join(dirpath, name), root)
+
+
+def label_body(value):
+    """A label without its toolchain qualifier."""
+    return value.split("(", 1)[0]
+
+
+def label_under(value, subtree):
+    """Whether `value` names //subtree itself or anything inside it."""
+    body = label_body(value)
+    if not body.startswith("//"):
+        return False
+    body = body[2:]
+    return body == subtree or body.startswith(subtree + "/") \
+        or body.startswith(subtree + ":")
+
+
+def resolves(root, value):
+    """Whether a // label's directory carries the BUILD.gn it loads."""
+    body = label_body(value)
+    if not body.startswith("//"):
+        return True
+    path = body[2:].split(":", 1)[0]
+    return os.path.isfile(os.path.join(root, path, "BUILD.gn"))
+
+
+def cut_quoted(root, should_cut, import_targets=()):
+    """Drop quoted labels `should_cut` accepts from every build file.
+
+    `import_targets` are build inputs whose import() line is dropped whole:
+    removing only the quoted path would leave an empty import() behind, and
+    gn stops on that as a parse error. Comment lines are left as written.
+    """
+    import_targets = frozenset(import_targets)
+    drops = []
+    for rel in iter_build_files(root):
+        path = os.path.join(root, rel)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.readlines()
+        except OSError:
+            continue
+        changed, blank = False, []
+        for i, orig in enumerate(lines):
+            if orig.lstrip().startswith("#"):
+                continue
+            line = orig
+            if "import(" in orig:
+                if any(m.group(1) in import_targets
+                       for m in QUOTED_RE.finditer(orig)):
+                    new = drop_import(orig)
+                    if new is None:
+                        continue
+                    drops.append("%s:%d import" % (rel, i + 1))
+                    line = new
+                    changed = True
+            else:
+                for m in list(QUOTED_RE.finditer(orig)):
+                    value = m.group(1)
+                    if not should_cut(value):
+                        continue
+                    new = drop_token(line, '"%s"' % value)
+                    if new is None:
+                        continue
+                    drops.append('%s:%d "%s"' % (rel, i + 1, value))
+                    line = new
+                    changed = True
+            lines[i] = line
+            if orig.strip() and not line.strip():
+                blank.append(i)
+        if changed:
+            for i in reversed(blank):
+                del lines[i]
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.writelines(lines)
+    return drops
+
+
+def cut_labels(root, subtrees, labels, dead_imports=()):
+    """Cut every reference to what gn reported missing, in one tree walk.
+
+    gn stops at the first referrer it evaluates for a missing build file and
+    at the targets it happens to reach for a pruned one, so the log names one
+    site per run while the missing thing is the same for all of them. A
+    label under a pruned BUILD.gn's directory is cut only where the label's
+    own directory has no BUILD.gn, so a reference into the subtree that
+    survived is kept; an unresolved label and an unrestorable import are cut
+    wherever they appear.
+    """
+    subtrees = tuple(s for s in subtrees if s)
+    # gn qualifies every label it reports with the toolchain in brackets;
+    # the build files name the same target without it.
+    labels = set(label_body(label) for label in labels)
+    imports = frozenset("//" + rel for rel in dead_imports)
+
+    def should_cut(value):
+        if label_body(value) in labels:
+            return True
+        return any(label_under(value, s) and not resolves(root, value)
+                   for s in subtrees)
+
+    return cut_quoted(root, should_cut, imports)
+
+
 def unresolved_pairs(text):
     """(referrer label, needed label) pairs from Unresolved dependencies."""
     m = UNRESOLVED_HEADER_RE.search(text)
@@ -197,9 +321,10 @@ def dep_tokens(ref_path, needed_path, needed_name):
 
 
 def cut_unresolved(root, text):
-    """Cut refs to targets gn could not resolve; returns drop strings."""
-    drops = []
+    """Cut refs to targets gn could not resolve; returns (drops, labels)."""
+    drops, labels = [], []
     for referrer, needed in unresolved_pairs(text):
+        labels.append(needed)
         ref_path, _ = label_parts(referrer)
         needed_path, needed_name = label_parts(needed)
         rel = "%s/BUILD.gn" % ref_path
@@ -227,7 +352,7 @@ def cut_unresolved(root, text):
                 del lines[i]
             with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
                 fh.writelines(lines)
-    return drops
+    return drops, labels
 
 
 def target_span(lines, name):
@@ -402,26 +527,13 @@ def cut_ungenerated_inputs(root, path, name, ungen):
 DEPS_LIST_RE = re.compile(r'^(\s*)([\w.]+)\s*=\s*\[')
 
 
-def add_missing_deps(root, path, name, entries, gens):
-    """Add generator labels to the deps list feeding the target block.
+def add_deps_to_span(lines, span, direct, bases, todo):
+    """Insert `todo` labels into the deps list feeding the spanned target.
 
-    The target named `name` is located by header, else by the input files
-    it references (template-spawned targets live in their template's file,
-    so the fix lands in the invoker block of the referrer build file).
+    The list is chosen the way the target reads: the one that already names
+    the inputs (template-spawned targets live in their template's file),
+    else deps, else public_deps, else a custom *_deps. Returns what it wrote.
     """
-    rel = "%s/BUILD.gn" % path
-    try:
-        with open(os.path.join(root, rel), encoding="utf-8") as fh:
-            lines = fh.readlines()
-    except OSError:
-        return []
-    bases = [os.path.basename(e.split(" (")[0]) for e in entries]
-    direct = target_span(lines, name) is not None
-    span = find_span(lines, name, bases)
-    if span is None:
-        return []
-    todo = [g for g in gens if not any(
-        quotes_basename(lines[i], g) for i in range(span[0], span[1] + 1))]
     if not todo:
         return []
     input_vars, current, listed = set(), None, {}
@@ -478,14 +590,115 @@ def add_missing_deps(root, path, name, entries, gens):
         block += ['%s"%s",\n' % (indent + "  ", g) for g in todo]
         block.append("%s]\n" % indent)
         lines[span[0] + 1:span[0] + 1] = block
+    return todo
+
+
+def add_missing_deps(root, path, name, entries, gens):
+    """Add generator labels to the deps list feeding the target block.
+
+    The target named `name` is located by header, else by the input files
+    it references (template-spawned targets live in their template's file,
+    so the fix lands in the invoker block of the referrer build file).
+    """
+    rel = "%s/BUILD.gn" % path
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return []
+    bases = [os.path.basename(e.split(" (")[0]) for e in entries]
+    direct = target_span(lines, name) is not None
+    span = find_span(lines, name, bases)
+    if span is None:
+        return []
+    todo = [g for g in gens if not any(
+        quotes_basename(lines[i], g) for i in range(span[0], span[1] + 1))]
+    if not todo:
+        return []
+    add_deps_to_span(lines, span, direct, bases, todo)
     with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
         fh.writelines(lines)
     return ["dep %s to %s" % (g, rel) for g in todo]
 
 
+def input_suffix(raw):
+    """The path below gen/ that a generated input is spelled with."""
+    path = raw.split(" (", 1)[0]
+    if "/gen/" in path:
+        return path.split("/gen/", 1)[1]
+    return os.path.basename(path)
+
+
+def quotes_input(line, suffix, directory):
+    """Whether `line` names the generated file `suffix`, root-relative.
+
+    A build file spells it under $root_gen_dir, relative to its own
+    directory, or as a bare name beside itself -- and a bare name means the
+    file in that directory, so the same name in another directory is a
+    different file and must not attract this generator.
+    """
+    for m in re.finditer(r'"([^"\n]+)"', line):
+        value = m.group(1)
+        if value.startswith("$") or value.startswith("//") or "%" in value:
+            if value == suffix or value.endswith("/" + suffix):
+                return True
+            continue
+        root_relative = os.path.normpath(value).replace(os.sep, "/")
+        if root_relative == suffix or root_relative.endswith("/" + suffix):
+            return True
+        norm = os.path.normpath(os.path.join(directory, value))
+        norm = norm.replace(os.sep, "/")
+        if norm == suffix or norm.endswith("/" + suffix):
+            return True
+    return False
+
+
+def add_generator_deps_everywhere(root, suffixes, gen):
+    """Add `gen` to every target whose files name one of the generated inputs.
+
+    gn names the first target it evaluates that lists a generated file with
+    no dep path to its generator, so a generated file shared by sibling
+    targets costs one gn run per target. The generator is missing from all of
+    them, so one pass adds it to all, skipping the generator's own target
+    (which lists the file as output rather than input).
+    """
+    if not suffixes or not gen:
+        return []
+    path, name = label_parts(gen)
+    gen_file = "%s/BUILD.gn" % path
+    added = []
+    for rel in iter_build_files(root):
+        if not rel.endswith("BUILD.gn"):
+            continue
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8") as fh:
+                lines = fh.readlines()
+        except OSError:
+            continue
+        directory = os.path.dirname(rel)
+        touched = False
+        for start, end, target in reversed(all_target_spans(lines)):
+            if rel == gen_file and target == name:
+                continue
+            if any(quotes_basename(lines[i], gen)
+                   for i in range(start, end + 1)):
+                continue
+            if not any(quotes_input(lines[i], suffix, directory)
+                       for i in range(start, end + 1) for suffix in suffixes):
+                continue
+            if add_deps_to_span(lines, (start, end), True, suffixes, [gen]):
+                added.append("%s to %s" % (gen, rel))
+                touched = True
+        if touched:
+            with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+                fh.writelines(lines)
+    return added
+
+
 def fix_generated_inputs(root, text):
     """Handle gn's 'Input to target not generated by a dependency' errors."""
     drops, adds = [], []
+    breadth = {}
     for target, entries in ungenerated_inputs(text):
         path, name = label_parts(target)
         ungen = [e.split(" (")[0] for e in entries
@@ -499,6 +712,12 @@ def fix_generated_inputs(root, text):
             drops += cut_ungenerated_inputs(root, path, name, ungen)
         if gens:
             adds += add_missing_deps(root, path, name, entries, gens)
+            suffix_names = [input_suffix(e) for e in entries
+                            if GENERATED_BY_RE.search(e)]
+            for gen in gens:
+                breadth.setdefault(gen, set()).update(suffix_names)
+    for gen in sorted(breadth):
+        adds += add_generator_deps_everywhere(root, sorted(breadth[gen]), gen)
     return drops, adds
 
 
@@ -508,10 +727,13 @@ def cut_edges(root, out_dir, text, chromium=None, ref=None):
     A missing BUILD.gn gets its requesting edge cut in the referrer; a
     missing import target is restored from upstream when a mirror is given
     and has it, and its import line is dropped otherwise. Returns
-    (dropped, import_rels) where dropped entries are
-    "file:line <token or import note>" strings.
+    (dropped, import_rels, missing_dirs, dead_imports) where dropped entries
+    are "file:line <token or import note>" strings, missing_dirs are the
+    directories whose BUILD.gn is gone, and dead_imports are the build inputs
+    no mirror could restore.
     """
     drops, import_rels = [], []
+    missing_dirs, dead_imports = set(), set()
     seen = set()
     for ref_rel, line_no, col_no, raw in UNABLE_BLOCK_RE.findall(text):
         cands = candidates(root, out_dir, raw)
@@ -521,6 +743,10 @@ def cut_edges(root, out_dir, text, chromium=None, ref=None):
         seen.add((ref_rel, line_no))
         if os.path.exists(os.path.join(root, rel)):
             continue
+        if rel.rsplit("/", 1)[-1] == "BUILD.gn":
+            directory = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            if directory:
+                missing_dirs.add(directory)
         try:
             with open(os.path.join(root, ref_rel), encoding="utf-8") as fh:
                 lines = fh.readlines()
@@ -538,11 +764,20 @@ def cut_edges(root, out_dir, text, chromium=None, ref=None):
             new = drop_import(line)
             if new is None:
                 continue
+            dead_imports.add(rel)
             drops.append("%s:%s import of %s" % (ref_rel, line_no, rel))
         else:
             token = quoted_token(line, int(col_no))
             if token is None:
                 continue
+            if rel.rsplit("/", 1)[-1] == "BUILD.gn":
+                # Only a label into the directory whose BUILD.gn is gone can
+                # be the reference gn stopped on. The column is from the log;
+                # once the subtree cut has removed that label the position
+                # points at the next one, which is a dep that resolves.
+                directory = rel.rsplit("/", 1)[0] if "/" in rel else ""
+                if directory and not label_under(token.strip('"'), directory):
+                    continue
             new = drop_token(line, token)
             if new is None:
                 continue
@@ -553,7 +788,7 @@ def cut_edges(root, out_dir, text, chromium=None, ref=None):
             lines[idx] = new
         with open(os.path.join(root, ref_rel), "w", encoding="utf-8") as fh:
             fh.writelines(lines)
-    return drops, import_rels
+    return drops, import_rels, missing_dirs, dead_imports
 
 
 def recover(root, out_dir, text, chromium=None, ref=None):
@@ -562,12 +797,17 @@ def recover(root, out_dir, text, chromium=None, ref=None):
     Returns (changed, actions): changed is True when the tree was modified
     and the caller should re-run gn; actions are human-readable strings.
     """
-    drops, import_rels = cut_edges(root, out_dir, text, chromium, ref)
-    unresolved = cut_unresolved(root, text)
+    drops, import_rels, missing_dirs, dead_imports = cut_edges(
+        root, out_dir, text, chromium, ref)
+    unresolved, unresolved_labels = cut_unresolved(root, text)
+    breadth = []
+    if missing_dirs or unresolved_labels or dead_imports:
+        breadth = cut_labels(root, missing_dirs, unresolved_labels,
+                             dead_imports)
     deduped = dedupe_object_sources(root, text)
     input_drops, dep_adds = fix_generated_inputs(root, text)
     actions = ["dropped %s" % d
-               for d in drops + unresolved + deduped + input_drops]
+               for d in drops + unresolved + breadth + deduped + input_drops]
     actions += ["added %s" % a for a in dep_adds]
     rels = missing_inputs(root, out_dir, text) + import_rels
     if chromium and ref:
@@ -578,8 +818,8 @@ def recover(root, out_dir, text, chromium=None, ref=None):
         actions.append("restored %s from upstream %s" % (r, ref))
     for m in missing_upstream:
         actions.append("not in upstream, cannot restore: %s" % m)
-    return bool(drops or unresolved or deduped or input_drops or dep_adds
-                or restorable), actions
+    return bool(drops or unresolved or breadth or deduped or input_drops
+                or dep_adds or restorable), actions
 
 
 def main():

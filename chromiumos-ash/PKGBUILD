@@ -310,8 +310,12 @@ build() {
     # that requested a deleted build file, cuts refs to targets the pruner
     # dropped (gn's Unresolved dependencies), dedupes source listings that
     # collide into one object file, cuts input refs nothing generates, and
-    # adds the generator deps gn flags as missing. The graph sheds its edges
-    # into the pruned chrome/ subtree instead of growing the browser back.
+    # adds the generator deps gn flags as missing. Each pass applies the
+    # whole set the log reports -- every reference to the missing subtree or
+    # target, and every target listing the same generated input -- so the
+    # loop converges in a run per reported class, not one per referrer. The
+    # graph sheds its edges into the pruned chrome/ subtree instead of
+    # growing the browser back.
     _ash_gn_gen() {
         gn gen "${out_dir}" \
         --root-target="//lumen" \
