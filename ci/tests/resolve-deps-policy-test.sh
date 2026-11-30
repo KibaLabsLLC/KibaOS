@@ -8,8 +8,8 @@
 # its empty DEPS default, since desktop builds need no board SDK).
 #
 # Skipped inside the resolver: the chromite CrOS SDK behind Simple Chrome,
-# the Simple Chrome setup that hangs off cros_boards, and the Tast test
-# hooks. Platform-exclusive dependencies stay out when their checkout
+# the Simple Chrome setup that hangs off cros_boards, and the Tast CQ-test
+# hook. Platform-exclusive dependencies stay out when their checkout
 # variable is off.
 set -euo pipefail
 
@@ -49,6 +49,7 @@ vars = {
   'source': '${tmp}/remote.git',
   'cros_boards': Str(''),
   'checkout_simplechrome': '"{cros_boards}" != ""',
+  'generate_location_tags': True,
 }
 deps = {
   'src/ash-dep': {
@@ -76,6 +77,7 @@ gclient_gn_args_file = 'src/build/config/gclient_args.gni'
 gclient_gn_args = [
   'cros_boards',
   'checkout_simplechrome',
+  'generate_location_tags',
 ]
 hooks = [
   {
@@ -103,6 +105,17 @@ hooks = [
 ]
 EOF
 
+# The tree declares generate_location_tags for itself (false, because the
+# browser tooling that produced the tag database is not in the tree).
+mkdir -p "${root}/src/build_overrides"
+cat > "${root}/src/build_overrides/build.gni" <<'EOF'
+import("//build/config/gclient_args.gni")
+
+declare_args() {
+  generate_location_tags = false
+}
+EOF
+
 run_resolver "${root}" > "${tmp}/resolver.log"
 
 # Keep: the ChromeOS-specific dependencies Ash needs.
@@ -122,6 +135,15 @@ grep -Fx 'cros_boards = ""' "${root}/src/build/config/gclient_args.gni" \
 grep -Fx 'checkout_simplechrome = false' \
   "${root}/src/build/config/gclient_args.gni" \
   || fail "a condition-valued DEPS variable must be written as a boolean"
+# A variable //build_overrides/build.gni declares itself must hold the same
+# value as the DEPS entry, or GN rejects the import at
+# //build/config/chrome_build.gni with a "Value collision".
+grep -Fx 'generate_location_tags = false' \
+  "${root}/src/build/config/gclient_args.gni" \
+  || fail "build_overrides/build.gni's default must win over the DEPS value"
+grep -F 'generate_location_tags = false from build_overrides/build.gni' \
+  "${tmp}/resolver.log" >/dev/null \
+  || fail "the build_overrides override is not logged"
 
 # Skip: device SDK tooling and everything behind cros_boards.
 [[ ! -d "${root}/src/third_party/chromite" ]] \
@@ -131,8 +153,9 @@ grep -Fx 'checkout_simplechrome = false' \
 grep -F "skip  src/third_party/chromite" "${tmp}/resolver.log" >/dev/null \
   || fail "the chromite skip is not logged"
 
-# Skip: the Tast test hooks.
-[[ ! -e "${root}/src/tast-ran" ]] || fail "tast_control hook should be skipped"
+# The Tast CQ-test hook stays out; tast_control itself runs because it
+# writes src/chromeos/tast_control.gni, which the tree imports.
+[[ -e "${root}/src/tast-ran" ]] || fail "tast_control hook should run"
 [[ ! -e "${root}/src/tast-cq-ran" ]] \
   || fail "tast_control_cq_tests hook should be skipped"
 [[ ! -e "${root}/src/simplechrome-ran" ]] \

@@ -482,9 +482,27 @@ def gn_value(v):
     return '"%s"' % s
 
 
-def write_gn_args(path, names, vars_, resolver):
+# A literal boolean assignment in a GN file, such as a declare_args() default:
+# `generate_location_tags = false`.
+GN_BOOL_ASSIGNMENT_RE = re.compile(
+    r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(true|false)\s*$", re.M)
+
+
+def tree_gn_defaults(tree):
+    """Boolean defaults //build_overrides/build.gni declares for itself."""
+    path = os.path.join(tree, "build_overrides", "build.gni")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {name: value == "true"
+                    for name, value in GN_BOOL_ASSIGNMENT_RE.findall(f.read())}
+    except OSError:
+        return {}
+
+
+def write_gn_args(path, names, vars_, resolver, tree):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     lines = ["# Generated from 'DEPS' by ci/resolve-deps.py"]
+    declared = tree_gn_defaults(tree)
     # A DEPS variable can hold a condition expression instead of a literal
     # (gclient's idiom, e.g. checkout_openxr). Evaluating the value through
     # the same scope DEPS conditions use turns those into real booleans;
@@ -499,6 +517,17 @@ def write_gn_args(path, names, vars_, resolver):
         value = scope[name]
         if isinstance(value, str):
             value = sub_vars(value, vars_)
+        # gclient_args.gni is imported by //build_overrides/build.gni, so a
+        # variable both files define must hold the same value: GN rejects the
+        # second definition at //build/config/chrome_build.gni with a "Value
+        # collision" otherwise. The tree's own declaration wins. Lumen
+        # declares generate_location_tags = false because the browser tooling
+        # that produced the location-tag database is not in the tree, while
+        # the inherited DEPS entry still says True.
+        if name in declared and value != declared[name]:
+            log("  %s = %s from build_overrides/build.gni (DEPS said %s)"
+                % (name, gn_value(declared[name]), gn_value(value)))
+            value = declared[name]
         lines.append("%s = %s" % (name, gn_value(value)))
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -709,7 +738,8 @@ class Resolver:
         if gn_file:
             out = os.path.join(self.root, gn_file)
             gn_args = list(ns.get("gclient_gn_args", []))
-            write_gn_args(out, gn_args, vars_, self)
+            write_gn_args(out, gn_args, vars_, self,
+                          os.path.join(self.root, prefix))
             log("  wrote %s" % gn_file)
 
         hooks_cwd = (os.path.join(self.root, prefix)
