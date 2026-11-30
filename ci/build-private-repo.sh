@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_DIR="${REPO_DIR:-${REPO_ROOT}/private-repo}"
-REPO_NAME="${REPO_NAME:-kibaos}"
+REPO_NAME="${REPO_NAME:-kibaos-core}"
 DEFAULT_PACKAGES=(
   "kibaos-account-helper"
   "kibaos-system-helper"

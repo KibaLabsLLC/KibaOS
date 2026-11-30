@@ -19,9 +19,9 @@ while IFS= read -r name; do
   bsdtar -cf "$TMP/repo/${name}-1.0-1-any.pkg.tar.zst" \
     -C "$TMP/package" .PKGINFO
 done <"$ROOT/installer/expected-packages.txt"
-printf '%s\n' 'local repository database' >"$TMP/repo/kibaos.db.tar.gz"
+printf '%s\n' 'local repository database' >"$TMP/repo/kibaos-core.db.tar.gz"
 printf '%s\n' 'must not enter the image' >"$TMP/repo/private-signing-key.txt"
-(cd "$TMP/repo" && sha256sum kibaos.db.tar.gz >SHA256SUMS)
+(cd "$TMP/repo" && sha256sum kibaos-core.db.tar.gz >SHA256SUMS)
 
 if env \
   KIBAOS_ARCH_SNAPSHOT=2026/02/30 \
@@ -112,7 +112,7 @@ actual=$(find "$staged" -maxdepth 1 -type f -name '*.pkg.tar.*' \
 [[ ! -e $staged/private-signing-key.txt ]]
 [[ -r $staged/packages.lock ]]
 [[ -r $staged/SHA256SUMS ]]
-[[ -r $staged/kibaos.db.tar.gz ]]
+[[ -r $staged/kibaos-core.db.tar.gz ]]
 (cd "$staged" && sha256sum -c \
   <(awk '!/^#/ {print $1 "  " $2}' packages.lock)) >/dev/null
 grep -Fxq reflector "$ROOT/installer/archiso/packages.x86_64"
@@ -568,7 +568,7 @@ grep -Fq '/usr/local/sbin/kibaos-network-diagnostics' "$ROOT/installer/archiso/p
 # Repository metadata is authenticated separately from the package lock when a
 # verified release repository supplies SHA256SUMS. A tampered database must
 # stop staging before mkarchiso can consume it.
-printf '%s\n' 'tampered repository database' >>"$TMP/repo/kibaos.db.tar.gz"
+printf '%s\n' 'tampered repository database' >>"$TMP/repo/kibaos-core.db.tar.gz"
 if env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
   KIBAOS_REPO_DIR="$TMP/repo" \

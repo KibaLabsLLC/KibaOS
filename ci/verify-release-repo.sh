@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_DIR="${REPO_DIR:-${REPO_ROOT}/private-repo}"
-REPO_NAME="${REPO_NAME:-kibaos}"
+REPO_NAME="${REPO_NAME:-kibaos-core}"
 REQUIRE_SIGNATURES="${KIBAOS_REQUIRE_SIGNATURES:-0}"
 REPO_KEYRING="${KIBAOS_REPO_KEYRING:-}"
 REPO_FINGERPRINT="${KIBAOS_REPO_FINGERPRINT:-}"
@@ -90,8 +90,10 @@ REPO_DIR="${REPO_DIR}" "${SCRIPT_DIR}/verify-release-checksums.sh"
 while IFS= read -r -d '' repository_file; do
   repository_name="${repository_file##*/}"
   case "${repository_name}" in
-    SHA256SUMS|"${REPO_NAME}.db.tar.gz"|"${REPO_NAME}.files.tar.gz"|\
+    SHA256SUMS|SHA256SUMS.sig|"${REPO_NAME}.db.tar.gz"|"${REPO_NAME}.files.tar.gz"|\
       "${REPO_NAME}.db.tar.gz.sig"|"${REPO_NAME}.files.tar.gz.sig"|\
+      "${REPO_NAME}.db"|"${REPO_NAME}.files"|\
+      "${REPO_NAME}.db.sig"|"${REPO_NAME}.files.sig"|\
       *.pkg.tar.*)
       ;;
     *)

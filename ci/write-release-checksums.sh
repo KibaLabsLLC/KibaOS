@@ -13,8 +13,10 @@ command -v sha256sum >/dev/null 2>&1 || {
   exit 1
 }
 
+# The manifest and its own signature are not entries in it: a signature over
+# the manifest cannot be listed by the manifest it signs.
 mapfile -d '' checksum_files < <(find "$REPO_DIR" -maxdepth 1 -type f \
-  ! -name SHA256SUMS -printf '%f\0' | LC_ALL=C sort -z)
+  ! -name SHA256SUMS ! -name SHA256SUMS.sig -printf '%f\0' | LC_ALL=C sort -z)
 [[ "${#checksum_files[@]}" -gt 0 ]] || {
   echo "No published files to checksum in $REPO_DIR" >&2
   exit 1

@@ -25,7 +25,7 @@ pkgrel=$(awk -F= '$1 == "pkgrel" {print $2; exit}' "$ROOT/chromiumos-ash/PKGBUIL
 grep -Fq "pkgver=${pkgver}" "$bin" || fail 'bin pkgver'
 grep -Fq "pkgrel=${pkgrel}" "$bin" || fail 'bin pkgrel'
 grep -Fq "sha256sums=('$ash'" "$bin" || fail 'bin digest'
-grep -Fq 'releases/download/repo-x86_64/chromiumos-ash-${pkgver}-${pkgrel}-${CARCH}.pkg.tar.zst' "$bin" ||
+grep -Fq 'releases/download/kibaos-core/chromiumos-ash-${pkgver}-${pkgrel}-${CARCH}.pkg.tar.zst' "$bin" ||
   fail 'bin source URL'
 want=$(bash -c 'source "$1"; echo "${#depends[@]}"' _ "$ROOT/chromiumos-ash/PKGBUILD")
 got=$(bash -c 'source "$1"; echo "${#depends[@]}"' _ "$bin")

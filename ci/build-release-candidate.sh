@@ -13,6 +13,12 @@ WORKDIR="${KIBAOS_WORKDIR:-/mnt/build/kibaos-work}"
 ARCHROOT="${ARCHROOT:-${WORKDIR}/archroot}"
 CHROME_SRC="${CHROME_SRC:-${WORKDIR}/chromium-bootstrap/src}"
 OUTPUT_REPO="${REPO_DIR:-${WORKDIR}/private-repo}"
+# candidate/public make the repository build demand signing material. The
+# orchestrator builds the repository unsigned and signs it afterwards in a
+# separate root pass, so the package build never holds the key; it asks for
+# the development channel and the signing pass is what makes the result a
+# release candidate.
+KIBAOS_RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL:-candidate}
 REUSE_CHROMIUM=0
 
 if [[ "${1:-}" == "--reuse-chromium" ]]; then
@@ -123,9 +129,14 @@ chown -R "${arch_build_uid}:${arch_build_gid}" \
   "${arch_source}" "${arch_input}" "${arch_output}"
 rm -rf "${arch_output}/kibaos" "${arch_output}/kibaos.previous"
 
-"${SCRIPT_DIR}/run-in-arch-root.sh" /usr/bin/runuser -u aurabuild -- \
+# Strip anything signing-related from the environment that reaches the package
+# build. systemd-nspawn starts a clean environment, but the arch-chroot
+# fallback inherits ours, and a GPGKEY that survived into the root would make
+# makepkg sign with a keyring it does not have. The signing pass runs later.
+"${SCRIPT_DIR}/run-in-arch-root.sh" /usr/bin/env -u GPGKEY -u GNUPGHOME \
+  /usr/bin/runuser -u aurabuild -- \
   /usr/bin/bash -lc \
-  "cd /build/kibaos && KIBAOS_WALLPAPER_DIR=/build/kibaos/kibaos-wallpapers KIBAOS_RELEASE_CHANNEL=candidate REPO_DIR=/build/kibaos-output/kibaos CHROMIUMOS_ASH_PACKAGE=/build/kibaos-input/$(basename "${chrome_package}") KIBAOSFS_PACKAGE=/build/kibaos-input/$(basename "${kibaosfs_package}") ci/build-release-repo.sh"
+  "cd /build/kibaos && KIBAOS_WALLPAPER_DIR=/build/kibaos/kibaos-wallpapers KIBAOS_RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL} REPO_DIR=/build/kibaos-output/kibaos CHROMIUMOS_ASH_PACKAGE=/build/kibaos-input/$(basename "${chrome_package}") KIBAOSFS_PACKAGE=/build/kibaos-input/$(basename "${kibaosfs_package}") ci/build-release-repo.sh"
 
 host_staging="${OUTPUT_REPO}.staging.$$"
 host_previous="${OUTPUT_REPO}.previous"

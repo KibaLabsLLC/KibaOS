@@ -18,7 +18,7 @@ set -Eeuo pipefail
 
 REPO_DIR=${1:?usage: $0 REPO_DIR PUBLISHED_DIR}
 PUBLISHED=${2:?usage: $0 REPO_DIR PUBLISHED_DIR}
-REPO_NAME=${REPO_NAME:-kibaos}
+REPO_NAME=${REPO_NAME:-kibaos-core}
 : "${GPGKEY:?GPGKEY names the key that signs the database}"
 : "${KIBAOS_REPO_KEYRING:?KIBAOS_REPO_KEYRING is the public key published packages are checked against}"
 

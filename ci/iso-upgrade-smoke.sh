@@ -23,11 +23,11 @@ ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 OLD_ISO=${1:?usage: $0 OLD_ISO [NEW_REPO_DIR] [WORKDIR]}
 NEW_REPO=${2:-}
 WORK=${3:-${TMPDIR:-/var/tmp}/kibaos-iso-upgrade-smoke}
-HOSTED=https://github.com/KibaLabsLLC/KibaDE/releases/download/repo-x86_64
+HOSTED=https://github.com/KibaLabsLLC/KibaDE/releases/download/kibaos-core
 OVMF_CODE=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
 
 fail() { echo "iso upgrade smoke: $*" >&2; exit 1; }
-[[ -z $NEW_REPO || -f $NEW_REPO/kibaos.db ]] || fail "no repository at $NEW_REPO"
+[[ -z $NEW_REPO || -f $NEW_REPO/kibaos-core.db ]] || fail "no repository at $NEW_REPO"
 
 # The command exactly as users copy it.
 CMD=$(awk '/<!-- enable-updates -->/ { on = 1; next } on && /^```sh$/ { grab = 1; next } grab && /^```$/ { exit } grab { print }' "$ROOT/README.md")

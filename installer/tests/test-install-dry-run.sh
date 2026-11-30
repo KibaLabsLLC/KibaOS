@@ -91,7 +91,7 @@ refute grep -Eq '^[[:space:]]*CacheDir[[:space:]]*=' <<<"$local_pacman_conf"
 eval "$(sed -n '/^kibaos_mirror_servers() {/,/^}/p' "$ROOT/installer/bin/kibaos-install")"
 DEFAULT_REPO_URL=file:///var/cache/kibaos/repo
 RELEASE_FINGERPRINT=BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
-HOSTED_REPO_URL=https://github.com/KibaLabsLLC/KibaDE/releases/download/repo-x86_64
+HOSTED_REPO_URL=https://github.com/KibaLabsLLC/KibaDE/releases/download/kibaos-core
 REPO_URL=$DEFAULT_REPO_URL ALLOW_UNSIGNED=0 expected_fingerprint=$RELEASE_FINGERPRINT
 [[ $(printf '%b' "$(kibaos_mirror_servers)") == "Server = $HOSTED_REPO_URL"$'\n'"Server = $DEFAULT_REPO_URL" ]]
 expected_fingerprint=410C994F8F82F45247DEAC74570659A8F9EB45A7

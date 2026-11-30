@@ -2,7 +2,7 @@
 # Turn a built ISO and signed repository into a GitHub release.
 #
 #   ci/release.sh check-repo
-#       Check the hosted pacman repository (the repo-x86_64 release) the way
+#       Check the hosted pacman repository (the kibaos-core release) the way
 #       pacman will use it: the database is signed by the release key, and
 #       every package and signature it names is up with the checksum it
 #       records. Needs only curl, gpgv, bsdtar and python3; CI runs it weekly.
@@ -22,9 +22,15 @@
 #       reads the draft and publishes it; this script never does.
 #   ci/release.sh publish-repo OUT_DIR
 #       After the release is public: bring the hosted pacman repository (the
-#       repo-x86_64 release) in line with the staged one, then download its
+#       kibaos-core) in line with the staged one, then download its
 #       database back and check it. KIBAOS_RELEASE_DRY_RUN=1 prints the plan
 #       and changes nothing.
+#   ci/release.sh publish-repo --repo DIR
+#       The same promotion for a signed repository directory a build produced,
+#       with no staged release and no published ISO release to wait for; the
+#       workflow runs this after every build. Every package, the database and
+#       SHA256SUMS are checked against pins/kibaos-release.gpg first.
+#       KIBAOS_RELEASE_DRY_RUN=1 prints the plan and changes nothing.
 #   ci/release.sh aur OUT_DIR
 #       After publish-repo: export the AUR packages from the vVERSION tag, with
 #       chromiumos-ash-bin pinned to the chromiumos-ash package just published,
@@ -37,7 +43,10 @@ set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 GH_REPO=${KIBAOS_GH_REPO:-KibaLabsLLC/KibaDE}
-REPO_TAG=repo-x86_64
+REPO_TAG=${KIBAOS_REPO_TAG:-kibaos-core}
+# The pacman repository the core OS ships from. Installed systems add
+# [kibaos-core] and sync it for updates.
+REPO_NAME=${KIBAOS_REPO_NAME:-kibaos-core}
 REPO_BASE="https://github.com/${GH_REPO}/releases/download/${REPO_TAG}"
 ISO_NAME=kibaos-1-x86_64.iso
 PUBLIC_KEY=$ROOT/pins/kibaos-release.gpg
@@ -76,8 +85,13 @@ verify_public() {
 hosted_digests() {
   local -a auth=()
   [[ -n ${GH_TOKEN:-${GITHUB_TOKEN:-}} ]] && auth=(-H "Authorization: Bearer ${GH_TOKEN:-${GITHUB_TOKEN:-}}")
-  curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/${GH_REPO}/releases/tags/${REPO_TAG}?per_page=100" |
+  local body
+  # The release is created by publish-repo on its first run, so a 404 here
+  # means nothing has been published yet, not that this fails.
+  body=$(curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/${GH_REPO}/releases/tags/${REPO_TAG}?per_page=100" 2>/dev/null) ||
+    return 0
+  printf '%s' "$body" |
     python3 -c '
 import json, sys
 for a in json.load(sys.stdin)["assets"]:
@@ -86,6 +100,17 @@ for a in json.load(sys.stdin)["assets"]:
         sys.exit("release: GitHub reported no sha256 for " + a["name"])
     print(a["name"] + "\t" + d[7:])
 ' | sort
+}
+
+# GitHub can 404 a just-uploaded asset for a moment, so a read-back straight
+# after the upload is retried. Anything still missing after that is real.
+fetch_url() {
+  local url=$1 out=$2 attempt
+  for attempt in 1 2 3 4 5; do
+    curl -fsSL -o "$out" "$url" && return 0
+    sleep $((attempt * 2))
+  done
+  die "could not download ${url}"
 }
 
 changelog_section() {
@@ -110,7 +135,7 @@ cmd_stage() {
   [[ -n ${notes//[[:space:]]/} ]] || die "CHANGELOG.md has no section for ${version}"
 
   local iso=$iso_dir/$ISO_NAME
-  for f in "$iso" "$iso.sig" "$iso.sbom.spdx.json" "$iso.sbom.spdx.json.sig" "$iso.build-info" "$repo_dir/kibaos.db" "$repo_dir/SHA256SUMS"; do
+  for f in "$iso" "$iso.sig" "$iso.sbom.spdx.json" "$iso.sbom.spdx.json.sig" "$iso.build-info" "$repo_dir/${REPO_NAME}.db" "$repo_dir/SHA256SUMS"; do
     [[ -f $f ]] || die "missing ${f}"
   done
   grep -qx "iso_signing_fingerprint=${fpr}" "$iso.build-info" || die 'the ISO was not built for the release key'
@@ -135,7 +160,7 @@ cmd_stage() {
   fi
   verify_signature "$iso.sig" "$iso" "$fpr"
   verify_signature "$iso.sbom.spdx.json.sig" "$iso.sbom.spdx.json" "$fpr"
-  verify_signature "$repo_dir/kibaos.db.sig" "$repo_dir/kibaos.db" "$fpr"
+  verify_signature "$repo_dir/${REPO_NAME}.db.sig" "$repo_dir/${REPO_NAME}.db" "$fpr"
   (cd "$repo_dir" && sha256sum -c --quiet SHA256SUMS) || die 'the repository does not match its SHA256SUMS'
   local pkg
   for pkg in "$repo_dir"/*.pkg.tar.*; do
@@ -260,16 +285,57 @@ cmd_draft() {
   say "draft ${tag} is up and every asset matches; publish it with: gh release edit ${tag} -R ${GH_REPO} --draft=false --latest"
 }
 
-cmd_publish_repo() {
-  local out=${1:?out dir}
-  need gh; need gpg; need curl
-  load_stage "$out"
-  local draft
-  draft=$(gh release view "v${version}" -R "$GH_REPO" --json isDraft -q .isDraft) ||
-    die "there is no release v${version}"
-  [[ $draft == false ]] || die "v${version} is still a draft; publish it before its packages"
+# A repository directory the build itself produced, with no staged release
+# behind it (CI): every package, the database and SHA256SUMS have to carry a
+# signature by the key in pins/kibaos-release.gpg before anything is uploaded.
+# It checks against the pin rather than a local keyring, so a machine that
+# never held the release key can run it.
+verify_repository_dir() {
+  local dir=$1 pkg
+  [[ -d $dir ]] || die "no repository directory: ${dir}"
+  [[ -f $dir/${REPO_NAME}.db ]] || die "missing ${dir}/${REPO_NAME}.db"
+  [[ -f $dir/SHA256SUMS ]] || die "missing ${dir}/SHA256SUMS"
+  verify_public "$dir/${REPO_NAME}.db.sig" "$dir/${REPO_NAME}.db"
+  verify_public "$dir/SHA256SUMS.sig" "$dir/SHA256SUMS"
+  (cd "$dir" && sha256sum -c --quiet SHA256SUMS) ||
+    die 'the repository does not match its SHA256SUMS'
+  for pkg in "$dir"/*.pkg.tar.*; do
+    [[ $pkg == *.sig ]] && continue
+    verify_public "$pkg.sig" "$pkg"
+  done
+  say 'every package and the database are signed by the release key'
+}
 
-  local local_repo="$out/repository" hosted
+cmd_publish_repo() {
+  local local_repo version=
+  need gh; need gpg; need curl
+  if [[ ${1:-} == --repo ]]; then
+    # A signed repository a build produced: promote it without the staged
+    # release (and the published ISO release) the manual path waits for.
+    local_repo=${2:?--repo needs a repository directory}
+    verify_repository_dir "$local_repo"
+  else
+    local out=${1:?out dir}
+    load_stage "$out"
+    local draft
+    draft=$(gh release view "v${version}" -R "$GH_REPO" --json isDraft -q .isDraft) ||
+      die "there is no release v${version}"
+    [[ $draft == false ]] || die "v${version} is still a draft; publish it before its packages"
+    local_repo="$out/repository"
+  fi
+
+  if ! gh release view "$REPO_TAG" -R "$GH_REPO" >/dev/null 2>&1; then
+    if [[ -n ${KIBAOS_RELEASE_DRY_RUN:-} ]]; then
+      say "dry run: the ${REPO_TAG} release does not exist and would be created"
+    else
+      say "creating the ${REPO_TAG} repository release"
+      gh release create "$REPO_TAG" -R "$GH_REPO" \
+        --title 'KibaOS core package repository' \
+        --notes 'Signed pacman repository the KibaOS core system updates from.'
+    fi
+  fi
+
+  local hosted
   hosted=$(mktemp -d)
   # What GitHub serves, not the SHA256SUMS file among it: that file can say
   # one thing while an older upload of a package is what is really there.
@@ -277,21 +343,31 @@ cmd_publish_repo() {
 
   # Packages and their signatures first, the database after them, so a client
   # that syncs mid-update never sees a database naming a file that is not up.
-  # SHA256SUMS lists every package, signature and database archive. The four
-  # names pacman fetches (kibaos.db, kibaos.files and their signatures) are
-  # links to those archives, so they always go up, last.
+  # SHA256SUMS lists every package, signature and database archive, and the
+  # four names pacman fetches are real files in it too, so those are routed
+  # last instead of going up with the packages.
   local -a upload_first=() upload_last=() remove=()
   local sum name
   while read -r sum name; do
     grep -qxF "${sum}  ${name}" "$hosted/SHA256SUMS" && continue
     case $name in
-      kibaos.db.*|kibaos.files.*) upload_last+=("$local_repo/$name") ;;
+      "${REPO_NAME}.db"|"${REPO_NAME}.db".*|"${REPO_NAME}.files"|"${REPO_NAME}.files".*)
+        upload_last+=("$local_repo/$name") ;;
       *) upload_first+=("$local_repo/$name") ;;
     esac
   done <"$local_repo/SHA256SUMS"
-  upload_last+=("$local_repo/kibaos.db" "$local_repo/kibaos.db.sig"
-                "$local_repo/kibaos.files" "$local_repo/kibaos.files.sig"
-                "$local_repo/SHA256SUMS")
+  # Every file goes up once, and the four names plus the manifest always go up
+  # last even when the hosted copy already matches: a client reads them by
+  # name, so they have to describe what is up now.
+  local -A queued=()
+  for name in "${upload_first[@]}" "${upload_last[@]}"; do
+    queued[${name##*/}]=1
+  done
+  for name in "${REPO_NAME}.db" "${REPO_NAME}.db.sig" \
+              "${REPO_NAME}.files" "${REPO_NAME}.files.sig" \
+              SHA256SUMS SHA256SUMS.sig; do
+    [[ -n ${queued[$name]:-} ]] || upload_last+=("$local_repo/$name")
+  done
   # The hosted list is every asset, which includes the names SHA256SUMS does
   # not list (the four pacman fetches and SHA256SUMS itself), so what goes up
   # is never a candidate for removal.
@@ -315,12 +391,18 @@ cmd_publish_repo() {
 
   local check
   check=$(mktemp -d)
-  curl -fsSL -o "$check/kibaos.db" "https://github.com/${GH_REPO}/releases/download/${REPO_TAG}/kibaos.db"
-  curl -fsSL -o "$check/kibaos.db.sig" "https://github.com/${GH_REPO}/releases/download/${REPO_TAG}/kibaos.db.sig"
-  cmp -s "$check/kibaos.db" "$local_repo/kibaos.db" || die 'the hosted database is not the staged one'
-  verify_signature "$check/kibaos.db.sig" "$check/kibaos.db" "$fingerprint"
+  fetch_url "https://github.com/${GH_REPO}/releases/download/${REPO_TAG}/${REPO_NAME}.db" \
+    "$check/${REPO_NAME}.db"
+  fetch_url "https://github.com/${GH_REPO}/releases/download/${REPO_TAG}/${REPO_NAME}.db.sig" \
+    "$check/${REPO_NAME}.db.sig"
+  cmp -s "$check/${REPO_NAME}.db" "$local_repo/${REPO_NAME}.db" || die 'the hosted database is not the staged one'
+  verify_signature "$check/${REPO_NAME}.db.sig" "$check/${REPO_NAME}.db" "$fingerprint"
   rm -rf -- "$hosted" "$check"
-  say "the hosted repository serves the ${version} database, signed by the release key"
+  if [[ -n $version ]]; then
+    say "the hosted repository serves the ${version} database, signed by the release key"
+  else
+    say 'the hosted repository serves the current database, signed by the release key'
+  fi
   cmd_check_repo
 }
 
@@ -333,9 +415,9 @@ cmd_check_repo() {
   problem() { printf 'release: check-repo: %s\n' "$*" >&2; problems=$((problems + 1)); }
 
   local db
-  for db in kibaos.db kibaos.files; do
-    curl -fsSL -o "$tmp/$db" "$REPO_BASE/$db"
-    curl -fsSL -o "$tmp/$db.sig" "$REPO_BASE/$db.sig"
+  for db in "${REPO_NAME}.db" "${REPO_NAME}.files"; do
+    fetch_url "$REPO_BASE/$db" "$tmp/$db"
+    fetch_url "$REPO_BASE/$db.sig" "$tmp/$db.sig"
     verify_public "$tmp/$db.sig" "$tmp/$db"
     [[ $(digest "$db") == "$(digest "$db.tar.gz")" && $(digest "$db.sig") == "$(digest "$db.tar.gz.sig")" ]] ||
       problem "${db} and ${db}.tar.gz are not the same file"
@@ -344,7 +426,7 @@ cmd_check_repo() {
   # Every package the database names is up, with the checksum it records and
   # the signature it embeds. pacman refuses a download that differs.
   mkdir "$tmp/db"
-  bsdtar -xf "$tmp/kibaos.db" -C "$tmp/db"
+  bsdtar -xf "$tmp/${REPO_NAME}.db" -C "$tmp/db"
   local -A named=()
   local desc file want sig
   for desc in "$tmp"/db/*/desc; do
@@ -368,11 +450,11 @@ cmd_check_repo() {
   # Nothing stale is left beside them, and SHA256SUMS describes what is up.
   while IFS=$'\t' read -r name sum; do
     case $name in
-      kibaos.db|kibaos.db.*|kibaos.files|kibaos.files.*|SHA256SUMS) ;;
+      "${REPO_NAME}.db"|"${REPO_NAME}.db".*|"${REPO_NAME}.files"|"${REPO_NAME}.files".*|SHA256SUMS|SHA256SUMS.sig) ;;
       *) [[ -n ${named[$name]:-} ]] || problem "${name} is uploaded but the database does not name it" ;;
     esac
   done <"$tmp/digests"
-  curl -fsSL -o "$tmp/SHA256SUMS" "$REPO_BASE/SHA256SUMS"
+  fetch_url "$REPO_BASE/SHA256SUMS" "$tmp/SHA256SUMS"
   while read -r sum name; do
     [[ $(digest "$name") == "$sum" ]] || problem "SHA256SUMS is wrong about ${name}"
   done <"$tmp/SHA256SUMS"

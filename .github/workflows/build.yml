@@ -5,6 +5,12 @@ name: "Build KibaOS"
 #
 # Required repository secrets:
 #   SF_USER, SF_PASS   SourceForge FRS login (skipped when unset)
+#   KIBAOS_RELEASE_SIGNING_KEY
+#                      The release signing key. Either an ASCII-armored private
+#                      key or its base64 encoding; it must be the key whose
+#                      fingerprint is in pins/kibaos-release.gpg. The build
+#                      container never receives it: a separate step signs the
+#                      finished ISO and the kibaos-core package repository.
 #   GITHUB_TOKEN       provided by Actions; contents: write for the screenshots
 #
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
@@ -30,6 +36,16 @@ on:
         required: false
         type: number
         default: 120
+      publish_repo:
+        description: 'Promote the signed kibaos-core package repository to its GitHub release, so installed systems can update'
+        required: false
+        type: boolean
+        default: true
+      repo_dry_run:
+        description: 'Only print the repository publish plan; upload nothing'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +60,11 @@ jobs:
     if: ${{ !inputs.skip_build }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      # By digest, so a new upload under the same tag cannot change what builds.
+      ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
+      # The release key every artifact is signed with and checked against.
+      RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -82,7 +103,7 @@ jobs:
             -v "$PWD:/w" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
-            "archlinux:latest" \
+            "$ARCH_IMAGE" \
             /bin/bash -c 'useradd -m kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
       - name: Collect ISO
         run: |
@@ -90,13 +111,66 @@ jobs:
           mkdir -p dist
           mv ./*.iso ./*.iso.sha256 dist/
           ls -lh dist
+      # Isolation: the build container had no key. It signs here, over finished
+      # files, in a second container whose only extra input is the key. The
+      # compile stage, the package build and every hook they ran are already
+      # over, so none of that code ever held the key.
+      - name: Sign the ISO and the kibaos-core repository
+        env:
+          SIGNING_KEY: ${{ secrets.KIBAOS_RELEASE_SIGNING_KEY }}
+        run: |
+          set -Eeuo pipefail
+          if [ -z "${SIGNING_KEY}" ]; then
+            echo "::error::KIBAOS_RELEASE_SIGNING_KEY is not set. A release image is signed with the key in pins/kibaos-release.gpg; add the private half under Settings -> Secrets -> Actions before publishing."
+            exit 1
+          fi
+          keydir=$(mktemp -d)
+          chmod 700 "$keydir"
+          printf '%s' "$SIGNING_KEY" >"$keydir/release-key"
+          chmod 600 "$keydir/release-key"
+          trap 'rm -rf "$keydir"' EXIT
+          test -d .build/private-repo || {
+            echo "::error::the build produced no package repository at .build/private-repo"
+            exit 1
+          }
+          docker run --rm \
+            -e GNUPGHOME=/root/kibaos-signing \
+            -e KIBAOS_KEY_FILE=/run/kibaos-key/release-key \
+            -e KIBAOS_KEYRING=/w/pins/kibaos-release.gpg \
+            -e KIBAOS_FINGERPRINT="$RELEASE_FINGERPRINT" \
+            -v "$PWD:/w" \
+            -v "$keydir:/run/kibaos-key:ro" \
+            "$ARCH_IMAGE" \
+            bash -c 'set -Eeuo pipefail
+              pacman -Sy --noconfirm --needed gnupg pacman-contrib >/dev/null
+              umask 077
+              install -d -m 700 "$GNUPGHOME"
+              case "$(head -c 5 "$KIBAOS_KEY_FILE")" in
+                -----) gpg --batch --import "$KIBAOS_KEY_FILE" ;;
+                *) base64 -d "$KIBAOS_KEY_FILE" | gpg --batch --import ;;
+              esac
+              exec bash /w/ci/sign-release-artifacts.sh \
+                --repo-dir /w/.build/private-repo \
+                --iso /w/dist/*.iso \
+                --keyring "$KIBAOS_KEYRING" \
+                --expect-fingerprint "$KIBAOS_FINGERPRINT" \
+                --archive-out /w/dist'
+          # The public half is what a reader checks against; the container only
+          # ever had the secret half's keyring.
+          cp pins/kibaos-release.gpg dist/kibaos-release.gpg
+          ls -lh dist
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: kibaos-build-x86_64
           path: |
             dist/*.iso
+            dist/*.iso.sig
             dist/*.iso.sha256
+            dist/*.iso.sha256.sig
+            dist/kibaos-release.gpg
+            dist/kibaos-core-repository.tar.gz
+            dist/kibaos-core-repository.tar.gz.sig
           retention-days: 7
 
   # Picks the build to use (this run's, or the newest earlier one) and compares
@@ -219,6 +293,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
+      contents: read
       actions: read
     env:
       SF_USER: ${{ secrets.SF_USER }}
@@ -234,6 +309,39 @@ jobs:
           run-id: ${{ needs.latest_x86_64.outputs.run_id }}
           github-token: ${{ github.token }}
           path: dist
+      # The key comes from the repository, never from the artifact: a key
+      # shipped beside the image would only prove the image vouched for itself.
+      - name: Check out the release key
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: pins
+      - name: Verify the signed artifacts
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y gnupg
+          shopt -s nullglob
+          isos=(dist/*.iso)
+          if [ "${#isos[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one ISO in the artifact, found ${#isos[@]}"
+            exit 1
+          fi
+          for iso in "${isos[@]}"; do
+            if [ ! -s "$iso.sig" ]; then
+              echo "::error::$iso has no signature; refusing to publish it"
+              exit 1
+            fi
+            gpgv --keyring pins/kibaos-release.gpg "$iso.sig" "$iso"
+            ( cd dist && sha256sum -c "$(basename "$iso").sha256" )
+            gpgv --keyring pins/kibaos-release.gpg "$iso.sha256.sig" "$iso.sha256"
+          done
+          if [ ! -s dist/kibaos-core-repository.tar.gz.sig ]; then
+            echo "::error::the kibaos-core repository archive has no signature"
+            exit 1
+          fi
+          gpgv --keyring pins/kibaos-release.gpg \
+            dist/kibaos-core-repository.tar.gz.sig dist/kibaos-core-repository.tar.gz
+          echo 'the ISO and the kibaos-core repository are signed by the release key'
       - name: Prepare SSH
         run: |
           sudo apt-get update -qq
@@ -246,8 +354,9 @@ jobs:
           sshpass -e rsync -avP "$SF_USER@frs.sourceforge.net:${REMOTE_DIR}/${MARKER}" "${MARKER}" 2>/dev/null || true
           if [ -s "${MARKER}" ]; then
             PREV_ISO="kibaos-v$(cat "${MARKER}").iso"
-            echo "Removing previous x86_64 build: ${PREV_ISO} (+ .sha256)"
-            printf '%s\n' "cd ${REMOTE_DIR}" "rm ${PREV_ISO}" "rm ${PREV_ISO}.sha256" "bye" \
+            echo "Removing previous x86_64 build: ${PREV_ISO} (+ sidecars)"
+            printf '%s\n' "cd ${REMOTE_DIR}" "rm ${PREV_ISO}" "rm ${PREV_ISO}.sha256" \
+              "rm ${PREV_ISO}.sig" "rm ${PREV_ISO}.sha256.sig" "bye" \
               | sshpass -e sftp -oStrictHostKeyChecking=no -oBatchMode=no "$SF_USER@frs.sourceforge.net" 2>/dev/null || true
           else
             echo "No previous build marker for x86_64 -- nothing to delete."
@@ -255,7 +364,9 @@ jobs:
       - name: Upload to SourceForge
         run: |
           FILES=()
-          for pat in "*.iso" "*.iso.sha256"; do
+          for pat in "*.iso" "*.iso.sig" "*.iso.sha256" "*.iso.sha256.sig" \
+                     "kibaos-release.gpg" "kibaos-core-repository.tar.gz" \
+                     "kibaos-core-repository.tar.gz.sig"; do
             mapfile -t FOUND < <(find dist -type f -name "$pat")
             if [ "${#FOUND[@]}" -eq 0 ]; then
               echo "::error::No file matching ${pat} in the x86_64 build artifact"
@@ -269,6 +380,64 @@ jobs:
         run: |
           echo "${PATCH_NUM}" > "${MARKER}"
           sshpass -e rsync -avP "${MARKER}" "$SF_USER@frs.sourceforge.net:${REMOTE_DIR}/${MARKER}"
+
+  # The build signs the repository but sends it to SourceForge; updates come
+  # from the kibaos-core GitHub release, so promote it here, from the same
+  # signed archive. Publishing runs ci/release.sh, so the signature checks and
+  # the dry-run plan are the ones in the script, not a second copy here.
+  publish_repo_x86_64:
+    name: Publish the kibaos-core repository
+    needs: latest_x86_64
+    if: ${{ !cancelled() && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The repository release is one shared target; two promotions must not
+    # interleave their uploads.
+    concurrency:
+      group: kibaos-core-repository
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KIBAOS_RELEASE_DRY_RUN: ${{ inputs.repo_dry_run && '1' || '' }}
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: kibaos-build-x86_64
+          run-id: ${{ needs.latest_x86_64.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Check out ci and the release key
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            ci
+            pins
+      - name: Verify and unpack the signed repository
+        run: |
+          set -Eeuo pipefail
+          if [ ! -s dist/kibaos-core-repository.tar.gz.sig ]; then
+            echo "::error::the kibaos-core repository archive has no signature; refusing to publish it"
+            exit 1
+          fi
+          gpgv --keyring pins/kibaos-release.gpg \
+            dist/kibaos-core-repository.tar.gz.sig dist/kibaos-core-repository.tar.gz
+          mkdir -p staged
+          tar -xzf dist/kibaos-core-repository.tar.gz -C staged
+          test -f staged/repository/kibaos-core.db
+          test -f staged/repository/SHA256SUMS
+      - name: Install the tools the publisher needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gnupg libarchive-tools
+      # publish-repo re-checks every signature against pins/kibaos-release.gpg,
+      # uploads packages before the database, removes assets the new database
+      # no longer names, then downloads the served database and signs it off.
+      - name: Publish to the kibaos-core release
+        run: bash ci/release.sh publish-repo --repo staged/repository
 
   vmtest:
     name: VM test (${{ matrix.fw }})

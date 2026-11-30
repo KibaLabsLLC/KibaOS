@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 target_repo="${REPO_DIR:-${REPO_ROOT}/private-repo}"
-REPO_NAME="${REPO_NAME:-kibaos}"
+REPO_NAME="${REPO_NAME:-kibaos-core}"
 release_channel="${KIBAOS_RELEASE_CHANNEL:-development}"
 case "${release_channel}" in
   development|soak|candidate|public) ;;

@@ -31,6 +31,9 @@ OUTPUT_DIR=${KIBAOS_ISO_OUTPUT_DIR:-$WORK_ROOT/output}
 STAGE=$WORK_ROOT/profile
 BUILD_WORK=$WORK_ROOT/work
 REPO_URL=${KIBAOS_REPO_URL:-file:///var/cache/kibaos/repo}
+# The core OS package repository. Installed systems add [kibaos-core] and sync
+# it; the image carries the same database and key so it can be checked offline.
+REPO_NAME=${KIBAOS_REPO_NAME:-kibaos-core}
 ALLOW_UNSIGNED=${KIBAOS_ALLOW_UNSIGNED:-0}
 RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL:-development}
 GUI_RELEASE=${KIBAOS_GUI_RELEASE:-0}
@@ -273,8 +276,8 @@ while read -r _digest filename _pkgname _pkgver _arch; do
 done < <(awk '!/^#/ {print $1, $2, $3, $4, $5}' \
   "$STAGE/airootfs/opt/kibaos/repo/packages.lock")
 for metadata in \
-  "$KIBAOS_REPO_DIR"/kibaos.db "$KIBAOS_REPO_DIR"/kibaos.db.* \
-  "$KIBAOS_REPO_DIR"/kibaos.files "$KIBAOS_REPO_DIR"/kibaos.files.*; do
+  "$KIBAOS_REPO_DIR"/"$REPO_NAME".db "$KIBAOS_REPO_DIR"/"$REPO_NAME".db.* \
+  "$KIBAOS_REPO_DIR"/"$REPO_NAME".files "$KIBAOS_REPO_DIR"/"$REPO_NAME".files.*; do
   [[ -f $metadata ]] || continue
   install -m 0644 -- "$metadata" "$STAGE/airootfs/opt/kibaos/repo/$(basename "$metadata")"
 done

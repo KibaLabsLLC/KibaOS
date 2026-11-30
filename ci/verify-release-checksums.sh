@@ -22,7 +22,7 @@ command -v cmp >/dev/null 2>&1 || {
 }
 
 mapfile -d '' checksum_files < <(find "$REPO_DIR" -maxdepth 1 -type f \
-  ! -name SHA256SUMS -printf '%f\0' | LC_ALL=C sort -z)
+  ! -name SHA256SUMS ! -name SHA256SUMS.sig -printf '%f\0' | LC_ALL=C sort -z)
 [[ "${#checksum_files[@]}" -gt 0 ]] || {
   echo "No published files to verify in $REPO_DIR" >&2
   exit 1

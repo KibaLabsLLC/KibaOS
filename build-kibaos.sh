@@ -195,7 +195,8 @@ check_full_dependencies() {
     local cmd
 
     for cmd in pacman pacstrap arch-chroot runuser rsync mkarchiso xorriso \
-        pacman-key gpg git makepkg cargo python3 curl bsdtar sha256sum; do
+        pacman-key repo-add gpg gpgv git makepkg cargo python3 curl bsdtar \
+        sha256sum; do
         need "$cmd"
     done
 }
@@ -232,6 +233,7 @@ install_host_dependencies() {
         jq \
         libisoburn \
         archiso \
+        pacman-contrib \
         grub \
         mtools \
         dosfstools \
@@ -368,38 +370,68 @@ check_full_sources() {
     fi
 }
 
-# Throwaway package-signing key, generated fresh on every build. Used only for
-# signing this build's local packages; nothing is published, so no long-lived
-# key is needed. A GPGKEY already in the environment is respected.
+# The key this build signs with. A release build passes the release key in
+# GPGKEY; otherwise one is generated for this build alone.
+#
+# The keyring stays root-owned. The compile stage runs as the unprivileged
+# build user over source fetched from a moving branch, and it is never given
+# the key, its path or its ownership: packages, the kibaos-core repository and
+# the ISO are signed afterwards, from the finished artifacts, by
+# ci/sign-release-artifacts.sh. That separation is the point of this
+# function returning a fingerprint rather than exporting a usable keyring.
 generate_build_signing_key() {
-    [[ -z "${GPGKEY:-}" ]] || {
-        log "Using GPGKEY from environment: $GPGKEY"
-        return 0
-    }
-
     need gpg
 
-    log "Generating ephemeral build signing key"
+    # Outside the work directory on purpose: the work directory is handed to
+    # the unprivileged build user, who could otherwise replace the keyring the
+    # root signing pass is about to use.
+    local gnupghome="${KIBAOS_SIGNING_HOME:-/root/kibaos-signing}"
 
-    local gnupghome="${WORKDIR}/gnupg"
+    if [[ -z "${GPGKEY:-}" ]]; then
+        log "Generating ephemeral build signing key"
 
-    rm -rf "$gnupghome"
-    install -d -m 700 "$gnupghome"
+        rm -rf "$gnupghome"
+        install -d -m 700 "$gnupghome"
+        export GNUPGHOME="$gnupghome"
+        KIBAOS_GENERATED_SIGNING_KEY=1
+        export KIBAOS_GENERATED_SIGNING_KEY
 
-    gpg --homedir "$gnupghome" --batch --pinentry-mode loopback \
-        --passphrase '' \
-        --quick-gen-key "KibaOS build $(date -u +%Y%m%d%H%M%S) <build@kibaos.invalid>" \
-        ed25519 sign never >/dev/null 2>&1 ||
-        die "Failed to generate build signing key."
+        gpg --batch --pinentry-mode loopback --passphrase '' \
+            --quick-gen-key "KibaOS build $(date -u +%Y%m%d%H%M%S) <build@kibaos.invalid>" \
+            ed25519 sign never >/dev/null 2>&1 ||
+            die "Failed to generate build signing key."
 
-    GPGKEY="$(gpg --homedir "$gnupghome" --with-colons --list-secret-keys |
-        awk -F: '/^fpr:/ {print $10; exit}')"
+        GPGKEY="$(gpg --batch --with-colons --list-secret-keys |
+            awk -F: '/^fpr:/ {print $10; exit}')"
 
-    [[ -n "$GPGKEY" ]] ||
-        die "Could not read fingerprint of generated build key."
+        [[ -n "$GPGKEY" ]] ||
+            die "Could not read fingerprint of generated build key."
+    else
+        log "Using GPGKEY from environment: $GPGKEY"
+        # Whatever the caller named (a fingerprint, a key id, a UID), the rest
+        # of the build needs the full fingerprint the signing pass matches on.
+        GPGKEY="$(gpg --batch --with-colons --list-secret-keys "$GPGKEY" 2>/dev/null |
+            awk -F: '/^fpr:/ {print $10; exit}')"
+        [[ -n "$GPGKEY" ]] ||
+            die "GPGKEY does not name a secret key in the current keyring."
+    fi
 
-    export GNUPGHOME="$gnupghome"
+    GPGKEY="${GPGKEY//[[:space:]]/}"
+    GPGKEY="${GPGKEY^^}"
     export GPGKEY
+
+    # The public half and the fingerprint are what the package build and the
+    # image use to check signatures. Neither carries anything secret.
+    KIBAOS_REPO_KEYRING="${KIBAOS_REPO_KEYRING:-${WORKDIR}/kibaos-release.gpg}"
+    KIBAOS_REPO_FINGERPRINT="$GPGKEY"
+    export KIBAOS_REPO_KEYRING KIBAOS_REPO_FINGERPRINT
+
+    mkdir -p "$(dirname "$KIBAOS_REPO_KEYRING")"
+    gpg --batch --export "$GPGKEY" >"$KIBAOS_REPO_KEYRING" ||
+        die "Could not export the public signing key."
+    chmod 644 "$KIBAOS_REPO_KEYRING"
+    [[ -s "$KIBAOS_REPO_KEYRING" ]] ||
+        die "The exported public signing key is empty."
 }
 
 run_source_as_builder() {
@@ -419,9 +451,11 @@ run_source_as_builder() {
         -g "$(id -g "$BUILD_USER")" \
         "$WORKDIR"
 
-    if [[ -n "${GNUPGHOME:-}" && -d "$GNUPGHOME" ]]; then
-        chown -R "$(id -u "$BUILD_USER"):$(id -g "$BUILD_USER")" "$GNUPGHOME"
-    fi
+    # Nothing signing-related is handed over. The keyring stays root-owned at
+    # ${KIBAOS_SIGNING_HOME:-/root/kibaos-signing} (mode 700) and the compile
+    # stage gets neither GPGKEY nor GNUPGHOME; if it is a release key it
+    # belongs to the finished artifact pass, not to code fetched from a moving
+    # branch.
 
     # A mirror restored from the CI cache arrives owned by the runner user, who
     # is not the build user inside the container; hand it over so its lazy blob
@@ -431,10 +465,12 @@ run_source_as_builder() {
             "$KIBAOS_CHROMIUM_MIRROR_DIR"
     fi
 
+    # env -u, not a shorter list: runuser keeps the caller's environment, so
+    # merely not naming GPGKEY would still pass it on.
     runuser -u "$BUILD_USER" -- env \
+        -u GPGKEY -u GNUPGHOME -u KIBAOS_REPO_KEYRING \
+        -u KIBAOS_REPO_FINGERPRINT -u KIBAOS_GENERATED_SIGNING_KEY \
         KIBAOS_INTERNAL_SOURCE_STAGE=1 \
-        GPGKEY="${GPGKEY:-}" \
-        GNUPGHOME="${GNUPGHOME:-}" \
         KIBAOS_WORKDIR="$WORKDIR" \
         KIBAOS_BOOTSTRAP_JOBS="$JOBS" \
         KIBAOS_DEPOT_TOOLS="$DEPOT_TOOLS" \
@@ -495,8 +531,12 @@ collect_kibaos_packages() {
         [[ -n "${best_file[$pkg]:-}" ]] ||
             die "No built package found for ${pkg} (looked in ${OUTPUT_REPO} and ${WORKDIR}/artifacts)."
 
-        # Package file only -- never the .sig, so pacman does not try to verify it.
+        # The package and the signature made after the build. The image
+        # verifies both before pacman installs anything.
         cp -f "${best_file[$pkg]}" "$dest/"
+        [[ -f "${best_file[$pkg]}.sig" ]] ||
+            die "No signature for ${pkg} (${best_file[$pkg]}); refusing to ship an unverifiable package."
+        cp -f "${best_file[$pkg]}.sig" "$dest/"
     done <"${SCRIPT_DIR}/installer/expected-packages.txt"
 }
 
@@ -1181,6 +1221,15 @@ LIVEUSER
 stage_install_packages() {
     log "Staging KibaOS package install"
 
+    install -d -m 0755 "${ISO_AIROOTFS}/etc/pacman.d" \
+        "${ISO_AIROOTFS}/etc/kibaos-installer"
+    install -Dm0644 "${KIBAOS_REPO_KEYRING}" \
+        "${ISO_AIROOTFS}/etc/pacman.d/kibaos-core.gpg"
+    printf '%s\n' "$KIBAOS_REPO_FINGERPRINT" \
+        >"${ISO_AIROOTFS}/etc/kibaos-installer/repo-fingerprint"
+    printf '%s\n' kibaos-core \
+        >"${ISO_AIROOTFS}/etc/kibaos-installer/repo-name"
+
     cat >"${ISO_AIROOTFS}/root/kibaos-customize.d/05-install-packages.sh" <<'INSTALLPKGS'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1195,9 +1244,25 @@ MIRRORLIST
 sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
 pacman-key --init
 pacman-key --populate archlinux
-pacman -Syy --noconfirm
 
-# Local, unsigned package files; Arch dependencies come from the mirrors.
+# The KibaOS packages carry signatures made after they were built. Trust the
+# key that made them, require a good signature for every local file, and check
+# each one before pacman sees it, so a package replaced on disk fails here
+# instead of installing.
+_fpr="$(cat /etc/kibaos-installer/repo-fingerprint)"
+pacman-key --add /etc/pacman.d/kibaos-core.gpg
+pacman-key --lsign-key "$_fpr"
+if grep -qE '^[#[:space:]]*LocalFileSigLevel' /etc/pacman.conf; then
+    sed -i -E 's/^[#[:space:]]*LocalFileSigLevel.*/LocalFileSigLevel = Required/' /etc/pacman.conf
+else
+    sed -i '/^\[options\]/a LocalFileSigLevel = Required' /etc/pacman.conf
+fi
+
+pacman -Syy --noconfirm
+for _pkg in /root/kibaos-packages/*.pkg.tar.*; do
+    case "$_pkg" in *.sig) continue ;; esac
+    gpgv --keyring /etc/pacman.d/kibaos-core.gpg "$_pkg.sig" "$_pkg"
+done
 pacman -U --noconfirm --needed /root/kibaos-packages/*.pkg.tar.*
 
 rm -rf /root/kibaos-packages
@@ -1457,30 +1522,52 @@ build_iso() {
 }
 
 # Same finish as build_4.sh: rename to kibaos-v$RUN_NUM.iso, dump the El Torito
-# report, write a .sha256, then move both to where the ISO is expected.
+# report, then sign the finished image. The signature is made over the file
+# that will be published, by the key that never entered the compile stage, and
+# it is checked against the public half before this returns.
 finish_iso() {
-    local dest_dir
+    local dest_dir iso
 
     log "Finishing ISO"
 
     [[ -f "$ISO_FILE" ]] ||
         die "ISO missing: $ISO_FILE"
+    [[ -n "${GPGKEY:-}" ]] ||
+        die "No signing key: refusing to produce an unsigned ISO."
 
     dest_dir="$ISO_DEST"
     mkdir -p "$dest_dir" ||
         die "Cannot create ISO destination: $dest_dir"
     dest_dir="$(cd "$dest_dir" && pwd -P)"
 
-    mv -f "$ISO_FILE" "${dest_dir}/${ISO_NAME}.iso"
+    iso="${dest_dir}/${ISO_NAME}.iso"
+    mv -f "$ISO_FILE" "$iso"
 
-    xorriso -indev "${dest_dir}/${ISO_NAME}.iso" \
+    xorriso -indev "$iso" \
         -report_el_torito plain -report_system_area plain 2>&1 |
         tail -n 60 || true
 
-    (cd "$dest_dir" && sha256sum "${ISO_NAME}.iso" >"${ISO_NAME}.iso.sha256")
+    log "Signing the ISO"
+    bash "${CI_DIR}/sign-release-artifacts.sh" \
+        --iso "$iso" \
+        --key "$GPGKEY" \
+        --keyring "$KIBAOS_REPO_KEYRING" ||
+        die "Could not sign and verify the ISO."
 
-    printf 'ISO: %s/%s.iso\n' "$dest_dir" "$ISO_NAME"
-    printf 'SHA256: %s/%s.iso.sha256\n' "$dest_dir" "$ISO_NAME"
+    # The public half travels beside the image, so the signature can be checked
+    # with nothing from this machine.
+    install -m 0644 "$KIBAOS_REPO_KEYRING" "${dest_dir}/kibaos-release.gpg"
+
+    # Every signature the build's own key made has now been exported. Never
+    # leave a usable signing key behind in the work directory.
+    if [[ "${KIBAOS_GENERATED_SIGNING_KEY:-0}" == "1" ]]; then
+        log "Removing the build's ephemeral signing keyring"
+        rm -rf -- "${KIBAOS_SIGNING_HOME:-/root/kibaos-signing}"
+    fi
+
+    printf 'ISO: %s\n' "$iso"
+    printf 'Signature: %s.sig (key %s)\n' "$iso" "$GPGKEY"
+    printf 'SHA256: %s.sha256\n' "$iso"
 }
 
 full_build() {
@@ -1505,11 +1592,27 @@ full_build() {
         bash "${CI_DIR}/bootstrap-arch-root.sh"
 
     log "Building KibaOS packages"
-
+    # development: the repository build runs without signing material, because
+    # makepkg and the PKGBUILDs are code and the key is not theirs to hold. It
+    # is promoted to a signed release repository by the pass below.
     KIBAOS_WORKDIR="$WORKDIR" \
     ARCHROOT="$ARCHROOT" \
     REPO_DIR="$OUTPUT_REPO" \
+    KIBAOS_RELEASE_CHANNEL=development \
         bash "${CI_DIR}/build-release-candidate.sh" --reuse-chromium
+
+    log "Signing the kibaos-core package repository"
+    local -a signing_dirs=()
+    if compgen -G "${WORKDIR}/artifacts/*.pkg.tar.*" >/dev/null; then
+        signing_dirs=(--sign-dir "${WORKDIR}/artifacts")
+    fi
+    bash "${CI_DIR}/sign-release-artifacts.sh" \
+        --repo-dir "$OUTPUT_REPO" \
+        "${signing_dirs[@]}" \
+        --key "$GPGKEY" \
+        --keyring "$KIBAOS_REPO_KEYRING" \
+        --archive-out "$WORKDIR" ||
+        die "Could not sign and verify the package repository."
 
     build_iso
 

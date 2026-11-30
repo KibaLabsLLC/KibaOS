@@ -29,7 +29,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUTPUT="${KIBAOS_AUR_OUTPUT:-}"
 REF="${KIBAOS_AUR_REF:-}"
 GITHUB=https://github.com/KibaLabsLLC/KibaDE
-BIN_RELEASE=repo-x86_64
+BIN_RELEASE=kibaos-core
 
 SOURCE_PACKAGES=(
   kibaos-account-helper
