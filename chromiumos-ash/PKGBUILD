@@ -252,21 +252,6 @@ build() {
 
     local ci_dir="${KIBAOS_CI_DIR:-${startdir}/../ci}"
 
-    # The pruner took value lines out of the GN files gn loads, and emptied or
-    # short-listed the rust crate lists gnrt generates. ci/repair-tree.sh walks
-    # every directory and every nested DEPS checkout and runs the GN repair
-    # everywhere in one pass, so a file the series does not name is refilled on
-    # every build instead of on the next build that stops, and a file that does
-    # not parse fails here rather than hours into ninja.
-    if [ -f "${ci_dir}/repair-tree.sh" ]; then
-        if ! bash "${ci_dir}/repair-tree.sh" --tree "${chrome_src}" \
-                ${KIBAOS_CHROMIUM_MIRROR:+--chromium "${KIBAOS_CHROMIUM_MIRROR}"} \
-                ${KIBAOS_CHROMIUM_REF:+--ref "${KIBAOS_CHROMIUM_REF}"}; then
-            echo "ERROR: the tree-wide repair could not finish (see the ==> repair-tree: lines above); ninja would fail on a file that looks intact" >&2
-            exit 1
-        fi
-    fi
-
     # GN arguments for the tools ci/system-tools.sh took from pacman instead of
     # Chromium's prebuilt downloads. They are written beside the checkout's own
     # output directory, which Chromium's .gitignore covers, and are empty when

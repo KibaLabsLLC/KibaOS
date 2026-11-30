@@ -58,18 +58,6 @@ series_check_workdir="${WORKDIR}/clean-series-check"
 install -d -o "${chrome_owner_uid}" -g "${chrome_owner_gid}" -m 755 \
   "${series_check_workdir}"
 
-# The pruner took value lines out of the GN files gn loads, and emptied or
-# short-listed the rust crate lists gnrt generates. One tree-wide pass repairs
-# both as the owner, so this validation build fails on the checkout rather
-# than on its own behaviour.
-if [[ -f "${SCRIPT_DIR}/repair-tree.sh" ]]; then
-  runuser -u "${chrome_owner}" -- \
-    bash "${SCRIPT_DIR}/repair-tree.sh" --tree "${CHROME_SRC}" --strict || {
-    echo "Could not repair ${CHROME_SRC} (see the ==> repair-tree: lines above)." >&2
-    exit 1
-  }
-fi
-
 runuser -u "${chrome_owner}" -- /usr/bin/env \
   CHROME_SRC="${CHROME_SRC}" KIBAOS_WORKDIR="${series_check_workdir}" \
   "${SCRIPT_DIR}/refresh-bootstrap-series.sh" --check

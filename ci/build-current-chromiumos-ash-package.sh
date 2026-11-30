@@ -20,16 +20,6 @@ if [[ "$(id -u)" != "$(stat -c '%u' "${CHROME_SRC}")" ]]; then
   exit 2
 fi
 
-# The pruner took value lines out of the GN files gn loads, and emptied or
-# short-listed the rust crate lists gnrt generates. One tree-wide pass repairs
-# both everywhere, and the refresh below then re-applies the series on top.
-if [[ -f "${SCRIPT_DIR}/repair-tree.sh" ]]; then
-  bash "${SCRIPT_DIR}/repair-tree.sh" --tree "${CHROME_SRC}" --strict || {
-    echo "error: could not repair ${CHROME_SRC} (see the ==> repair-tree: lines above)" >&2
-    exit 1
-  }
-fi
-
 CHROME_SRC="${CHROME_SRC}" KIBAOS_WORKDIR="${WORKDIR}" \
   "${SCRIPT_DIR}/refresh-bootstrap-series.sh"
 
@@ -41,8 +31,8 @@ rsync -a --exclude pkg --exclude src \
 
 export CHROME_SRC
 # The PKGBUILD is rsynced away from ci/, so hand it the tool that puts the
-# Files page into resources.pak, the recovery tool its gn gen loop needs, and
-# the path to the shill-nm-adapter source its fail-closed network guard checks.
+# Files page into resources.pak and the path to the shill-nm-adapter source
+# its fail-closed network guard checks.
 export KIBAOS_FILES_PAK_TOOL="${REPO_ROOT}/ci/build-files-pak.sh"
 export KIBAOS_CI_DIR="${REPO_ROOT}/ci"
 export KIBAOS_SHILL_ADAPTER_DIR="${REPO_ROOT}/shill-nm-adapter"

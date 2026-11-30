@@ -25,28 +25,6 @@
    is repaired in place on the next run rather than downloaded again, so the
    build does not stop on `Permission denied` from a tool that is present and
    correct.
-   The pruner also took lines out of the GN files gn loads and out of the
-   `sources`/`inputs` lists gnrt generates. `ci/repair-tree.sh` is the entry
-   point the package build and both warm-checkout wrappers run: it walks every
-   directory and every nested DEPS checkout and runs the GN repair everywhere
-   in one pass, so a file the series does not name is repaired on every build
-   rather than on the next build that stops. It aligns the value lines it puts
-   back against a chromium mirror -- Chromium's own tree at `pins/chromium.sha`,
-   fetched blobless into `chromium-mirror/` at this repository's root (the
-   package build moves that default to `${KIBAOS_WORKDIR}/chromium-mirror`, the
-   one directory the container's build user owns, and the workflow caches it),
-   and never against the checkout being repaired: restoring a line from the
-   tree it sits in would adopt the pruner's own copy. The rust crate lists are
-   refilled from the vendored crates whether or not a mirror is there. A mirror
-   that cannot be fetched is a warning, and the files only upstream can align
-   are reported as skipped. `--report-only` lists what it would do, and the GN
-   repair is fatal, so a file that does not parse stops the build there instead
-   of hours into ninja nowhere near the cause. Both GN stages ask for the
-   pinned tree's source-sized blobs in one filtered fetch (`blob:limit=64k`)
-   and record the ref they warmed beside the mirror, so the second reads them
-   from disk; the package build runs the pass immediately before `gn gen`, so
-   a crate the series does not name is refilled from its vendored tree on every
-   build, mirror or no mirror.
 3. **Patch series** — the patches in `patches/SERIES` are applied to the
    Lumen tree. `ci/verify-patch-series.sh` and `ci/refresh-bootstrap-series.sh`
    manage this; the series is the integration contract between the two repos.
@@ -100,36 +78,9 @@ Full builds need Docker, ~15 GB free space, and Linux.
   `testing/gmock/*.h`, `testing/libfuzzer/proto/lpm_interface.h`), which the
   shell target does not build.
 - List entries whose paths only exist after dependency sync are restored by a
-  patch rather than by `ci/repair-pruned-gn.py`: the tool adopts an upstream
-  line only when every path it names exists in the checkout, and
-  `third_party/libc++` and `third_party/libc++abi` arrive from `DEPS`. That is
-  why `0184` declares their sources; without it each archive is built empty
-  and every executable fails to link on `std::__Cr` symbols.
-- The one exception is a gnrt rust crate's `sources`/`inputs` list that the
-  pruner emptied to `[]` or left short of the vendored crate's `src/` tree:
-  those lists still parse, so the tool used to leave them alone and the build
-  died later in `rustc_wrapper.py` on files rustc had discovered and GN never
-  declared. It now refills them in the same run — sources from the vendored
-  crate's `src/`, inputs from the pinned upstream or, when no mirror is
-  reachable, from the non-`.rs` files under that same `src/` tree plus the
-  files its sources read with `include!` from the roots beside it, which is
-  what gnrt's `extra_input_roots` names — and keeps an input only when its
-  path exists in the checkout. `read-fonts` failed at target 2955 of 27921 on
-  `generated_os2.rs` for exactly that reason: its `extra_input_roots` are
-  `../generated` and `../data/generated`, so no file under `src/` names them
-  and a mirror-less build left `inputs = []`; the tool now follows each
-  source's `include!` paths out to those roots. Without the local fallback a
-  build whose mirror fetch failed still refilled `sources` and left `inputs`
-  empty:
-  `cxxbridge_cmd`'s `crate_root` compiled and rustc then failed the target on
-  the seventeen `include_str!` headers GN had never been told about. A short
-  list a patch writes from a smaller vendored crate is completed, not trusted:
-  the pruned `utf8_iter` list named three of the crate's seven `.rs` files, so
-  it failed at target 1763 of 27921 on `str.rs`, `basic.rs`, `handler.rs` and
-  `macros.rs`. `0181`, `0182` and `0185` stand as written. The `chromiumos-ash` package
-  build runs it, through `ci/repair-tree.sh`, immediately before `gn gen`, so
-  a crate the series does not name is refilled from its vendored tree on every
-  build, mirror or no mirror.
+  patch: `third_party/libc++` and `third_party/libc++abi` arrive from `DEPS`.
+  That is why `0184` declares their sources; without it each archive is built
+  empty and every executable fails to link on `std::__Cr` symbols.
 - `patches/generated/` holds machine-produced content. Do not hand-edit it;
   regenerate via CI tooling instead.
 

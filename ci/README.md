@@ -63,41 +63,6 @@ describe the same tree. A patch that no longer applies is reported and skipped
 so one stale repair does not stop the check. The package smoke scripts check
 PKGBUILD, .SRCINFO, dependencies, and package contents.
 
-## Repairing a pruned GN tree
-
-~~~bash
-ci/repair-tree.sh --tree /path/to/chromium/src
-~~~
-
-The Lumen source import stripped value lines out of the GN files gn loads and
-emptied or short-listed the `sources`/`inputs` lists gnrt generates. The first
-class stops `gn gen`; the second only fails in `rustc_wrapper.py`, thousands of
-targets later, on files rustc discovered and GN never declared. The package
-build and the warm-checkout wrappers all call `ci/repair-tree.sh`, so a file
-found in one directory is repaired in every directory in one pass.
-
-The repair aligns the lines it puts back against a chromium mirror by default:
-`chromium-mirror/` at this repository's root, a blobless, checkout-less clone
-of Chromium with the revision `pins/chromium.sha` names fetched into it -- the
-same fetch the CI jobs do. The package build points that default at
-`${KIBAOS_WORKDIR}/chromium-mirror` instead (`build-kibaos.sh`), because inside
-the build container the repository root is the mounted checkout owned by the
-host user and the build user cannot clone into it; the CI workflow caches that
-directory, so the clone is made once per pin and reused. Reading a blob the
-clone has never fetched is a server round trip of its own, so the two GN stages
-ask for the pinned tree's source-sized blobs in one filtered fetch
-(`blob:limit=64k`) and record the ref they warmed in the mirror's git
-directory, which the cache carries: the second stage reads them from disk
-instead of asking again. The mirror is Chromium's own tree, never the tree
-being repaired. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
-`KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and
-`KIBAOS_CHROMIUM_REMOTE` move the default one, and a mirror that cannot be
-fetched is a warning: the rust crate lists are still refilled from the vendored
-crates, and the files only upstream can align are reported as skipped rather
-than guessed at. `--report-only` names what it would repair and writes
-nothing, and the GN repair is fatal, so a file that does not parse stops the
-build there rather than hours into ninja.
-
 ## Installer and ISO checks
 
 ~~~bash

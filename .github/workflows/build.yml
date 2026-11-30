@@ -88,15 +88,6 @@ jobs:
             .build/chromium-bootstrap
             .build/depot_tools
           key: chromium-src-v2-${{ hashFiles('pins/chromium.sha') }}
-      # ci/repair-tree.sh aligns the GN lines it puts back against Chromium's
-      # own content at pins/chromium.sha. The pass fetches that mirror into the
-      # build work directory, which the build user owns, so the clone outlives
-      # the container and the next run starts with it.
-      - name: Restore the Chromium mirror
-        uses: actions/cache@v4
-        with:
-          path: .build/chromium-mirror
-          key: chromium-mirror-v1-${{ hashFiles('pins/chromium.sha') }}
       - name: Run build in Docker
         run: |
           docker run --rm --privileged \
