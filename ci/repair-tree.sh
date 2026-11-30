@@ -32,7 +32,9 @@
 #      restore-imported-includes.py, and with a mirror from every file in the
 #      tree, so a directory nobody has written a manifest for is repaired in
 #      the same run, then the headers those includes name that the tree no
-#      longer holds, restored from the same mirror
+#      longer holds. Both read Lumen's base and keep only what it still has:
+#      the pin is older than the base, and restoring what it dropped would
+#      leave the tree referencing a file nothing has.
 #   4. the GN files: stripped values, emptied and short rust crate lists, and
 #      the import() targets the pruner deleted
 #   5. optionally, gn gen convergence with --gn, which needs a configured

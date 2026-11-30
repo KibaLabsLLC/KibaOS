@@ -69,8 +69,8 @@ ci/repair-tree.sh --tree /path/to/chromium/src
 The Lumen source import removed content in several independent ways, and each
 one surfaces as a build failure far from the file that lost it: deleted include
 lines, headers and sources those lines name that are not in the tree at all
-(`mojo/public/cpp/system/handle_signal_tracker.h`, restored from the mirror),
-emptied files the build needs whole, tracked files truncated after the sync,
+(`mojo/public/cpp/system/handle_signal_tracker.h`), emptied files the build
+needs whole, tracked files truncated after the sync,
 stripped GN value lines and emptied or short rust crate lists, and deleted
 `import()` targets. `ci/repair-tree.sh` is the one entry point: it
 walks every directory and every nested DEPS checkout and runs each repair in
@@ -79,6 +79,14 @@ warm-checkout wrappers all call it, so a class is repaired on every path into
 the build. `--report-only` names what it would do and writes nothing, and
 `--strict` fails on a stage it cannot finish (the source check and the
 vendored subtrees warn otherwise).
+
+Both include repairs ask Lumen's base, read from the checkout's own git, which
+lines and files are still its damage: the mirror is pinned to a Chromium
+revision older than the base, and restoring what the base has since removed
+would leave the tree referencing a file nothing has. That is why
+`connector.h` gets the include for `message_header_validator.h` and not for
+`handle_signal_tracker.h`, and why the missing-include stage restores only a
+target the base still tracks.
 
 The include sweep, the missing-include restore and the GN aligner read upstream
 content, and a later pass

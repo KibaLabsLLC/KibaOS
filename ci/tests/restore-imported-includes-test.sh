@@ -648,4 +648,75 @@ python3 "${tool}" --tree "${sweep_tree}" --sweep --apply >"${out}" 2>&1 ||
 grep -q 'needs --chromium' "${out}" ||
     fail "--sweep without a mirror did not say what it needs"
 
+echo "==> an include Lumen's base dropped is not put back"
+# The mirror is pinned to a Chromium revision older than Lumen's base: it can
+# still carry a block naming a header Lumen has since removed. The base's own
+# file list decides, so the line whose target the base still tracks goes back
+# and the line the base dropped stays out.
+stale_tree="${work}/stale/tree"
+stale_mirror="${work}/stale/mirror"
+write "${stale_mirror}/pkg/file.cc" \
+    '// top' \
+    '#include "pkg/kept.h"' \
+    '#include "pkg/removed.h"' \
+    '' \
+    'int main() {}'
+write "${stale_tree}/pkg/file.cc" \
+    '// top' \
+    '' \
+    'int main() {}'
+write "${stale_tree}/pkg/kept.h" '#pragma once'
+git init -q "${stale_tree}"
+git -C "${stale_tree}" add -A
+git -C "${stale_tree}" -c user.name=test -c user.email=test@example.com \
+    commit -qm 'lumen base'
+git init -q "${stale_mirror}"
+git -C "${stale_mirror}" add -A
+git -C "${stale_mirror}" -c user.name=test -c user.email=test@example.com \
+    commit -qm 'pin'
+cat >"${work}/stale.json" <<'EOF'
+{
+  "baseline": "fixture",
+  "directory": "pkg",
+  "include": "^\\s*#\\s*include\\s+\"",
+  "files": {
+    "file.cc": [
+      {"after": "// top\n", "before": "int main() {}\n", "n": 1,
+       "add": ["#include \"pkg/kept.h\"\n", "#include \"pkg/removed.h\"\n"]}
+    ]
+  }
+}
+EOF
+python3 "${tool}" --tree "${stale_tree}" --manifest "${work}/stale.json" \
+    --apply >"${out}" 2>&1 || fail "the stale manifest restore failed"
+grep -q '#include "pkg/kept.h"' "${stale_tree}/pkg/file.cc" ||
+    fail "the manifest did not restore the include the base still has"
+if grep -q 'removed.h' "${stale_tree}/pkg/file.cc"; then
+    fail "the manifest restored an include Lumen's base dropped"
+fi
+grep -q 'skipping 1 include line(s) Lumen' "${out}" ||
+    fail "the manifest did not report the line it skipped"
+grep -q 'pkg/removed.h' "${out}" ||
+    fail "the manifest did not name the line it skipped"
+
+# The same rule for --sweep: reset the file and let the sweep find the block.
+git -C "${stale_tree}" checkout -q -- pkg/file.cc
+python3 "${tool}" --tree "${stale_tree}" --sweep \
+    --chromium "${stale_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    fail "the stale sweep failed"
+grep -q '#include "pkg/kept.h"' "${stale_tree}/pkg/file.cc" ||
+    fail "the sweep did not restore the include the base still has"
+if grep -q 'removed.h' "${stale_tree}/pkg/file.cc"; then
+    fail "the sweep restored an include Lumen's base dropped"
+fi
+grep -q 'skipping 1 include line(s) Lumen' "${out}" ||
+    fail "the sweep did not report the line it skipped"
+
+# A tree with no git base has nothing to ask, and keeps the old behaviour.
+status=0
+python3 "${tool}" --tree "${sweep_tree}" --sweep \
+    --chromium "${sweep_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    status=$?
+[[ ${status} -eq 0 ]] || fail "a tree without a base exited ${status}"
+
 echo "==> all imported include cases passed"

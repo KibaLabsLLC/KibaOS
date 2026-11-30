@@ -185,17 +185,21 @@ Full builds need Docker, ~15 GB free space, and Linux.
   `raw_ref.h`, `raw_ptr_cast.h`, `raw_ptr_exclusion.h` and
   `base/trace_event/base_tracing_forward.h`) need no patch:
   `ci/base-includes.json` restores them on every build path, mirror or not.
-  A file the import deleted outright is neither emptied nor stripped, and no
-  stage looked for one until the build did: `connector.h` includes
-  `mojo/public/cpp/system/handle_signal_tracker.h`, `ci/mojo-includes.json`
-  puts the line back, and the header is not in the checkout at all, so the
-  first translation unit to reach the connector stops on `file not found`.
-  `ci/restore-missing-includes.py` resolves every quoted include beside the
-  file that names it and then from the source root, and restores a target the
-  tree lacks from the same mirror at the pin, scanning each restored file in
-  turn; `ci/repair-tree.sh` runs it right after the include stages, so the
-  include that names the file is already back, and a generated or
-  mirror-missing target is reported rather than guessed at.
+  The mirror is pinned to a Chromium revision older than Lumen's base, so a
+  block it still carries can name content the base has since removed: the pin
+  has `connector.h` including `mojo/public/cpp/system/handle_signal_tracker.h`
+  and the header itself, while the base has neither, and restoring either
+  would leave or add a reference nothing satisfies. Both include stages ask
+  the base (its own git file list, nested checkouts included) before adding a
+  line: `ci/restore-imported-includes.py` skips a quoted include whose target
+  is in neither the checkout nor the base, at the source root, beside the file
+  or under an include root the base's paths reveal. `connector.h` therefore
+  gets `message_header_validator.h` and not `handle_signal_tracker.h`.
+  `ci/restore-missing-includes.py` is the counterpart for a whole file the
+  import deleted: it resolves every quoted include the same way and restores
+  a target the base still tracks but the worktree lost, scanning each
+  restored file in turn, and names a target the base no longer has instead of
+  resurrecting it. `ci/repair-tree.sh` runs it right after the include stages.
   The other emptied headers are upstream placeholders (an empty
   `device/fido/fido_parsing_utils.h`, the generated `*_autogen.h` files) or
   are included only by tests and fuzzers (`testing/gtest/*.h`,
