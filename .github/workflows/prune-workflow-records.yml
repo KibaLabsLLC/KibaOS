@@ -1,0 +1,194 @@
+name: "Prune Workflow Records"
+
+# ---------------------------------------------------------------------------
+# Removes Actions workflow records whose workflow file no longer exists on the
+# default branch. Deleting the record takes its runs with it in one request;
+# GitHub has no bulk run deletion, and this repository carries tens of
+# thousands of runs from workflow files that have since left the tree.
+#
+# A record whose file still exists is never touched: deleting it would delete
+# the file too. Every path in .github/workflows on the default branch is kept,
+# and build.yml and readme-to-wiki.yml stay on the keep list even if that read
+# comes back short.
+#
+# `apply` is off by default. A plan run lists each record that would go with
+# the number of runs it carries and writes the table to the job summary; turn
+# it on to remove them. GitHub keeps orphaned registry entries for some
+# deleted files and refuses their deletion with 404, so those are reported as
+# not removed and fail the run instead of passing quietly.
+#
+# Triggered by hand (Actions -> "Prune Workflow Records" -> Run workflow).
+# ---------------------------------------------------------------------------
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Remove the listed workflow records and their runs (off: plan only)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: prune-workflow-records
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: prune
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: List or remove workflow records
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -Eeuo pipefail
+
+          api=https://api.github.com
+          summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+          keep_build=.github/workflows/build.yml
+          keep_wiki=.github/workflows/readme-to-wiki.yml
+          work=$(mktemp -d)
+
+          auth=()
+          [[ -z ${GH_TOKEN:-} ]] || auth=(-H "Authorization: Bearer ${GH_TOKEN}")
+
+          # A plan costs one request per record and a removal one per record,
+          # so both stay inside the token's 1000 requests per hour. A 403 on a
+          # tripped limit surfaces as a missing count or a failed removal, and
+          # a rerun picks up where this one stopped.
+          api_get() {
+            curl -sS --max-time 120 --retry 3 --retry-delay 5 \
+              "${auth[@]}" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$api$1"
+          }
+          api_delete() {
+            curl -sS --max-time 120 -o /dev/null -w '%{http_code}' -X DELETE \
+              "${auth[@]}" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "$api$1"
+          }
+
+          branch=$(api_get "/repos/$REPO" | jq -r '.default_branch // empty')
+          if [[ -z $branch ]]; then
+            echo "::error::cannot read $REPO"; exit 1
+          fi
+
+          # The workflow files that still exist are the records that must stay.
+          files=$(api_get "/repos/$REPO/contents/.github/workflows?ref=$branch" |
+            jq -r 'if type == "array" then .[] | select(.type == "file") | .path else empty end')
+          if [[ -z $files ]]; then
+            echo "::error::no workflow files read from $branch; refusing to guess"; exit 1
+          fi
+
+          declare -A keep=(["$keep_build"]=1 ["$keep_wiki"]=1)
+          while IFS= read -r f; do
+            [[ -n $f ]] && keep["$f"]=1
+          done <<<"$files"
+          echo "workflow files kept on $branch:"
+          printf '  %s\n' "${!keep[@]}" | sort
+
+          page=1
+          : >"$work/workflows.tsv"
+          while :; do
+            api_get "/repos/$REPO/actions/workflows?per_page=100&page=$page" >"$work/page.json"
+            n=$(jq '.workflows | length' "$work/page.json" 2>/dev/null || echo 0)
+            [[ $n -gt 0 ]] || break
+            jq -r '.workflows[] | [.id, .state, .path, .name] | @tsv' "$work/page.json" \
+              >>"$work/workflows.tsv"
+            [[ $n -eq 100 ]] || break
+            page=$((page + 1))
+          done
+
+          : >"$work/candidates.tsv"
+          while IFS=$'\t' read -r wid wstate wpath wname; do
+            [[ -n ${wid:-} ]] || continue
+            [[ -n ${keep[$wpath]:-} ]] && continue
+            printf '%s\t%s\t%s\t%s\n' "$wid" "$wstate" "$wpath" "$wname" >>"$work/candidates.tsv"
+          done <"$work/workflows.tsv"
+
+          records=$(wc -l <"$work/workflows.tsv")
+          candidates=$(wc -l <"$work/candidates.tsv")
+          echo "workflow records: $records; whose file is gone: $candidates"
+
+          count_failures=0
+          planned=0
+          planned_runs=0
+          removed=0
+          remove_failures=0
+          runs_before=''
+          runs_after=''
+
+          if [[ $APPLY == true ]]; then
+            runs_before=$(api_get "/repos/$REPO/actions/runs?per_page=1" | jq -r '.total_count // empty')
+            echo "runs before: ${runs_before:-unknown}"
+            while IFS=$'\t' read -r wid wstate wpath wname; do
+              [[ -n ${wid:-} ]] || continue
+              code=$(api_delete "/repos/$REPO/actions/workflows/$wid" || echo 000)
+              case $code in
+                200|204) removed=$((removed + 1)); printf 'removed %s %s\n' "$wid" "$wpath" ;;
+                *) remove_failures=$((remove_failures + 1))
+                   printf '::warning::not removed (%s): %s %s\n' "$code" "$wid" "$wpath" ;;
+              esac
+            done <"$work/candidates.tsv"
+            runs_after=$(api_get "/repos/$REPO/actions/runs?per_page=1" | jq -r '.total_count // empty')
+            echo "runs after: ${runs_after:-unknown}"
+            echo "records removed: $removed; not removed: $remove_failures"
+          else
+            : >"$work/plan.tsv"
+            while IFS=$'\t' read -r wid wstate wpath wname; do
+              [[ -n ${wid:-} ]] || continue
+              planned=$((planned + 1))
+              runs=$(api_get "/repos/$REPO/actions/workflows/$wid/runs?per_page=1" |
+                jq -r '.total_count // empty')
+              if [[ -z $runs ]]; then
+                count_failures=$((count_failures + 1))
+                printf '::warning::could not count the runs of %s (%s)\n' "$wid" "$wpath"
+                runs='?'
+              else
+                planned_runs=$((planned_runs + runs))
+              fi
+              printf '%s\t%s\t%s\n' "$runs" "$wid" "$wpath" >>"$work/plan.tsv"
+            done <"$work/candidates.tsv"
+            echo
+            echo "plan: $planned records, $planned_runs runs, nothing removed"
+            printf 'runs\tworkflow id\tpath\n'
+            cat "$work/plan.tsv"
+          fi
+
+          {
+            echo "## Prune workflow records"
+            echo
+            echo "- workflow files kept on \`$branch\`: $(printf '`%s` ' "${!keep[@]}" | sed 's/ $//')"
+            echo "- records: $records; without a workflow file: $candidates"
+            if [[ $APPLY == true ]]; then
+              echo "- removed: $removed; not removed: $remove_failures"
+              echo "- runs: ${runs_before:-?} before, ${runs_after:-?} after"
+            else
+              echo "- plan: $planned records, $planned_runs runs, nothing removed"
+              echo
+              echo "| runs | workflow id | path |"
+              echo "| --- | --- | --- |"
+              while IFS=$'\t' read -r r i p; do
+                echo "| $r | $i | \`$p\` |"
+              done <"$work/plan.tsv"
+            fi
+          } >>"$summary"
+
+          if (( count_failures > 0 || remove_failures > 0 )); then
+            exit 1
+          fi
