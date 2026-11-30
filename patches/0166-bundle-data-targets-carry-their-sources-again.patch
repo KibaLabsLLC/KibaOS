@@ -112,6 +112,22 @@ diff --git a/components/omnibox/browser/BUILD.gn b/components/omnibox/browser/BU
    ]
    outputs = [ "{{bundle_resources_dir}}/" +
                "{{source_root_relative_dir}}/{{source_file_part}}" ]
+diff --git a/components/optimization_guide/core/BUILD.gn b/components/optimization_guide/core/BUILD.gn
+--- a/components/optimization_guide/core/BUILD.gn
++++ b/components/optimization_guide/core/BUILD.gn
+@@ -949,7 +949,11 @@
+ bundle_data("unit_tests_bundle_data") {
+   visibility = [ ":unit_tests" ]
+   testonly = true
+-  sources = []
++  sources = [
++    "//components/test/data/optimization_guide/bert_page_topics_model.tflite",
++    "//components/test/data/optimization_guide/invalid_model.crx3",
++    "//components/test/data/optimization_guide/simple_test.tflite",
++  ]
+   outputs = [ "{{bundle_resources_dir}}/" +
+               "{{source_root_relative_dir}}/{{source_file_part}}" ]
+ }
 diff --git a/components/password_manager/ios/BUILD.gn b/components/password_manager/ios/BUILD.gn
 --- a/components/password_manager/ios/BUILD.gn
 +++ b/components/password_manager/ios/BUILD.gn
