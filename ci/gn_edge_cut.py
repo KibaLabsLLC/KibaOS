@@ -449,9 +449,29 @@ def add_missing_deps(root, path, name, entries, gens):
         if best is None or rank < best[0]:
             best = (rank, i, var)
     if best is not None:
-        entry_indent = re.match(r"\s*", lines[best[1]]).group(0) + "  "
-        ins = ['%s"%s",\n' % (entry_indent, g) for g in todo]
-        lines[best[1] + 1:best[1] + 1] = ins
+        idx = best[1]
+        line = lines[idx]
+        code = line.split("#", 1)[0]
+        open_at, close_at = code.find("["), code.rfind("]")
+        if close_at > open_at:
+            # A list that opens and closes on one line -- the shape an earlier
+            # cut leaves, e.g. `deps = [  ]` -- must be reopened before the
+            # entries go in. Appending after its line puts them behind the
+            # closing bracket, and gn then stops on a file nothing can parse.
+            indent = re.match(r"\s*", line).group(0)
+            inner = line[open_at + 1:close_at].strip()
+            block = ["%s\n" % line[:open_at + 1]]
+            if inner:
+                block.append("%s%s\n" %
+                             (indent + "  ",
+                              inner if inner.endswith(",") else inner + ","))
+            block += ['%s"%s",\n' % (indent + "  ", g) for g in todo]
+            block.append("%s]%s" % (indent, line[close_at + 1:]))
+            lines[idx:idx + 1] = block
+        else:
+            entry_indent = re.match(r"\s*", line).group(0) + "  "
+            ins = ['%s"%s",\n' % (entry_indent, g) for g in todo]
+            lines[idx + 1:idx + 1] = ins
     else:
         indent = re.match(r"\s*", lines[span[0]]).group(0) + "  "
         block = ["%sdeps = [\n" % indent]
@@ -548,6 +568,7 @@ def recover(root, out_dir, text, chromium=None, ref=None):
     input_drops, dep_adds = fix_generated_inputs(root, text)
     actions = ["dropped %s" % d
                for d in drops + unresolved + deduped + input_drops]
+    actions += ["added %s" % a for a in dep_adds]
     rels = missing_inputs(root, out_dir, text) + import_rels
     if chromium and ref:
         restorable, missing_upstream = restore(root, chromium, ref, rels)
