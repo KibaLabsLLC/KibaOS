@@ -110,7 +110,10 @@
    restored is left exactly as it is. `--sweep` needs no manifest at all:
    given the chromium mirror and the ref it carries (the
    `KIBAOS_CHROMIUM_MIRROR`/`KIBAOS_CHROMIUM_REF` pair, and by default the
-   blobless `chromium-mirror/` the pass fetches at `pins/chromium.sha` itself,
+   blobless `chromium-mirror/` the pass fetches at `pins/chromium.sha` itself
+   (the package build moves that default to `${KIBAOS_WORKDIR}/chromium-mirror`,
+   the one directory the container's build user owns, and the workflow caches
+   it),
    as the CI jobs do -- it holds the tree's entries but no file content until
    the sweep reads a file, so the download is the files it compares), it
    compares every source file in the tree
@@ -194,8 +197,12 @@ Full builds need Docker, ~15 GB free space, and Linux.
   file that names it and then from the source root, and restores a target the
   tree lacks from the same mirror at the pin, scanning each restored file in
   turn; `ci/repair-tree.sh` runs it right after the include stages, so the
-  include that names the file is already back, and a generated or
-  mirror-missing target is reported rather than guessed at.
+  include that names the file is already back, and a generated target is
+  reported rather than guessed at. A target no mirror carries is read from
+  `ci/missing-includes/` instead, so the stage runs with or without a mirror:
+  a build with no network still gets the header its include names, where it
+  used to come back with the include line and stop in ninja at the first
+  translation unit that reached the connector.
   The other emptied headers are upstream placeholders (an empty
   `device/fido/fido_parsing_utils.h`, the generated `*_autogen.h` files) or
   are included only by tests and fuzzers (`testing/gtest/*.h`,

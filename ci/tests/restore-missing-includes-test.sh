@@ -129,4 +129,47 @@ python3 "${tool}" --tree "${tree}" --chromium "${mirror}" \
     >"${log}" 2>&1 || status=$?
 [[ ${status} -eq 2 ]] || fail "a missing ref exited ${status}, expected 2"
 
+echo "==> a pinned copy restores a header with no mirror at all"
+pinned="${work}/pinned"
+write "${pinned}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    '// pinned at the chromium pin' \
+    'namespace mojo { class HandleSignalTracker {}; }'
+pinned_tree="${work}/pinned-tree"
+write "${pinned_tree}/BUILD.gn" 'group("root") {}'
+write "${pinned_tree}/mojo/public/cpp/bindings/connector.h" \
+    '#include "mojo/public/cpp/system/handle_signal_tracker.h"'
+python3 "${tool}" --tree "${pinned_tree}" --pinned "${pinned}" --apply \
+    >"${log}" 2>&1 || fail "the pinned restore without a mirror failed"
+cmp -s "${pinned_tree}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    "${pinned}/mojo/public/cpp/system/handle_signal_tracker.h" ||
+    fail "the restored header is not the pinned copy"
+grep -qF '1 restored' "${log}" || fail "the pinned restore miscounted"
+
+# The default is the directory beside the tool, so a caller that names no
+# mirror and no --pinned still reads the copies the repository carries.
+[[ -d "${repo_root}/ci/missing-includes" ]] ||
+    fail "the pinned copies beside the tool are not there"
+python3 "${tool}" --tree "${pinned_tree}" --apply >>"${log}" 2>&1 ||
+    fail "the default pinned directory was not used"
+
+echo "==> a pinned copy stands in for a file the mirror does not carry"
+write "${pinned}/third_party/dep/include/dep.h" '#pragma once'
+dep_tree="${work}/dep-tree"
+write "${dep_tree}/BUILD.gn" 'group("root") {}'
+write "${dep_tree}/base/dependency.cc" \
+    '#include "third_party/dep/include/dep.h"'
+python3 "${tool}" --tree "${dep_tree}" --chromium "${mirror}" \
+    --ref "${ref}" --pinned "${pinned}" --apply >"${log}" 2>&1 ||
+    fail "the pinned fallback beside a mirror failed"
+cmp -s "${dep_tree}/third_party/dep/include/dep.h" \
+    "${pinned}/third_party/dep/include/dep.h" ||
+    fail "the target the mirror lacked was not taken from the pinned copy"
+grep -qF '1 restored' "${log}" || fail "the fallback restore miscounted"
+
+echo "==> --ref without --chromium is a setup error"
+status=0
+python3 "${tool}" --tree "${tree}" --ref "${ref}" --pinned "${pinned}" \
+    --apply >"${log}" 2>&1 || status=$?
+[[ ${status} -eq 2 ]] || fail "--ref alone exited ${status}, expected 2"
+
 echo "==> all missing include cases passed"

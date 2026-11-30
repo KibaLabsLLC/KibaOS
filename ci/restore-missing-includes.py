@@ -18,24 +18,31 @@ restored from the chromium mirror at the pinned revision, the same upstream
 content `restore-imported-includes.py` restores lines from and
 `restore-truncated-sources.py --restore-dir` restores whole subtrees from.
 
+A mirror is what a build with network has. A build without one still needs the
+header its include names, so the targets no mirror carries are checked in
+beside this tool and read from `--pinned` when the mirror is absent, its fetch
+failed or the blob will not read; without that, the include line comes back and
+ninja stops on it hours later, in a translation unit that did not lose it.
+
 Only quoted includes are followed. An angle-bracket include is resolved through
 the `-I` roots of whatever build evaluates it, which this tool does not carry,
 so a target it cannot find there is not evidence that the tree lacks it, and
 `#include <string>` is not a missing file. A quoted include whose target is
 under `gen/` is generated into the build directory rather than checked in, and
-one the mirror does not carry either is a dependency checkout, a per-platform
-file or a file Lumen legitimately never had; both are reported, never guessed
-at. A restored file is scanned in turn, because the header that was missing can
-include another one that is. Each write is only made when the mirror's blob
-reads in full, so a failed fetch leaves the tree as it was, and a second run
-writes nothing.
+one neither the mirror nor the pinned copies carry is a dependency checkout, a
+per-platform file or a file Lumen legitimately never had; both are reported,
+never guessed at. A restored file is scanned in turn, because the header that
+was missing can include another one that is. Each write is only made when a
+source reads in full, so a failed fetch leaves the tree as it was, and a second
+run writes nothing.
 
 Usage:
   restore-missing-includes.py --tree DIR --chromium DIR --ref REF --apply
   restore-missing-includes.py --tree DIR --chromium DIR --ref REF
+  restore-missing-includes.py --tree DIR --pinned DIR --apply
 
 Without --apply nothing is written and an exit status of 1 means the tree has
-an include whose target the mirror can restore.
+an include whose target the mirror or the pinned copies can restore.
 """
 import argparse
 import collections
@@ -140,6 +147,18 @@ def mirror_blob(mirror, ref, rel):
     return show.stdout
 
 
+def pinned_blob(root, rel):
+    """The pinned copy at root for rel, or None when it does not carry it."""
+    path = os.path.join(root, rel)
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > MAX_BYTES:
+            return None
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
 def write_restored(tree, rel, data):
     path = os.path.join(tree, rel)
     os.makedirs(os.path.dirname(path) or tree, exist_ok=True)
@@ -153,10 +172,17 @@ def main():
                     "does not hold.")
     ap.add_argument("--tree", default=".", metavar="DIR",
                     help="the synced, patched source root (default: .)")
-    ap.add_argument("--chromium", required=True, metavar="DIR",
+    ap.add_argument("--chromium", metavar="DIR",
                     help="chromium mirror checkout that carries the pin")
-    ap.add_argument("--ref", required=True, metavar="REF",
+    ap.add_argument("--ref", metavar="REF",
                     help="the revision the mirror carries")
+    ap.add_argument("--pinned", metavar="DIR",
+                    default=os.path.join(
+                        os.path.dirname(os.path.abspath(__file__)),
+                        "missing-includes"),
+                    help="copies checked in beside this tool, restored when "
+                         "the mirror is absent or does not carry the target "
+                         "(default: missing-includes beside this tool)")
     ap.add_argument("--apply", action="store_true",
                     help="write the restored files (default: report only)")
     ap.add_argument("--show", type=int, default=SHOWN, metavar="N",
@@ -168,19 +194,26 @@ def main():
     if not os.path.isdir(tree):
         print("restore-missing-includes: no tree at %s" % tree, file=sys.stderr)
         return 2
-    probe = subprocess.run(["git", "-C", args.chromium, "rev-parse", "--git-dir"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if probe.returncode != 0:
-        print("restore-missing-includes: %s is not a git checkout"
-              % args.chromium, file=sys.stderr)
+    if bool(args.chromium) != bool(args.ref):
+        print("restore-missing-includes: --chromium needs --ref and --ref "
+              "needs --chromium", file=sys.stderr)
         return 2
-    probe = subprocess.run(["git", "-C", args.chromium, "cat-file", "-e",
-                            "%s^{commit}" % args.ref],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if probe.returncode != 0:
-        print("restore-missing-includes: the mirror does not carry %s"
-              % args.ref, file=sys.stderr)
-        return 2
+    if args.chromium:
+        probe = subprocess.run(
+            ["git", "-C", args.chromium, "rev-parse", "--git-dir"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if probe.returncode != 0:
+            print("restore-missing-includes: %s is not a git checkout"
+                  % args.chromium, file=sys.stderr)
+            return 2
+        probe = subprocess.run(["git", "-C", args.chromium, "cat-file", "-e",
+                                "%s^{commit}" % args.ref],
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+        if probe.returncode != 0:
+            print("restore-missing-includes: the mirror does not carry %s"
+                  % args.ref, file=sys.stderr)
+            return 2
 
     queue = collections.deque(missing_includes(tree))
     pending_keys = set((relfile, include) for relfile, include, _p in queue)
@@ -198,7 +231,10 @@ def main():
         if any(rel in restorable for rel in places):
             continue
         for rel in places:
-            data = mirror_blob(args.chromium, args.ref, rel)
+            data = (mirror_blob(args.chromium, args.ref, rel)
+                    if args.chromium else None)
+            if data is None:
+                data = pinned_blob(args.pinned, rel)
             if data is None:
                 continue
             restorable.add(rel)

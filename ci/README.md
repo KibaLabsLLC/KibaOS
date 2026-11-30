@@ -69,7 +69,8 @@ ci/repair-tree.sh --tree /path/to/chromium/src
 The Lumen source import removed content in several independent ways, and each
 one surfaces as a build failure far from the file that lost it: deleted include
 lines, headers and sources those lines name that are not in the tree at all
-(`mojo/public/cpp/system/handle_signal_tracker.h`, restored from the mirror),
+(`mojo/public/cpp/system/handle_signal_tracker.h`, restored from the mirror or,
+when the build has none, from the pinned copy in `ci/missing-includes/`),
 emptied files the build needs whole, tracked files truncated after the sync,
 stripped GN value lines and emptied or short rust crate lists, and deleted
 `import()` targets. `ci/repair-tree.sh` is the one entry point: it
@@ -85,7 +86,11 @@ content, and a later pass
 without it cannot repeat their repairs, so the pass takes a mirror by default:
 `chromium-mirror/` at this repository's root, a blobless, checkout-less clone
 of Chromium with the revision `pins/chromium.sha` names fetched into it -- the
-same fetch the CI jobs do. A repair only needs file contents read by path, so
+same fetch the CI jobs do. The package build points that default at
+`${KIBAOS_WORKDIR}/chromium-mirror` instead (`build-kibaos.sh`), because inside
+the build container the repository root is the mounted checkout owned by the
+host user and the build user cannot clone into it; the CI workflow caches that
+directory, so the clone is made once per pin and reused. A repair only needs file contents read by path, so
 the clone carries the pinned tree's entries and no file content: git fetches a
 file the first time a repair reads it, and the download stays the files the
 pass compares rather than a checkout of Chromium. It is Chromium's own tree,
@@ -94,7 +99,10 @@ would put the import's own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIR
 `KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and
 `KIBAOS_CHROMIUM_REMOTE` move the default one, and a mirror that cannot be
 fetched is a warning: those stages stay skipped, as they did before there was
-a default.
+a default. The header restore is the exception: `ci/missing-includes/` carries
+the copies no mirror carries, so that stage runs with or without one and a
+build with no network still gets the header its includes name rather than
+failing in ninja thousands of targets later.
 
 The GN repair is a pipeline. Discovery walks the tree and classifies each file
 as it reaches it, and `--jobs` workers repair what it finds while the walk is

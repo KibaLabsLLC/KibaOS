@@ -172,6 +172,15 @@ export KIBAOS_DEPOT_TOOLS="$DEPOT_TOOLS"
 export KIBAOS_BOOTSTRAP_TARGET="$CHROMIUM_BOOTSTRAP"
 export CHROME_SRC
 
+# ci/repair-tree.sh restores the headers the Lumen import deleted whole from
+# upstream content, so it needs a chromium mirror. Its default is
+# chromium-mirror/ at the repository root, which inside the build container is
+# the mounted checkout owned by the host user: the build user cannot clone into
+# it, the fetch fails, and the pass is left with nothing to restore from while
+# the build goes on to ninja. Point the default at the work directory the build
+# user owns and CI caches instead.
+export KIBAOS_CHROMIUM_MIRROR_DIR="${KIBAOS_CHROMIUM_MIRROR_DIR:-${WORKDIR}/chromium-mirror}"
+
 check_source_dependencies() {
     local cmd
 
@@ -414,6 +423,14 @@ run_source_as_builder() {
         chown -R "$(id -u "$BUILD_USER"):$(id -g "$BUILD_USER")" "$GNUPGHOME"
     fi
 
+    # A mirror restored from the CI cache arrives owned by the runner user, who
+    # is not the build user inside the container; hand it over so its lazy blob
+    # reads can write and the pass can actually read upstream content.
+    if [[ -d "${KIBAOS_CHROMIUM_MIRROR_DIR:-}" ]]; then
+        chown -R "$(id -u "$BUILD_USER"):$(id -g "$BUILD_USER")" \
+            "$KIBAOS_CHROMIUM_MIRROR_DIR"
+    fi
+
     runuser -u "$BUILD_USER" -- env \
         KIBAOS_INTERNAL_SOURCE_STAGE=1 \
         GPGKEY="${GPGKEY:-}" \
@@ -422,6 +439,9 @@ run_source_as_builder() {
         KIBAOS_BOOTSTRAP_JOBS="$JOBS" \
         KIBAOS_DEPOT_TOOLS="$DEPOT_TOOLS" \
         KIBAOS_BOOTSTRAP_TARGET="$CHROMIUM_BOOTSTRAP" \
+        KIBAOS_CHROMIUM_MIRROR_DIR="${KIBAOS_CHROMIUM_MIRROR_DIR:-}" \
+        KIBAOS_CHROMIUM_MIRROR="${KIBAOS_CHROMIUM_MIRROR:-}" \
+        KIBAOS_CHROMIUM_REF="${KIBAOS_CHROMIUM_REF:-}" \
         bash "${SCRIPT_DIR}/build-kibaos.sh" \
             --source-only \
             --no-deps \

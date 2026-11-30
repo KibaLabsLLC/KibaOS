@@ -93,6 +93,11 @@ write "${tree}/base/strings.h" \
     '#ifndef BASE_STRINGS_H_' \
     '#define BASE_STRINGS_H_' \
     '#endif'
+# The header the import deleted outright: the include is still there, the file
+# is not in the tree and no mirror in this fixture carries it, so only the
+# pinned copies beside the tool can put it back -- with a mirror or without.
+write "${tree}/mojo/public/cpp/bindings/connector.cc" \
+    '#include "mojo/public/cpp/system/handle_signal_tracker.h"'
 # The pruner removed the value line of a GN assignment, so the file no longer
 # parses and only the mirror knows what it held.
 write "${tree}/build/config/foo.gni" \
@@ -231,6 +236,8 @@ grep -q 'demo-v1/src/inner.rs' "${tree}/third_party/rust/demo/v1/BUILD.gn" ||
 grep -q 'includes-sweep' "${log}" || fail "the sweep stage did not run"
 grep -q 'missing-includes' "${log}" ||
     fail "the missing include stage did not run"
+[[ -s ${tree}/mojo/public/cpp/system/handle_signal_tracker.h ]] ||
+    fail "the header the mirror lacks was not restored from the pinned copy"
 grep -q 'gn-imports' "${log}" || fail "the imports stage did not run"
 
 echo "==> a second pass changes nothing"
@@ -287,6 +294,12 @@ grep -q 'demo-v1/src/inner.rs' "${nomirror}/third_party/rust/demo/v1/BUILD.gn" |
     fail "the vendored rust list was not completed without a mirror"
 grep -q 'SKIPPED build/config/foo.gni' "${log}" ||
     fail "the GN file only a mirror can repair was not reported"
+# The header is the one class a build with no network can still repair.
+[[ -s ${nomirror}/mojo/public/cpp/system/handle_signal_tracker.h ]] ||
+    fail "the pinned header was not restored without a mirror"
+if grep -q 'missing-includes: skipped' "${log}"; then
+    fail "the missing include stage was skipped without a mirror"
+fi
 if grep -q '#include "base/strings.h"' "${nomirror}/base/logging.h"; then
     fail "an include came back without the mirror it was deleted from"
 fi

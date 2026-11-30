@@ -51,7 +51,12 @@
 # CI jobs do, and never the checkout being repaired -- restoring a file from
 # the tree it sits in would put the import's own copy back. A mirror that
 # cannot be fetched is a warning, and the stages that read it stay skipped,
-# which is what a build without network had before.
+# which is what a build without network had before. The header a quoted include
+# names is the exception: a mirror that is not there is not a mirror that lacks
+# it, so missing-includes/ beside this script holds the pinned copies and that
+# stage runs with or without a mirror. Skipping it is what let a build compile
+# for hours after the include it restored came back without the header it
+# names, and stop at the first translation unit that reached the connector.
 #
 # Stages the package build has always only warned about (the source check and
 # the vendored subtrees) stay warnings: the tree can still build around a file
@@ -450,20 +455,21 @@ else
 fi
 
 # A restored include can name a header the tree does not hold at all: the
-# import deleted the file, not only the line. Restore it from the same mirror,
-# after the include stages so the include that names it is already back.
+# import deleted the file, not only the line. Restore it after the include
+# stages, so the include that names it is already back, from the mirror when
+# there is one and from the pinned copies beside this script when there is not.
+# The stage runs either way: a build with no network still reaches compilation,
+# and a header nothing restored is a fatal finding here rather than a ninja
+# failure thousands of targets later.
+declare -a missing_args=(--tree "${tree}")
 if [[ -n ${chromium} ]]; then
-    declare -a missing_args=(--tree "${tree}" --chromium "${chromium}"
-                             --ref "${ref}")
-    if (( report_only == 0 )); then
-        missing_args+=(--apply)
-    fi
-    stage missing-includes fatal \
-        python3 "${script_dir}/restore-missing-includes.py" \
-        "${missing_args[@]}"
-else
-    skip missing-includes "no chromium mirror"
+    missing_args+=(--chromium "${chromium}" --ref "${ref}")
 fi
+if (( report_only == 0 )); then
+    missing_args+=(--apply)
+fi
+stage missing-includes fatal \
+    python3 "${script_dir}/restore-missing-includes.py" "${missing_args[@]}"
 
 # ---------------------------------------------------------------------------
 # 4. The GN files: stripped values, rust crate lists, deleted imports.
