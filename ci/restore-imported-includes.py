@@ -118,6 +118,20 @@ slower than doing it in one process; a process is what uses a second core,
 and a task is a batch of files so the pipe is not what the run spends its
 time in.
 
+The mirror is a blobless clone, so reading a file it has never fetched is a
+server round trip of its own -- measured at about a third of a second each --
+and a damaged checkout has thousands of files to read. That, not the diff,
+is what made a sweep of a real tree take an hour. So before comparing, the
+sweep asks the mirror for the pinned tree's source-sized blobs in one
+filtered fetch (`blob:limit=64k`), which arrives as a single pack while the
+tree is being hashed, and records the ref it warmed beside the mirror's git
+directory: a later run, and the CI job that restores the cached mirror, reads
+those blobs from disk instead of asking again. A file above the limit is
+still fetched the one time it is read, and a mirror that already holds every
+blob (a full clone) is left alone. A file whose include lines are all still
+in the tree, however much else of it Lumen changed, is skipped before the
+diff: no include line was lost, so there is nothing to place.
+
 Report unless --apply is given, like ci/restore-truncated-sources.py: the
 build tree is expensive to recreate, so the list comes first.
 """
@@ -149,6 +163,13 @@ SWEEP_SKIP = {".git", "out", "node_modules", ".cipd", ".cipd_bin",
 # cap keeps a very wide machine from opening one file per core at once.
 DEFAULT_JOBS = min(8, os.cpu_count() or 1)
 CHUNK = 256
+# The size the warm fetch asks for in one pack: every normal source file is
+# below it, so the sweep reads the mirror's side locally, and the binaries and
+# generated tables above it stay lazy (there are few, and one is one read).
+WARM_BLOB_LIMIT = "64k"
+# Beside the mirror's git directory: the ref and limit a successful warm fetch
+# brought in, so the run that restores a cached mirror does not fetch again.
+WARM_MARKER = "kibaos-sweep-warm"
 # How many paths a report names before counting the rest. The count is what a
 # builder acts on; a list longer than a screen is not read at all.
 SHOWN = 10
@@ -174,6 +195,7 @@ class Progress:
         self.width = 0
         self.frame = 0
         self.since = time.monotonic()
+        self.noted = self.since
 
     def spin(self, text):
         if not self.live:
@@ -213,6 +235,22 @@ class Progress:
             self.width = 0
         if text is not None:
             print(PREFIX + text, flush=True)
+
+    def note(self, text, every=30.0):
+        """Occasionally say where a long pass is, in a log rather than on a tty.
+
+        A terminal already has the spinner and the bar; a redirected stream,
+        which is what a build log is, had nothing at all -- an hour of silence
+        that could not be told from a hang. This is the same kind of line the
+        GN pass writes, slow enough to stay readable.
+        """
+        if self.live:
+            return
+        now = time.monotonic()
+        if now - self.noted < every:
+            return
+        self.noted = now
+        print(PREFIX + text, flush=True)
 
 
 def default_manifests():
@@ -444,6 +482,15 @@ def excluded(rel, prefixes):
     return False
 
 
+def include_multiset(lines, include):
+    """{include line: how many copies of it}, for the check in `file_hunks`."""
+    counts = {}
+    for line in lines:
+        if include.match(line):
+            counts[line] = counts.get(line, 0) + 1
+    return counts
+
+
 def file_hunks(base_lines, tree_lines, include):
     """The blocks `tree_lines` lost from `base_lines`, and the tree they land in.
 
@@ -458,6 +505,15 @@ def file_hunks(base_lines, tree_lines, include):
     which applies them straight away, so both repair the same damage the same
     way and land each block in the same place.
     """
+    if include_multiset(base_lines, include) == include_multiset(
+            tree_lines, include):
+        # Every include line the mirror has is in the tree as many times, so
+        # no run the import deleted can have held one: whatever else the two
+        # files disagree about, it is an edit Lumen made on purpose. Skipping
+        # the diff here is exact, and it is what keeps a sweep of a whole
+        # checkout from running a quadratic diff over every file the fork
+        # touches for its own reasons.
+        return [], list(tree_lines)
     matcher = difflib.SequenceMatcher(None, base_lines, tree_lines,
                                       autojunk=False)
     hunks = []
@@ -721,11 +777,13 @@ def source_files(tree):
 
 
 def hash_chunk(chunk):
-    """[(rel, sha)] for the files in this chunk whose bytes differ.
+    """(files read, [(rel, sha)]) for the ones whose bytes differ.
 
     A file that cannot be read is left out, the same way the walk left one out
     before: the mirror carries it, the tree could not show what it holds, and
-    a repair that guessed would write over a file it never read.
+    a repair that guessed would write over a file it never read. The count of
+    files read travels back with the differing ones so the caller can say how
+    far the scan has got in a log.
     """
     differing = []
     for rel, full, sha in chunk:
@@ -736,20 +794,25 @@ def hash_chunk(chunk):
             continue
         if blob_sha(data) != sha:
             differing.append((rel, sha))
-    return differing
+    return len(chunk), differing
 
 
 def scan_candidates(tree, upstream, progress, pool):
     """(rel, sha) for every source file whose bytes differ from the mirror."""
     candidates = []
+    checked = 0
     # A file the mirror does not carry is left alone, and reading it would be
     # work spent learning nothing.
     items = ((rel, full, upstream[rel])
              for rel, full in source_files(tree) if rel in upstream)
-    for differing in map_chunks(hash_chunk, chunks(items, CHUNK), pool):
+    for seen, differing in map_chunks(hash_chunk, chunks(items, CHUNK), pool):
+        checked += seen
+        candidates.extend(differing)
         progress.spin("sweep: %d source file(s) differ so far"
                       % len(candidates))
-        candidates.extend(differing)
+        progress.note("sweep: %d source file(s) checked, %d differ (%ds)"
+                      % (checked, len(candidates),
+                         int(time.monotonic() - progress.since)))
     return candidates
 
 
@@ -824,6 +887,102 @@ def compare_chunk(task):
     return out
 
 
+def git_dir(chromium):
+    """The mirror's git directory, wherever its worktree and checkout put it."""
+    proc = subprocess.run(["git", "-C", chromium, "rev-parse",
+                           "--absolute-git-dir"], capture_output=True)
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.decode("utf-8", "replace").strip() or None
+
+
+def promisor_mirror(chromium):
+    """True when the mirror fetches a file's content the first time it reads it."""
+    proc = subprocess.run(["git", "-C", chromium, "config", "--bool",
+                           "remote.origin.promisor"], capture_output=True)
+    return proc.returncode == 0 and proc.stdout.strip() == b"true"
+
+
+class BlobWarm:
+    """The one fetch that gives a blobless mirror its source-sized blobs.
+
+    It starts before the tree is hashed and is finished before the diff, so
+    the download overlaps the scan instead of following it. `finish` is
+    idempotent: the sweep calls it on the way in and again when it leaves, and
+    only the first call waits for the fetch.
+    """
+
+    def __init__(self, proc=None, marker=None, wanted=None):
+        self.proc = proc
+        self.marker = marker
+        self.wanted = wanted
+
+    @property
+    def started(self):
+        return self.proc is not None
+
+    def finish(self):
+        if self.proc is None:
+            return
+        proc, self.proc = self.proc, None
+        _, error = proc.communicate()
+        if proc.returncode != 0:
+            # The tail of git's own message, not the whole transfer's: the
+            # reason is the last fatal: line, and the sweep still runs.
+            lines = [line.strip() for line in
+                     error.decode("utf-8", "replace").splitlines()
+                     if line.strip()]
+            reasons = [line for line in lines
+                       if "fatal:" in line or "error:" in line]
+            detail = reasons[-1] if reasons else (lines[-1] if lines else "")
+            print("warning: sweep: the mirror's source blobs could not be "
+                  "fetched in one pack%s; reading them one at a time"
+                  % (": " + detail if detail else ""), file=sys.stderr)
+            return
+        try:
+            with open(self.marker, "w", encoding="utf-8") as fh:
+                fh.write(self.wanted + "\n")
+        except OSError:
+            pass
+
+
+def start_blob_warm(chromium, ref):
+    """Start the one-pack fetch; an unstarted `BlobWarm` when it is not needed.
+
+    A read of a blob the mirror has never fetched is a whole server round trip
+    of its own, and a damaged checkout has thousands of files to read, which
+    is where the sweep's hour went. One filtered fetch asks for the pinned
+    tree's smaller blobs at once, and the marker keeps a later run -- or the
+    CI job that restores the cached mirror -- from asking a second time. A
+    mirror that already holds every blob (a full clone) is left alone.
+    """
+    if not promisor_mirror(chromium):
+        return BlobWarm()
+    directory = git_dir(chromium)
+    if not directory:
+        return BlobWarm()
+    marker = os.path.join(directory, WARM_MARKER)
+    wanted = "%s %s" % (ref, WARM_BLOB_LIMIT)
+    try:
+        with open(marker, encoding="utf-8") as fh:
+            if fh.read().strip() == wanted:
+                return BlobWarm()
+    except OSError:
+        pass
+    command = ["git", "-C", chromium, "fetch", "--quiet", "--no-tags",
+               "--refetch", "--depth", "1",
+               "--filter=blob:limit=" + WARM_BLOB_LIMIT, "origin", ref]
+    try:
+        return BlobWarm(subprocess.Popen(command, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.PIPE),
+                        marker, wanted)
+    except OSError as error:
+        print("warning: sweep: cannot fetch the mirror's source blobs in one "
+              "pack (%s); reading them one at a time" % error,
+              file=sys.stderr)
+        return BlobWarm()
+
+
 def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
     """Repair every file in the tree, in any directory, from the mirror.
 
@@ -844,11 +1003,18 @@ def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
     # One pool for both passes: a process is forked once and answers the
     # reading and the comparing, rather than being started and reaped twice.
     pool = new_pool(jobs)
+    # The mirror's blobs arrive in one fetch, beside the scan rather than after
+    # it: the diff pass then reads them from disk.
+    warm = start_blob_warm(chromium, ref)
+    if warm.started:
+        say("fetching the mirror's source blobs in one pack "
+            "(blob:limit=%s)" % WARM_BLOB_LIMIT)
     try:
         candidates = scan_candidates(tree, upstream, progress, pool)
         progress.done()
         say("%d source file(s) differ from %s at %s"
             % (len(candidates), chromium, ref))
+        warm.finish()
         compared = 0
         pending = []
         # The mirror's bytes are read inside the chunk that diffs them, so a
@@ -861,9 +1027,13 @@ def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
                 compared += 1
                 if compared % SPIN_EVERY == 0:
                     progress.bar(compared, len(candidates), "sweep: comparing")
+                    progress.note("sweep: compared %d of %d file(s) (%ds)"
+                                  % (compared, len(candidates),
+                                     int(time.monotonic() - progress.since)))
                 if item is not None:
                     pending.append(item)
     finally:
+        warm.finish()
         if pool is not None:
             pool.shutdown()
 

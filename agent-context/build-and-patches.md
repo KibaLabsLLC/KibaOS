@@ -115,13 +115,18 @@
    the one directory the container's build user owns, and the workflow caches
    it),
    as the CI jobs do -- it holds the tree's entries but no file content until
-   the sweep reads a file, so the download is the files it compares), it
-   compares every source file in the tree
+   a repair reads a file), it compares every source file in the tree
    with the mirror's copy, so a directory nobody has written a manifest for
    yet is repaired on the same build. Files whose bytes match are skipped
    without a diff, files the mirror does not carry are left alone, and only
    deleted runs that held an include are put back, so Lumen's own edits
-   between those blocks survive. The manifests stay for the bootstrap, which
+   between those blocks survive. A blobless mirror answers a file it has never
+   fetched with one server round trip of its own, which on a damaged checkout
+   is thousands of them, so the sweep first asks for the pinned tree's
+   source-sized blobs in one filtered fetch (`blob:limit=64k`, recorded beside
+   the mirror so a cached clone is not fetched again) and reads them from
+   disk; a file above the limit still arrives the one time it is read, and a
+   file whose include lines are all still there is skipped before the diff. The manifests stay for the bootstrap, which
    has no mirror, and for pinning a revision a moved mirror no longer
    carries. `ci/repair-tree.sh` is the entry point the package build and both
    warm-checkout wrappers run: it walks every directory and every nested DEPS

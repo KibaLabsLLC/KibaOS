@@ -648,4 +648,86 @@ python3 "${tool}" --tree "${sweep_tree}" --sweep --apply >"${out}" 2>&1 ||
 grep -q 'needs --chromium' "${out}" ||
     fail "--sweep without a mirror did not say what it needs"
 
+echo "==> --sweep reads a blobless mirror's blobs in one fetch, once"
+# A mirror the CI jobs cache is a blobless clone, so every blob the sweep reads
+# that the clone has not fetched is a server round trip of its own. The sweep
+# asks for the pinned tree's source-sized blobs in one filtered fetch instead,
+# and records that it did, so the next run reads them from disk.
+blobless="${work}/blobless"
+blobless_upstream="${blobless}/upstream"
+blobless_mirror="${blobless}/mirror"
+blobless_tree="${blobless}/tree"
+mkdir -p "${blobless}"
+git init -q "${blobless_upstream}"
+python3 - "${blobless_upstream}" <<'EOF'
+import os, sys
+root = sys.argv[1]
+for number in range(40):
+    name = "gen/dir%d/file%02d.cc" % (number % 4, number)
+    os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+    with open(os.path.join(root, name), "w") as fh:
+        fh.write('// File %d.\n\n#include <string>\n\n'
+                 '#include "gen/one.h"\n#include "gen/two.h"\n\n'
+                 'int value_%d() { return %d; }\n'
+                 % (number, number, number))
+# Larger than the warm fetch's limit, so it is still read lazily: the sweep
+# must repair it too.
+big = "gen/big/table.cc"
+os.makedirs(os.path.dirname(os.path.join(root, big)), exist_ok=True)
+with open(os.path.join(root, big), "w") as fh:
+    fh.write('#include "gen/big.h"\n\nint table[] = {\n'
+             + "".join("  %d,\n" % value for value in range(12000))
+             + "};\n")
+EOF
+git -C "${blobless_upstream}" add -A
+git -C "${blobless_upstream}" -c user.name=test -c user.email=test@example.com \
+    commit -qm blobless
+git -C "${blobless_upstream}" config uploadpack.allowFilter true
+git clone -q --filter=blob:none --no-checkout --depth 1 \
+    "file://${blobless_upstream}" "${blobless_mirror}"
+cat >"${blobless}/upload-pack" <<EOF
+#!/bin/sh
+echo x >> "${blobless}/calls"
+exec git-upload-pack "\$@"
+EOF
+chmod +x "${blobless}/upload-pack"
+git -C "${blobless_mirror}" config remote.origin.uploadpack \
+    "${blobless}/upload-pack"
+mkdir -p "${blobless_tree}"
+(cd "${blobless_upstream}" && git archive HEAD) | tar -x -C "${blobless_tree}"
+python3 - "${blobless_tree}" <<'EOF'
+import os, sys
+for base, _, names in os.walk(sys.argv[1]):
+    for name in names:
+        path = os.path.join(base, name)
+        with open(path) as fh:
+            lines = [line for line in fh
+                     if not line.lstrip().startswith('#include "gen/')]
+        with open(path, "w") as fh:
+            fh.writelines(lines)
+EOF
+: >"${blobless}/calls"
+python3 "${tool}" --tree "${blobless_tree}" --sweep \
+    --chromium "${blobless_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    fail "the sweep of a blobless mirror failed"
+grep -q 'one pack' "${out}" ||
+    fail "the sweep did not warm the blobless mirror in one fetch"
+grep -q 'restored 81 include line(s) in 41 file(s)' "${out}" ||
+    fail "the blobless sweep did not repair every file"
+grep -qx '#include "gen/big.h"' "${blobless_tree}/gen/big/table.cc" ||
+    fail "the blob the warm fetch leaves lazy was not repaired"
+[[ -f ${blobless_mirror}/.git/kibaos-sweep-warm ]] ||
+    fail "the warm fetch was not recorded beside the mirror"
+calls=$(wc -l <"${blobless}/calls")
+(( calls <= 3 )) ||
+    fail "the sweep made ${calls} fetches for 41 file(s)"
+: >"${blobless}/calls"
+python3 "${tool}" --tree "${blobless_tree}" --sweep \
+    --chromium "${blobless_mirror}" --ref HEAD --apply >"${out}" 2>&1 ||
+    fail "the second blobless sweep failed"
+grep -q 'every include the import took is already back' "${out}" ||
+    fail "the second blobless sweep did not report a whole tree"
+[[ $(wc -l <"${blobless}/calls") -eq 0 ]] ||
+    fail "a recorded warm fetch was made again"
+
 echo "==> all imported include cases passed"

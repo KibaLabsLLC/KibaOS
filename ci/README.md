@@ -93,10 +93,17 @@ same fetch the CI jobs do. The package build points that default at
 `${KIBAOS_WORKDIR}/chromium-mirror` instead (`build-kibaos.sh`), because inside
 the build container the repository root is the mounted checkout owned by the
 host user and the build user cannot clone into it; the CI workflow caches that
-directory, so the clone is made once per pin and reused. A repair only needs file contents read by path, so
-the clone carries the pinned tree's entries and no file content: git fetches a
-file the first time a repair reads it, and the download stays the files the
-pass compares rather than a checkout of Chromium. It is Chromium's own tree,
+directory, so the clone is made once per pin and reused. The clone carries
+the pinned tree's entries and no file content, so that the download stays the
+files a repair compares rather than a checkout of Chromium. Reading a blob the
+clone has never fetched is a server round trip of its own -- about a third of
+a second against the Chromium remote, and a damaged checkout needs thousands
+-- so the include sweep asks for the pinned tree's source-sized blobs in one
+filtered fetch (`blob:limit=64k`) and records the ref it warmed in the
+mirror's git directory, which the CI cache carries: a later sweep, and the
+job that restores the cache, reads them from disk instead of asking again. A
+file above the limit still arrives the one time it is read, and the other
+mirror-backed stages keep reading lazily. The mirror is Chromium's own tree,
 never the tree being repaired: restoring a file from the checkout it sits in
 would put the import's own copy back. `--chromium`/`--ref` (`KIBAOS_CHROMIUM_MIRROR` and
 `KIBAOS_CHROMIUM_REF`) name another mirror, `KIBAOS_CHROMIUM_MIRROR_DIR` and
