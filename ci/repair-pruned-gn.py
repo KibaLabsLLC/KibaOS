@@ -6,7 +6,11 @@ pruned paths (//chrome/*, vendored rust crate sources, toolchain stamps, ...).
 Any such file that GN loads then fails to parse. This tool:
 
   1. parses every .gn/.gni file in the Lumen tree with a GN-compatible
-     tokenizer/parser and collects syntax-broken files,
+     tokenizer/parser and collects syntax-broken files. A dependency can ship
+     its generator's BUILD.gn template (SwiftShader's llvm-16.0 checkout has
+     scripts/template_BUILD.gn, with %$% substitutions where sources and deps
+     are spliced in) -- gn never loads one, so templates are not GN and are
+     not scanned,
   2. also collects gnrt-generated rust crate files whose `sources`/`inputs`
      lists the pruner emptied to `[]`, and those it left naming fewer `.rs`
      files than the vendored crate holds. Both still parse, so they are never
@@ -67,6 +71,13 @@ import threading
 import time
 
 RUST_FILE_RE = re.compile(r"^third_party/rust/[^/]+/v[^/]+/BUILD\.gn$")
+# A dependency can ship the generator's own BUILD.gn template: SwiftShader's
+# llvm-16.0 checkout has scripts/template_BUILD.gn, with %$% substitutions where
+# its generator splices in sources and deps. gn never loads one (it is not a
+# BUILD.gn and nothing imports it), so it is not damage to report or rewrite,
+# but it can never parse, and counting it made every run name a file it could
+# not repair beside the ones that really are broken.
+TEMPLATE_FILE_RE = re.compile(r"(^|/)template_[^/]*\.gn$")
 VENDOR_URL = "//third_party/rust/chromium_crates_io/vendor"
 # How many paths a run names before counting the rest. The count is what a
 # builder acts on; a list longer than a screen is not read at all.
@@ -456,7 +467,10 @@ def iter_gn_files(root):
         for name in sorted(files):
             if name.endswith(".gn") or name.endswith(".gni"):
                 rel = os.path.relpath(os.path.join(dirpath, name), root)
-                yield rel.replace(os.sep, "/")
+                rel = rel.replace(os.sep, "/")
+                if TEMPLATE_FILE_RE.search(rel):
+                    continue
+                yield rel
 
 
 def count_gn_files(root, match=None):

@@ -125,7 +125,12 @@
    checkout and runs the vendored-subtree and source restores, the include
    manifests and sweep, the GN repairs and, with a mirror, the deleted
    `import()` targets in the order where no stage undoes another, so a class
-   found anywhere is repaired everywhere in one pass. `--report-only` lists
+   found anywhere is repaired everywhere in one pass. A dependency's own GN
+   generator template is not scanned: SwiftShader's
+   `third_party/llvm-16.0/scripts/template_BUILD.gn` carries `%$%`
+   substitutions in place of the sources its generator splices in, `gn` never
+   loads it, and counting it as a broken GN file added a skipped entry no
+   repair could ever clear. `--report-only` lists
    what it would do and `--strict` fails on a stage it cannot finish. A header
    whose includes are still missing fails its first user on
    `ABSL_NAMESPACE_BEGIN` or on a protobuf type (see the
