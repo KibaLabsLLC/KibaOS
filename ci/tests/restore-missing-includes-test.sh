@@ -36,11 +36,6 @@ write() {
 }
 
 # --- the tree the import left: the include survived, the header did not ---
-#
-# The tree is a Lumen checkout, so its base is its git HEAD: the headers the
-# import deleted are still tracked there, and the one the pin carries but
-# Lumen's base dropped (handle_signal_tracker.h) is not. The tree is committed
-# before the deletions, so both kinds of include are present at run time.
 
 write "${tree}/BUILD.gn" 'group("root") {}'
 write "${tree}/mojo/public/cpp/bindings/connector.h" \
@@ -48,9 +43,6 @@ write "${tree}/mojo/public/cpp/bindings/connector.h" \
     '#include "mojo/public/cpp/system/handle_signal_tracker.h"' \
     'namespace mojo { class Connector {}; }'
 write "${tree}/mojo/public/cpp/system/message_pipe.h" '#pragma once'
-write "${tree}/base/util/helper.h" 'int helper();'
-write "${tree}/base/util/helper_impl.h" 'int helper_impl();'
-write "${tree}/util/parent.h" 'int parent();'
 write "${tree}/base/relative.cc" \
     '#include "util/helper.h"' \
     'int helper();'
@@ -73,10 +65,8 @@ write "${mirror}/mojo/public/cpp/system/handle_signal_tracker.h" \
     '// Copyright 2017 The Chromium Authors' \
     '#include "mojo/public/cpp/system/handle.h"' \
     'namespace mojo { class HandleSignalTracker {}; }'
-write "${mirror}/base/util/helper.h" \
-    '#include "base/util/helper_impl.h"' \
-    'int helper() { return 1; }'
-write "${mirror}/base/util/helper_impl.h" 'int helper_impl() { return 1; }'
+write "${mirror}/mojo/public/cpp/system/handle.h" '#pragma once'
+write "${mirror}/base/util/helper.h" 'int helper() { return 1; }'
 write "${mirror}/util/parent.h" 'int parent() { return 1; }'
 git -C "${mirror}" init -q
 git -C "${mirror}" add -A
@@ -84,33 +74,20 @@ git -C "${mirror}" -c user.name=t -c user.email=t@example.invalid \
     commit -qm 'upstream'
 ref="$(git -C "${mirror}" rev-parse HEAD)"
 
-# Lumen's base: everything committed, then the headers the import deleted.
-git -C "${tree}" init -q
-git -C "${tree}" add -A
-git -C "${tree}" -c user.name=t -c user.email=t@example.invalid \
-    commit -qm 'lumen as imported'
-rm "${tree}/base/util/helper.h" "${tree}/base/util/helper_impl.h" \
-   "${tree}/util/parent.h"
-
 echo "==> report mode names what the mirror can restore and writes nothing"
 status=0
 python3 "${tool}" --tree "${tree}" --chromium "${mirror}" --ref "${ref}" \
     >"${log}" 2>&1 || status=$?
 [[ ${status} -eq 1 ]] || fail "report mode exited ${status}, expected 1"
-for want in base/util/helper.h base/util/helper_impl.h util/parent.h; do
+for want in mojo/public/cpp/system/handle_signal_tracker.h \
+    mojo/public/cpp/system/handle.h base/util/helper.h util/parent.h; do
     grep -qF "would restore ${want}" "${log}" ||
         fail "report mode did not name ${want}"
 done
-grep -qF '3 to restore' "${log}" || fail "report mode miscounted the targets"
-grep -qF 'handle_signal_tracker.h is named by' "${log}" ||
-    fail "report mode did not name the include Lumen's base dropped"
-grep -qF "not in Lumen's base" "${log}" ||
-    fail "report mode did not say the header is not in Lumen's base"
+grep -qF '4 to restore' "${log}" || fail "report mode miscounted the targets"
 grep -qF 'third_party/dep/include/dep.h' "${log}" ||
     fail "report mode did not name the target the mirror lacks"
 [[ ! -e ${tree}/mojo/public/cpp/system/handle_signal_tracker.h ]] ||
-    fail "the pin's header was restored although Lumen's base lacks it"
-[[ ! -e ${tree}/base/util/helper.h ]] ||
     fail "report mode wrote a header"
 [[ ! -e ${tree}/base/util/helper.h ]] ||
     fail "report mode wrote a restored include"
@@ -118,16 +95,17 @@ grep -qF 'third_party/dep/include/dep.h' "${log}" ||
 echo "==> apply mode writes the mirror's bytes, transitively"
 python3 "${tool}" --tree "${tree}" --chromium "${mirror}" --ref "${ref}" \
     --apply >"${log}" 2>&1 || fail "apply mode failed"
+cmp -s "${tree}/mojo/public/cpp/system/handle_signal_tracker.h" \
+    "${mirror}/mojo/public/cpp/system/handle_signal_tracker.h" ||
+    fail "the restored header is not the mirror's content"
 cmp -s "${tree}/base/util/helper.h" "${mirror}/base/util/helper.h" ||
     fail "the include beside the file that names it was not restored"
-cmp -s "${tree}/base/util/helper_impl.h" \
-    "${mirror}/base/util/helper_impl.h" ||
-    fail "the restored header's own missing include was not restored"
 cmp -s "${tree}/util/parent.h" "${mirror}/util/parent.h" ||
     fail "the include that walks up out of its directory was not restored"
-grep -qF '3 restored' "${log}" || fail "apply mode miscounted the restores"
-[[ ! -e ${tree}/mojo/public/cpp/system/handle_signal_tracker.h ]] ||
-    fail "apply mode restored a header Lumen's base does not have"
+cmp -s "${tree}/mojo/public/cpp/system/handle.h" \
+    "${mirror}/mojo/public/cpp/system/handle.h" ||
+    fail "the restored header's own missing include was not restored"
+grep -qF '4 restored' "${log}" || fail "apply mode miscounted the restores"
 [[ ! -e ${tree}/gen/generated.h ]] ||
     fail "a generated include was restored as a source file"
 [[ ! -e ${tree}/third_party/dep/include/dep.h ]] ||

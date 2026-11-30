@@ -103,16 +103,6 @@ file that lost include blocks gets them back exactly where `--generate` would
 have recorded them. The manifests stay for a tree built without a mirror, and
 for pinning a revision the mirror has moved past.
 
-The mirror is pinned to a Chromium revision, and Lumen's base moves: a block
-the pin still carries can name a header Lumen has since removed, and putting
-that line back leaves the tree referencing a file nothing has (connector.h's
-`handle_signal_tracker.h` did exactly that). So both paths ask the tree's own
-base, read once from its git checkouts, which lines are still its damage. A
-quoted include whose target is in neither the checkout nor the base, at the
-source root, beside the file or under an include root the base's paths reveal,
-is skipped and named; the rest of the block goes back where it was. A tree
-with no git base has nothing to ask, and keeps the old behaviour.
-
 The repair is quiet while it works. A bad import strips thousands of lines
 across hundreds of files, so naming every one of them buries the error that
 stops the build instead of pointing at it. A terminal gets a spinner while the
@@ -418,118 +408,6 @@ def describe(hunk):
     return "%s (after %r)" % (first, hunk["after"].strip()[:60])
 
 
-QUOTED_INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
-
-
-def base_file_set(tree):
-    """Paths Lumen's base tracks, nested DEPS checkouts included.
-
-    The mirror is pinned to a Chromium revision, and Lumen's base moves: a
-    block the pin still has can name a header Lumen has since removed
-    (connector.h's handle_signal_tracker.h). Restoring that line would leave
-    the tree referencing a file nothing has, so the base's own file list
-    decides which lines of a block are still the import's damage. A tree with
-    no git checkout has no base to consult, and then nothing is filtered.
-    """
-    files = set()
-    found = False
-    for dirpath, dirnames, _filenames in os.walk(tree):
-        dirnames[:] = sorted(d for d in dirnames if d != ".git")
-        if not os.path.exists(os.path.join(dirpath, ".git")):
-            continue
-        found = True
-        proc = subprocess.run(["git", "-C", dirpath, "-c", "gc.auto=0",
-                               "ls-tree", "-r", "--name-only", "HEAD"],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        if proc.returncode != 0:
-            continue
-        prefix = os.path.relpath(dirpath, tree).replace(os.sep, "/")
-        prefix = "" if prefix == "." else prefix + "/"
-        for line in proc.stdout.decode("utf-8", "replace").splitlines():
-            if line:
-                files.add(prefix + line)
-    return files if found else None
-
-
-def base_tails(base):
-    """{last two path components: [base paths]} so a suffix lookup is small."""
-    index = {}
-    for rel in base:
-        parts = rel.rsplit("/", 2)
-        tail = "/".join(parts[-2:]) if len(parts) >= 2 else parts[0]
-        index.setdefault(tail, []).append(rel)
-    return index
-
-
-def include_places(rel, include):
-    include = include.replace("\\", "/")
-    if not include or include.startswith("/") or "$" in include or "%" in include:
-        return []
-    places = []
-    for relpath in (os.path.join(os.path.dirname(rel), include), include):
-        relpath = os.path.normpath(relpath).replace(os.sep, "/")
-        if relpath in (".", "") or relpath == ".." or \
-                relpath.startswith("../") or relpath.startswith("/"):
-            continue
-        if relpath not in places:
-            places.append(relpath)
-    return places
-
-
-def include_has_home(tree, base, tails, rel, line):
-    """True when a restored include line names something Lumen's base keeps.
-
-    A target already in the checkout is kept whatever its history: a patch
-    that adds a header adds the includes that name it too. Otherwise the base
-    decides: the source root and the including file's directory first, then,
-    for a path with a directory in it, any base file that ends with it, which
-    is how a header under an include root this tool does not carry is found.
-    """
-    m = QUOTED_INCLUDE.match(line)
-    if not m:
-        return True
-    include = m.group(1)
-    if include.startswith("gen/") or include.startswith("out/"):
-        return True
-    places = include_places(rel, include)
-    if any(os.path.isfile(os.path.join(tree, p)) for p in places):
-        return True
-    if base is None:
-        return True
-    if any(p in base for p in places):
-        return True
-    if "/" in include:
-        suffix = "/" + os.path.normpath(include).replace(os.sep, "/")
-        parts = suffix.rsplit("/", 2)
-        tail = "/".join(parts[-2:])
-        for candidate in tails.get(tail, ()):
-            if candidate.endswith(suffix):
-                return True
-    return False
-
-
-def keep_hunks(tree, base, tails, rel, hunks):
-    """The hunks without the include lines Lumen's base no longer has.
-
-    A block that loses every line is dropped; the anchors of the others are
-    unchanged, so what is kept goes back where it was.
-    """
-    kept = []
-    dropped = []
-    for hunk in hunks:
-        add = []
-        for line in hunk.get("add", []):
-            if include_has_home(tree, base, tails, rel, line):
-                add.append(line)
-            else:
-                dropped.append(line)
-        if add:
-            new = dict(hunk)
-            new["add"] = add
-            kept.append(new)
-    return kept, dropped
-
-
 def include_matcher(manifest):
     return re.compile(manifest["include"])
 
@@ -666,13 +544,11 @@ def write_manifest(path, manifest):
         fh.write("\n".join(out) + "\n")
 
 
-def restore_manifest(tree, manifest, apply_restore, progress,
-                     base=None, tails=None):
+def restore_manifest(tree, manifest, apply_restore, progress):
     """Report or restore one manifest's includes; the process exit status."""
     directory = manifest["directory"]
     include = include_matcher(manifest)
     files = manifest["files"]
-    skipped = []
 
     def say(text):
         print(PREFIX + directory + ": " + text)
@@ -698,25 +574,13 @@ def restore_manifest(tree, manifest, apply_restore, progress,
         if not os.path.isfile(full):
             absent += 1
             continue
-        hunks = files[name]
-        if base is not None:
-            rel = (directory + "/" + name) if directory else name
-            hunks, dropped = keep_hunks(tree, base, tails, rel, hunks)
-            skipped.extend(dropped)
-        if not hunks:
-            continue
         lines = read_lines(full)
-        inserted, unresolved = place(lines, hunks)
+        inserted, unresolved = place(lines, files[name])
         if inserted or unresolved:
-            pending.append((name, lines, inserted, unresolved, hunks))
+            pending.append((name, lines, inserted, unresolved))
     progress.done()
 
-    if skipped:
-        say("skipping %d include line(s) Lumen's base no longer has"
-            % len(skipped))
-        for line in skipped[:SHOWN]:
-            say("  skipping " + line.rstrip("\n"))
-    restored = sum(len(inserted) for _, _, inserted, _, _ in pending)
+    restored = sum(len(inserted) for _, _, inserted, _ in pending)
     if not pending:
         say("every include in the manifest is already there (%d file(s) "
             "listed, %d not in this tree)" % (len(files), absent))
@@ -724,14 +588,14 @@ def restore_manifest(tree, manifest, apply_restore, progress,
     # The count is the report; the paths are a sample of it, because a file
     # that lost its includes never announces itself and the list is not what
     # a builder reads. Blocks with nowhere to go are failures, and stay named.
-    for name, _, inserted, unresolved, _ in pending[:SHOWN]:
+    for name, _, inserted, unresolved in pending[:SHOWN]:
         say("missing %d: %s" % (len(inserted), name))
         for line in unresolved:
             say("  cannot place " + line)
     if len(pending) > SHOWN:
         say("... and %d more file(s) with missing includes"
             % (len(pending) - SHOWN))
-        unplaced = [line for _, _, _, lost_lines, _ in pending[SHOWN:]
+        unplaced = [line for _, _, _, lost_lines in pending[SHOWN:]
                     for line in lost_lines]
         for line in unplaced:
             say("  cannot place " + line)
@@ -743,7 +607,7 @@ def restore_manifest(tree, manifest, apply_restore, progress,
     failed = 0
     unresolved = 0
     lost = 0
-    for number, (name, lines, _, unplaced, hunks) in enumerate(pending, 1):
+    for number, (name, lines, _, unplaced) in enumerate(pending, 1):
         progress.bar(number, len(pending), directory + ": restoring")
         path = os.path.join(tree, directory, name)
         try:
@@ -759,13 +623,13 @@ def restore_manifest(tree, manifest, apply_restore, progress,
         # file as it now is, must have nothing left to do, and every include
         # the manifest names must be in the file.
         written = read_lines(path)
-        again, still = place(list(written), hunks)
+        again, still = place(list(written), files[name])
         if again or still:
             failed += 1
             fail("%s still needs repair after it was written: %s"
                  % (name, ", ".join(again + still)))
             continue
-        missing = expected_includes(hunks, include) - includes_in(
+        missing = expected_includes(files[name], include) - includes_in(
             written, include)
         if missing:
             lost += 1
@@ -885,13 +749,12 @@ def scan_candidates(tree, upstream, progress, pool):
 
 
 def compare_chunk(task):
-    """What each file in this chunk lost, or None for one that lost nothing.
+    """What each file in this chunk needs, or None for one that needs nothing.
 
     `task` is the mirror's bytes for a batch of files beside the tree they
-    came from: the diff is Python and holds the GIL, so it runs in a process.
-    The blocks come back with the tree's own lines rather than placed, because
-    which lines Lumen's base still has is a question for the parent, where the
-    base is read once instead of once per worker.
+    came from: the diff and the insert are the repair itself, which is Python
+    and holds the GIL, so this runs in a process and returns only the files
+    the caller still has to write.
     """
     tree, pattern, entries = task
     include = re.compile(pattern)
@@ -900,7 +763,15 @@ def compare_chunk(task):
         base_lines = blob.decode("utf-8", "replace").splitlines(True)
         tree_lines = read_lines(os.path.join(tree, rel))
         hunks, _ = file_hunks(base_lines, tree_lines, include)
-        out.append((rel, tree_lines, hunks) if hunks else None)
+        if not hunks:
+            out.append(None)
+            continue
+        lines = list(tree_lines)
+        inserted, unresolved = place(lines, hunks)
+        if inserted or unresolved:
+            out.append((rel, lines, inserted, unresolved, hunks))
+        else:
+            out.append(None)
     return out
 
 
@@ -923,8 +794,7 @@ def read_blobs(chromium, shas):
         proc.wait()
 
 
-def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1,
-          base=None, tails=None):
+def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1):
     """Repair every file in the tree, in any directory, from the mirror.
 
     The import deleted whole lines wherever it ran, so a file it stripped is
@@ -954,7 +824,6 @@ def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1,
                  in zip(candidates, blobs)]
         compared = 0
         pending = []
-        skipped = []
         tasks = ((tree, include.pattern, batch)
                  for batch in chunks(pairs, CHUNK))
         for results in map_chunks(compare_chunk, tasks, pool):
@@ -962,28 +831,13 @@ def sweep(tree, chromium, ref, include, apply_restore, progress, jobs=1,
                 compared += 1
                 if compared % SPIN_EVERY == 0:
                     progress.bar(compared, len(pairs), "sweep: comparing")
-                if item is None:
-                    continue
-                rel, tree_lines, hunks = item
-                if base is not None:
-                    hunks, dropped = keep_hunks(tree, base, tails, rel, hunks)
-                    skipped.extend(dropped)
-                if not hunks:
-                    continue
-                lines = list(tree_lines)
-                inserted, unresolved = place(lines, hunks)
-                if inserted or unresolved:
-                    pending.append((rel, lines, inserted, unresolved, hunks))
+                if item is not None:
+                    pending.append(item)
     finally:
         if pool is not None:
             pool.shutdown()
 
     progress.done()
-    if skipped:
-        say("skipping %d include line(s) Lumen's base no longer has"
-            % len(skipped))
-        for line in skipped[:SHOWN]:
-            say("  skipping " + line.rstrip("\n"))
     restored = sum(len(inserted) for _, _, inserted, _, _ in pending)
     if not pending:
         say("every include the import took is already back")
@@ -1146,11 +1000,6 @@ def main():
         print(message)
         return 0
 
-    # Lumen's base decides which lines of a block are still the import's
-    # damage, so it is read once for the run rather than once per manifest.
-    base = base_file_set(tree)
-    tails = base_tails(base) if base is not None else {}
-
     if args.sweep:
         for needed in ("chromium", "ref"):
             if not getattr(args, needed):
@@ -1163,7 +1012,7 @@ def main():
                   file=sys.stderr)
             return 2
         return sweep(tree, args.chromium, args.ref, include, args.apply,
-                     Progress(), args.jobs, base=base, tails=tails)
+                     Progress(), args.jobs)
 
     paths = args.manifest or default_manifests()
     if not paths:
@@ -1180,8 +1029,7 @@ def main():
                   file=sys.stderr)
             return 2
         status = max(status, restore_manifest(tree, manifest, args.apply,
-                                             progress, base=base,
-                                             tails=tails))
+                                             progress))
     return status
 
 

@@ -17,10 +17,6 @@ and then from the source root, and a target that is in neither place is
 restored from the chromium mirror at the pinned revision, the same upstream
 content `restore-imported-includes.py` restores lines from and
 `restore-truncated-sources.py --restore-dir` restores whole subtrees from.
-Only a target Lumen's base still tracks is restored. The pin is older than
-Lumen's base, so the mirror can carry a header the base has since removed
-(mojo's handle_signal_tracker.h), and restoring that would put back a file
-that is not the base's; it is named and left alone instead.
 
 Only quoted includes are followed. An angle-bracket include is resolved through
 the `-I` roots of whatever build evaluates it, which this tool does not carry,
@@ -110,69 +106,6 @@ def generated(rel):
     return rel.startswith("gen/") or rel.startswith("out/")
 
 
-def base_file_set(tree):
-    """Paths Lumen's base tracks, nested DEPS checkouts included.
-
-    The mirror is pinned to a Chromium revision, and Lumen's base moves: an
-    include the pin still carries can name a header Lumen has since removed
-    (connector.h's handle_signal_tracker.h). Restoring it would put back a file
-    the base does not have, so the base's own file list decides. A tree with
-    no git checkout has no base to consult, and then nothing is restored.
-    """
-    files = set()
-    found = False
-    for dirpath, dirnames, _filenames in os.walk(tree):
-        dirnames[:] = sorted(d for d in dirnames if d != ".git")
-        if not os.path.exists(os.path.join(dirpath, ".git")):
-            continue
-        found = True
-        proc = subprocess.run(["git", "-C", dirpath, "-c", "gc.auto=0",
-                               "ls-tree", "-r", "--name-only", "HEAD"],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        if proc.returncode != 0:
-            continue
-        prefix = os.path.relpath(dirpath, tree).replace(os.sep, "/")
-        prefix = "" if prefix == "." else prefix + "/"
-        for line in proc.stdout.decode("utf-8", "replace").splitlines():
-            if line:
-                files.add(prefix + line)
-    return files if found else None
-
-
-def base_tails(base):
-    """{last two path components: [base paths]} so a suffix lookup is small."""
-    index = {}
-    for rel in base:
-        parts = rel.rsplit("/", 2)
-        tail = "/".join(parts[-2:]) if len(parts) >= 2 else parts[0]
-        index.setdefault(tail, []).append(rel)
-    return index
-
-
-def base_homes(base, tails, relfile, include):
-    """Where in Lumen's base this include's target lives, if it lives at all.
-
-    The source root and the including file's own directory are the two places
-    the compiler looks without an include root. A path with a directory in it
-    also resolves under whichever `-I` root the build passes, so a base file
-    that ends with the include is the evidence that the header is still the
-    base's, wherever its root is.
-    """
-    homes = [rel for rel in candidates(relfile, include) if rel in base]
-    include = include.replace("\\", "/")
-    if "/" in include:
-        suffix = "/" + os.path.normpath(include).replace(os.sep, "/")
-        parts = suffix.rsplit("/", 2)
-        tail = "/".join(parts[-2:])
-        matches = [rel for rel in tails.get(tail, ()) if rel.endswith(suffix)]
-        homes.extend(sorted(matches, key=len))
-    out = []
-    for rel in homes:
-        if rel not in out:
-            out.append(rel)
-    return out
-
-
 def resolve(tree, relfile, include):
     """('present' | 'generated' | 'missing', [candidate rel, ...])."""
     places = candidates(relfile, include)
@@ -249,15 +182,12 @@ def main():
               % args.ref, file=sys.stderr)
         return 2
 
-    base = base_file_set(tree)
-    tails = base_tails(base) if base is not None else {}
     queue = collections.deque(missing_includes(tree))
     pending_keys = set((relfile, include) for relfile, include, _p in queue)
     seen = set()
     restored = []
     restorable = set()
     unrestorable = []
-    stale = []
 
     while queue:
         relfile, include, places = queue.popleft()
@@ -267,12 +197,6 @@ def main():
         seen.add(key)
         if any(rel in restorable for rel in places):
             continue
-        if base is not None:
-            homes = base_homes(base, tails, relfile, include)
-            if not homes:
-                stale.append((include, relfile))
-                continue
-            places = homes
         for rel in places:
             data = mirror_blob(args.chromium, args.ref, rel)
             if data is None:
@@ -297,12 +221,6 @@ def main():
     if len(restored) > args.show:
         print("==> restore-missing-includes: ... and %d more"
               % (len(restored) - args.show))
-    for include, relfile in sorted(set(stale))[:args.show]:
-        print("restore-missing-includes: %s is named by %s but is not in "
-              "Lumen's base; leaving it" % (include, relfile), file=sys.stderr)
-    if len(set(stale)) > args.show:
-        print("restore-missing-includes: ... and %d more that Lumen's base does "
-              "not have" % (len(set(stale)) - args.show), file=sys.stderr)
     for include, relfile in sorted(set(unrestorable))[:args.show]:
         print("restore-missing-includes: %s is named by %s but neither the "
               "tree nor the mirror carries it" % (include, relfile),
@@ -314,8 +232,7 @@ def main():
 
     if args.apply:
         print("==> restore-missing-includes: %d restored, %d left to their "
-              "build or platform, %d no longer in Lumen's base"
-              % (len(restored), len(set(unrestorable)), len(set(stale))))
+              "build or platform" % (len(restored), len(unrestorable)))
         return 0
 
     for rel in sorted(restorable)[:args.show]:
@@ -324,8 +241,7 @@ def main():
         print("==> restore-missing-includes: ... and %d more"
               % (len(restorable) - args.show))
     print("==> restore-missing-includes: %d to restore, %d left to their build "
-          "or platform, %d no longer in Lumen's base"
-          % (len(restorable), len(set(unrestorable)), len(set(stale))))
+          "or platform" % (len(restorable), len(unrestorable)))
     return 1 if restorable else 0
 
 
