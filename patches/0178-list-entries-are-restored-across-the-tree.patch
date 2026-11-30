@@ -260,16 +260,20 @@ index 3a3f57a8..4ecf19fe 100644
        traits_sources = [ "shimless_rma_mojom_traits.cc" ]
        traits_public_deps = [
 diff --git a/ash/webui/system_apps/public/js/BUILD.gn b/ash/webui/system_apps/public/js/BUILD.gn
-index 4faa845b..3bf1da51 100644
+index 4faa845..afa7d85 100644
 --- a/ash/webui/system_apps/public/js/BUILD.gn
 +++ b/ash/webui/system_apps/public/js/BUILD.gn
-@@ -40,3 +40,6 @@ js_library("message_pipe_browsertest_js") {
+@@ -38,5 +38,9 @@ js_library("message_pipe_browsertest_js") {
+     "test_data/message_pipe_browsertest_trusted.js",
+     "test_data/message_pipe_browsertest_untrusted.js",
    ]
-   externs_list = []
- }
+-  externs_list = []
++  externs_list = [
 +    "//ash/webui/system_apps/public/js/message_pipe.externs.js",
 +    "//ash/webui/web_applications/js2gtest_support.externs.js",
 +    "//third_party/closure_compiler/externs/chai-3.5.js",
++  ]
+ }
 diff --git a/base/BUILD.gn b/base/BUILD.gn
 index dea525e7..878cc6e8 100644
 --- a/base/BUILD.gn
@@ -546,17 +550,21 @@ index 779324f5..d0a31953 100644
  
      # To avoid dependency cycle:
 diff --git a/build/fuchsia/cipd/BUILD.gn b/build/fuchsia/cipd/BUILD.gn
-index 43a4c7e5..bb944db8 100644
+index 43a4c7e..87fea6f 100644
 --- a/build/fuchsia/cipd/BUILD.gn
 +++ b/build/fuchsia/cipd/BUILD.gn
-@@ -289,6 +289,7 @@ action("strip_chromedriver_binary") {
-   visibility = [ ":*" ]
+@@ -286,7 +286,10 @@ action("strip_chromedriver_binary") {
+   ]
+ 
+   visibility = []
+-  visibility = [ ":*" ]
++  visibility = [
++    ":*",
++    "//fuchsia_web/av_testing:*",
++  ]
  }
  
-+    "//fuchsia_web/av_testing:*",
  cipd_archive("chromedriver") {
-   package_subdirectory = "${_host_tools_directory}/\${os}"
-   description = "Prebuilt Chromedriver binary for Fuchsia host."
 diff --git a/build/fuchsia/test/BUILD.gn b/build/fuchsia/test/BUILD.gn
 index ae210ee2..72e48c04 100644
 --- a/build/fuchsia/test/BUILD.gn
@@ -1090,7 +1098,7 @@ index cc06ad05..8e9929e3 100644
    ]
  }
 diff --git a/components/BUILD.gn b/components/BUILD.gn
-index 614a22aa..7325d032 100644
+index 614a22a..b941e4c 100644
 --- a/components/BUILD.gn
 +++ b/components/BUILD.gn
 @@ -157,8 +157,13 @@ test("components_unittests") {
@@ -1107,15 +1115,18 @@ index 614a22aa..7325d032 100644
      ]
    }
  
-@@ -1126,6 +1131,7 @@ if (is_android) {
+@@ -1121,7 +1126,9 @@ if (is_android) {
+ 
+   android_resources("components_browsertests_resources") {
+     testonly = true
+-    sources = []
++    sources = [
++      "//components/test/android/browsertests_apk/res/layout/test_activity.xml",
++    ]
+   }
  }
  
- if (use_blink) {
-+      "//components/test/android/browsertests_apk/res/layout/test_activity.xml",
-   test("components_browsertests") {
-     use_xvfb = use_xvfb_in_this_config
- 
-@@ -1368,6 +1374,10 @@ if (use_blink) {
+@@ -1368,6 +1375,10 @@ if (use_blink) {
      # UtilityProcessHostBrowserTest.FailToLaunchProcess.
      if (!is_posix || is_mac) {
        sources += [
@@ -1319,29 +1330,37 @@ index ece5538f..30b67087 100644
    ]
    public = [
 diff --git a/components/collaboration/internal/BUILD.gn b/components/collaboration/internal/BUILD.gn
-index f62db326..4d802125 100644
+index f62db32..03d3244 100644
 --- a/components/collaboration/internal/BUILD.gn
 +++ b/components/collaboration/internal/BUILD.gn
-@@ -19,6 +19,11 @@ group("internal") {
- static_library("core_internal") {
-   visibility = [ ":*" ]
+@@ -17,7 +17,14 @@ group("internal") {
+ }
  
+ static_library("core_internal") {
+-  visibility = [ ":*" ]
++  visibility = [
++    ":*",
 +    "//chrome/browser",
 +    "//chrome/browser/collaboration:*",
 +    "//chrome/test:*",
 +    "//ios/chrome/browser/collaboration/model",
 +    "//ios/chrome/browser/data_sharing/model",
++  ]
+ 
    sources = [
      "collaboration_controller.cc",
-     "collaboration_controller.h",
-@@ -401,6 +406,7 @@ if (is_android) {
-     sources = [ "android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java" ]
+@@ -396,7 +403,10 @@ if (is_android) {
    }
  
+   generate_jni("core_jni_headers") {
+-    visibility = [ ":*" ]
++    visibility = [
++      ":*",
 +      "//chrome/browser",
-   generate_jni("comments_jni_headers") {
-     visibility = [ ":*" ]
++    ]
  
+     sources = [ "android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java" ]
+   }
 diff --git a/components/commerce/core/android/BUILD.gn b/components/commerce/core/android/BUILD.gn
 index 10ba6733..eeaa884c 100644
 --- a/components/commerce/core/android/BUILD.gn
@@ -1385,18 +1404,22 @@ index d0b36b3b..38219ba6 100644
  
    sources = [
 diff --git a/components/cronet/android/BUILD.gn b/components/cronet/android/BUILD.gn
-index e7d1aba5..f0b14922 100644
+index e7d1aba..7af61ec 100644
 --- a/components/cronet/android/BUILD.gn
 +++ b/components/cronet/android/BUILD.gn
-@@ -115,6 +115,7 @@ process_version("api_version") {
+@@ -114,7 +114,10 @@ _generated_api_version_java = "$_templates_dir/org/chromium/net/ApiVersion.java"
+ process_version("api_version") {
    process_only = true
    template_file = "api/src/org/chromium/net/ApiVersion.template"
-   sources = [ lastchange_file ]
+-  sources = [ lastchange_file ]
++  sources = [
 +    "//chrome/VERSION",
++    lastchange_file,
++  ]
    extra_args = [
      "-e",
      "API_LEVEL=$_api_level",
-@@ -131,6 +132,7 @@ process_version("impl_version") {
+@@ -131,6 +134,7 @@ process_version("impl_version") {
    sources = [ lastchange_file ]
    extra_args = [
      "-e",
@@ -1404,7 +1427,7 @@ index e7d1aba5..f0b14922 100644
      "API_LEVEL=$_api_level",
    ]
    output = _generated_impl_version_java
-@@ -1957,6 +1959,7 @@ instrumentation_test_apk(
+@@ -1957,6 +1961,7 @@ instrumentation_test_apk(
             "//third_party/android_sdk:android_test_mock_java",
             "//third_party/google-truth:google_truth_java",
             "//third_party/junit",
@@ -1412,7 +1435,7 @@ index e7d1aba5..f0b14922 100644
           ] + cronet_tests_androidx_common_srcs
  
    if (!is_java_debug) {
-@@ -1993,6 +1996,7 @@ instrumentation_test_apk(
+@@ -1993,6 +1998,7 @@ instrumentation_test_apk(
             "//third_party/google-truth:google_truth_java",
             "//third_party/jni_zero:jni_zero_java",
             "//third_party/junit",
@@ -1420,7 +1443,7 @@ index e7d1aba5..f0b14922 100644
           ] + cronet_tests_androidx_common_srcs
  
    if (!is_java_debug) {
-@@ -2041,6 +2045,8 @@ cronet_instrumentation_test_apk("cronet_smoketests_apk") {
+@@ -2041,6 +2047,8 @@ cronet_instrumentation_test_apk("cronet_smoketests_apk") {
             "//third_party/android_sdk:android_test_mock_java",
             "//third_party/google-truth:google_truth_java",
             "//third_party/junit",
@@ -1429,7 +1452,7 @@ index e7d1aba5..f0b14922 100644
           ] + cronet_tests_androidx_common_srcs
    data = [ "//net/data/ssl/" ]
    proguard_enabled = true
-@@ -2210,6 +2216,8 @@ copy("cronet_package_copy") {
+@@ -2210,6 +2218,8 @@ copy("cronet_package_copy") {
      "$_package_proguard_dir/cronet_impl_platform_proguard.cfg",
      "$_package_proguard_dir/cronet_shared_proguard.cfg",
      "$_package_proguard_dir/httpengine_native_provider_proguard.cfg",
@@ -1438,7 +1461,7 @@ index e7d1aba5..f0b14922 100644
      "api_version.txt",
    ]
    outputs = [ "$_package_dir/{{source_file_part}}" ]
-@@ -2340,6 +2348,21 @@ action("api_static_checks") {
+@@ -2340,6 +2350,21 @@ action("api_static_checks") {
  }
  
  GN2BP_SOURCES = [
@@ -3403,19 +3426,23 @@ index 8271eaec..acb8b4ed 100644
      if (enable_library_cdms) {
        excluded_files = [ "lib.unstripped/libclearkeycdm.so" ]
 diff --git a/media/cast/openscreen/BUILD.gn b/media/cast/openscreen/BUILD.gn
-index 956aef5b..5c0354c7 100644
+index 956aef5..cc4c3ba 100644
 --- a/media/cast/openscreen/BUILD.gn
 +++ b/media/cast/openscreen/BUILD.gn
-@@ -4,6 +4,9 @@
+@@ -2,7 +2,12 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
  
- visibility = [ ":*" ]
- 
+-visibility = [ ":*" ]
++visibility = [
++  ":*",
 +  "//components/cast_streaming/*",
 +  "//components/mirroring/service/*",
 +  "//media/remoting/*",
++]
+ 
  source_set("config_conversions") {
    public = [ "config_conversions.h" ]
-   sources = [ "config_conversions.cc" ]
 diff --git a/media/fuchsia/video/BUILD.gn b/media/fuchsia/video/BUILD.gn
 index 774b384e..a5d9bd7c 100644
 --- a/media/fuchsia/video/BUILD.gn
@@ -5161,7 +5188,7 @@ index bce6baab..e8d6fab0 100644
      template = "//third_party/blink/public/common/android/java_templates/BlinkFeatures.java.tmpl"
      deps = [ "//third_party/blink/common:make_generated_features" ]
 diff --git a/third_party/blink/public/mojom/BUILD.gn b/third_party/blink/public/mojom/BUILD.gn
-index cbcc0a0b..10b2d623 100644
+index cbcc0a0..b791915 100644
 --- a/third_party/blink/public/mojom/BUILD.gn
 +++ b/third_party/blink/public/mojom/BUILD.gn
 @@ -650,7 +650,9 @@ mojom("mojom_platform") {
@@ -5191,69 +5218,84 @@ index cbcc0a0b..10b2d623 100644
        traits_sources =
            [ "//third_party/blink/common/manifest/manifest_mojom_traits.cc" ]
        traits_deps = [
-@@ -876,6 +883,7 @@ mojom("mojom_platform") {
+@@ -872,7 +879,9 @@ mojom("mojom_platform") {
+           cpp = "::base::flat_map<::std::string, ::std::string>"
+         },
+       ]
+-      traits_headers = []
++      traits_headers = [
++        "//third_party/blink/public/common/webrtc/rtc_logging_mojom_traits.h",
++      ]
      },
    ]
    if (is_chromeos && use_cups) {
-+        "//third_party/blink/public/common/webrtc/rtc_logging_mojom_traits.h",
-     cpp_typemaps += [
-       {
-         types = [
-@@ -940,6 +948,7 @@ mojom("mojom_platform") {
-       types = [
-         {
-           mojom = "blink.mojom.FetchAPIRequestHeaders"
-+        "//third_party/blink/renderer/platform/loader/fetch/resource_request.h",
-           cpp = "::blink::HashMap<::blink::String, ::blink::String, ::blink::DeprecatedCaseFoldingHashTraits<::blink::String>>"
+@@ -931,7 +940,7 @@ mojom("mojom_platform") {
            move_only = true
          },
-@@ -1331,6 +1340,7 @@ mojom("mojom_core") {
-           cpp = "::blink::AcceleratedImageInfo"
-           move_only = true
-         },
-+        "//third_party/blink/public/common/scheduler/task_attribution_id.h",
        ]
-       traits_headers = []
-       traits_private_headers = [ "//third_party/blink/public/common/messaging/accelerated_static_bitmap_image_mojom_traits.h" ]
-@@ -1343,6 +1353,7 @@ mojom("mojom_core") {
-       types = [
-         {
-           mojom = "blink.mojom.CloneableMessage"
-+        "//third_party/blink/public/common/messaging/accelerated_image_info.h",
-           cpp = "::blink::CloneableMessage"
+-      traits_headers = []
++      traits_headers = [ "//third_party/blink/renderer/platform/loader/fetch/resource_request.h" ]
+       traits_private_headers = [ "//third_party/blink/renderer/platform/loader/fetch/fetch_api_request_body_mojom_traits.h" ]
+       traits_deps =
+           [ "//third_party/blink/renderer/platform/network:make_generated" ]
+@@ -1321,7 +1330,7 @@ mojom("mojom_core") {
            move_only = true
          },
-@@ -1386,6 +1397,8 @@ mojom("mojom_core") {
-         {
-           mojom = "blink.mojom.CloneableMessage"
-           cpp = "::blink::BlinkCloneableMessage"
+       ]
+-      traits_headers = []
++      traits_headers = [ "//third_party/blink/public/common/scheduler/task_attribution_id.h" ]
+       traits_private_headers = [ "//third_party/blink/public/common/messaging/task_attribution_id_mojom_traits.h" ]
+     },
+     {
+@@ -1332,7 +1341,7 @@ mojom("mojom_core") {
+           move_only = true
+         },
+       ]
+-      traits_headers = []
++      traits_headers = [ "//third_party/blink/public/common/messaging/accelerated_image_info.h" ]
+       traits_private_headers = [ "//third_party/blink/public/common/messaging/accelerated_static_bitmap_image_mojom_traits.h" ]
+       traits_deps = [ "//gpu/ipc/common" ]
+     },
+@@ -1374,7 +1383,10 @@ mojom("mojom_core") {
+           move_only = true
+         },
+       ]
+-      traits_headers = []
++      traits_headers = [
 +        "//third_party/blink/public/common/messaging/message_port_channel.h",
 +        "//third_party/blink/public/common/messaging/transferable_message.h",
-           move_only = true
++      ]
+       traits_private_headers = [ "//third_party/blink/public/common/messaging/transferable_message_mojom_traits.h" ]
+     },
+   ]
+@@ -1530,7 +1542,12 @@ mojom("mojom_modules") {
          },
        ]
-@@ -1543,6 +1556,10 @@ mojom("mojom_modules") {
-           cpp = "::blink::IndexedDBDatabaseMetadata"
-         },
- 
+       traits_private_headers = [ "//third_party/blink/renderer/modules/indexeddb/indexed_db_blink_mojom_traits.h" ]
+-      traits_headers = []
++      traits_headers = [
 +        "//third_party/blink/renderer/modules/indexeddb/idb_key_path.h",
 +        "//third_party/blink/renderer/modules/indexeddb/idb_key_range.h",
 +        "//third_party/blink/renderer/modules/indexeddb/idb_metadata.h",
 +        "//third_party/blink/renderer/modules/indexeddb/idb_value.h",
-         {
-           mojom = "blink.mojom.IDBIndexKeys"
-           cpp = "::blink::IndexedDBIndexKeys"
-@@ -1590,6 +1607,10 @@ mojom("web_bluetooth_mojo_bindings") {
-     "//third_party/blink/public/common:headers",
++      ]
+       traits_deps = [ "//third_party/blink/renderer/platform/wtf" ]
+     },
    ]
- 
+@@ -1576,7 +1593,12 @@ mojom("mojom_modules") {
+           cpp = "::blink::IndexedDBObjectStoreMetadata"
+         },
+       ]
+-      traits_headers = []
++      traits_headers = [
 +        "//third_party/blink/public/common/indexeddb/indexeddb_key.h",
 +        "//third_party/blink/public/common/indexeddb/indexeddb_key_path.h",
 +        "//third_party/blink/public/common/indexeddb/indexeddb_key_range.h",
 +        "//third_party/blink/public/common/indexeddb/indexeddb_metadata.h",
-   visibility_blink = [
-     "//third_party/blink/common",
-     "//third_party/blink/public/common:common",
++      ]
+       traits_private_headers = [ "//third_party/blink/public/common/indexeddb/indexed_db_default_mojom_traits.h" ]
+     },
+   ]
 diff --git a/third_party/blink/public/mojom/origin_trials/BUILD.gn b/third_party/blink/public/mojom/origin_trials/BUILD.gn
 index 188ec219..e77b22d8 100644
 --- a/third_party/blink/public/mojom/origin_trials/BUILD.gn
@@ -6376,13 +6418,15 @@ index 82aa5835..55321115 100644
      }
    }
 diff --git a/ui/accessibility/extensions/BUILD.gn b/ui/accessibility/extensions/BUILD.gn
-index 2a6db9bf..9cdc4ed5 100644
+index 2a6db9b..8b343da 100644
 --- a/ui/accessibility/extensions/BUILD.gn
 +++ b/ui/accessibility/extensions/BUILD.gn
-@@ -229,6 +229,14 @@ copy("copy_popup_bundle") {
-   deps = [ ":bundle_popup" ]
- }
+@@ -195,7 +195,16 @@ ts_library("highcontrast_ts_lib") {
+   composite = true
+   extra_deps = [ ":stage_ts_build" ]
  
+-  definitions = []
++  definitions = [
 +    "//tools/typescript/definitions/action.d.ts",
 +    "//tools/typescript/definitions/chrome_event.d.ts",
 +    "//tools/typescript/definitions/i18n.d.ts",
@@ -6391,9 +6435,10 @@ index 2a6db9bf..9cdc4ed5 100644
 +    "//tools/typescript/definitions/storage.d.ts",
 +    "//tools/typescript/definitions/tabs.d.ts",
 +    "//tools/typescript/definitions/windows.d.ts",
- bundle_js("bundle_highcontrast") {
-   host = "_ignored_"
-   input = rebase_path("$tsc_out_dir/highcontrast", root_build_dir)
++  ]
+ 
+   in_files = ts_modules
+   tsconfig_base = "tsconfig.base.json"
 diff --git a/ui/accessibility/platform/BUILD.gn b/ui/accessibility/platform/BUILD.gn
 index f7fd20a5..d2ba5a63 100644
 --- a/ui/accessibility/platform/BUILD.gn
@@ -6629,7 +6674,7 @@ index de98291d..6ac3f34a 100644
      }
    }
 diff --git a/ui/ozone/BUILD.gn b/ui/ozone/BUILD.gn
-index dc1b07fe..4834e18a 100644
+index dc1b07f..83bfdd1 100644
 --- a/ui/ozone/BUILD.gn
 +++ b/ui/ozone/BUILD.gn
 @@ -162,6 +162,10 @@ component("ozone_base") {
@@ -6657,15 +6702,19 @@ index dc1b07fe..4834e18a 100644
  
    # Out of tree platforms can depend on this.
    visibility += ozone_external_platform_visibility
-@@ -259,6 +268,7 @@ source_set("platform") {
-   visibility += [ "//ui/base/clipboard:clipboard_test" ]
+@@ -256,7 +265,10 @@ source_set("platform") {
+   deps += ozone_platform_deps
+ 
+   # This is used for platform and clipboard tests.
+-  visibility += [ "//ui/base/clipboard:clipboard_test" ]
++  visibility += [
++    "//ui/base/clipboard:clipboard_test",
++    "//ui/ozone/platform/*",
++  ]
  
    # This can be used for out of tree platforms tests.
-+    "//ui/ozone/platform/*",
    visibility += ozone_external_platform_visibility
- }
- 
-@@ -273,6 +283,7 @@ source_set("ozone_switches") {
+@@ -273,6 +285,7 @@ source_set("ozone_switches") {
    deps = [ "//base" ]
  
    visibility += [
