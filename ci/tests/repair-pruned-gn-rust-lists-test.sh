@@ -146,7 +146,10 @@ write "${lumen}/third_party/rust/stale/v1/BUILD.gn" \
 
 # headers: the shape Lumen's cxxbridge_cmd BUILD.gn is in -- both lists
 # emptied -- with no file for this crate in the mirror. Its own src/ tree holds
-# the headers rustc's include_str! reads, so the inputs are derivable offline.
+# the headers rustc's include_str! reads, so the inputs are derivable offline;
+# the README and LICENSE it reads from the crate root, and flate2 reads its
+# README this way, are derivable too, while an include_str! of a file that is
+# not there is not declared.
 write "${lumen}/third_party/rust/headers/v1/BUILD.gn" \
     'cargo_crate("lib") {' \
     '  crate_name = "headers"' \
@@ -207,7 +210,12 @@ write "${lumen}/${vendor}/plain-v1/src/lib.rs" 'pub fn plain() {}'
 write "${lumen}/${vendor}/stale-v1/src/lib.rs" 'pub mod inner;'
 write "${lumen}/${vendor}/stale-v1/src/inner.rs" 'pub fn inner() {}'
 write "${lumen}/${vendor}/headers-v1/src/lib.rs" \
-    'const VECTOR: &str = include_str!("bridge/builtin/vector.h");'
+    'const VECTOR: &str = include_str!("bridge/builtin/vector.h");' \
+    'const README: &str = include_str!("../README.md");' \
+    'const LICENSE: &[u8] = include_bytes!("../LICENSE");' \
+    'const GONE: &str = include_str!("../missing.md");'
+write "${lumen}/${vendor}/headers-v1/README.md" '# headers'
+write "${lumen}/${vendor}/headers-v1/LICENSE" 'license'
 write "${lumen}/${vendor}/headers-v1/src/bridge/include/cxx.h" '#pragma once'
 write "${lumen}/${vendor}/headers-v1/src/bridge/builtin/vector.h" '#pragma once'
 # Outside src/, so extra_input_roots never names it.
@@ -333,12 +341,17 @@ headers="${out}/third_party/rust/headers/v1/BUILD.gn"
 [[ -f ${headers} ]] || fail "headers was not repaired"
 for want in "${url}/headers-v1/src/lib.rs" \
     "${url}/headers-v1/src/bridge/include/cxx.h" \
-    "${url}/headers-v1/src/bridge/builtin/vector.h"; do
+    "${url}/headers-v1/src/bridge/builtin/vector.h" \
+    "${url}/headers-v1/README.md" \
+    "${url}/headers-v1/LICENSE"; do
     grep -qF "\"${want}\"" "${headers}" ||
         fail "headers' repair is missing ${want}"
 done
 if grep -qF 'examples/outside.h' "${headers}"; then
     fail "headers declared a file outside the crate's src/ tree"
+fi
+if grep -qF 'missing.md' "${headers}"; then
+    fail "headers declared an include_str! of a file that is not there"
 fi
 
 generated="${out}/third_party/rust/generated/v1/BUILD.gn"
@@ -395,6 +408,10 @@ grep -qF "\"${url}/stale-v1/src/inner.rs\"" \
 grep -qF "\"${url}/headers-v1/src/bridge/builtin/vector.h\"" \
     "${apply_tree}/third_party/rust/headers/v1/BUILD.gn" ||
     fail "--apply left the crate's headers undeclared without a mirror"
+for want in "${url}/headers-v1/README.md" "${url}/headers-v1/LICENSE"; do
+    grep -qF "\"${want}\"" "${apply_tree}/third_party/rust/headers/v1/BUILD.gn" ||
+        fail "--apply left ${want} undeclared without a mirror"
+done
 grep -qF "\"${url}/generated-v1/generated/generated_agl.rs\"" \
     "${apply_tree}/third_party/rust/generated/v1/BUILD.gn" ||
     fail "--apply left the files beside src/ undeclared without a mirror"

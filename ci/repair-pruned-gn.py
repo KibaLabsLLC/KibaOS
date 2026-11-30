@@ -27,8 +27,9 @@ Any such file that GN loads then fails to parse. This tool:
          upstream mirror's list (gnrt takes them from `extra_input_roots`)
          or, when no mirror is at hand, from the non-.rs files under the
          vendored crate's src/ tree and the files its sources read with
-         `include!` from the roots beside it (read-fonts' generated/ tree is
-         one), which is what `extra_input_roots` names;
+         `include!`, `include_str!` or `include_bytes!` from the roots beside
+         it (read-fonts' generated/ tree is one, flate2's README.md another),
+         which is what `extra_input_roots` names;
          each upstream entry is kept only when the path it names exists in
          the checkout, and a list that already names some files gets only the
          missing ones, at the sorted position gnrt would have written them,
@@ -826,22 +827,24 @@ def walk_vendor_inputs(vendor, vdir):
     return sorted(out)
 
 
-INCLUDE_RE = re.compile(r'include!\(\s*"([^"]+)"\s*\)')
+INCLUDE_RE = re.compile(r'include(_str|_bytes)?!\(\s*"([^"]+)"\s*\)')
 
 
 def walk_vendor_includes(vendor, vdir):
-    """The files a crate's sources read with `include!` from beside src/.
+    """The files a crate's sources read from beside src/ with `include*!`.
 
     `extra_input_roots` is not always `src`: read-fonts declares `../generated`
     and `../data/generated`, and gnrt therefore names every file there as an
     input, which is what lets rustc_wrapper.py accept the paths rustc's
     depfile reports. Those roots leave no marker in the vendor tree, so they
-    are recovered from the crate's own sources: an `include!("...")` path,
-    resolved against the file holding it, is a file rustc reads. A target
-    already under `src/` is in `sources` or the src/ half of the fallback, and
-    only targets that stay inside the crate and exist in this checkout are
-    declared, so a feature-gated include and a path that leads out of the
-    crate are never guessed at.
+    are recovered from the crate's own sources: an `include!("...")`,
+    `include_str!("...")` or `include_bytes!("...")` path, resolved against
+    the file holding it, is a file rustc reads. flate2's `include_str!` of
+    `../README.md` is the input that failed the build when only `include!` was
+    understood. A target already under `src/` is in `sources` or the src/
+    half of the fallback, and only targets that stay inside the crate and
+    exist in this checkout are declared, so a feature-gated include and a
+    path that leads out of the crate are never guessed at.
     """
     if not vdir:
         return []
@@ -861,7 +864,7 @@ def walk_vendor_includes(vendor, vdir):
                 text = fh.read()
         except OSError:
             continue
-        for ref in INCLUDE_RE.findall(text):
+        for _kind, ref in INCLUDE_RE.findall(text):
             target = os.path.normpath(os.path.join(os.path.dirname(path), ref))
             if target in found or not os.path.isfile(target):
                 continue
