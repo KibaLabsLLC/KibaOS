@@ -2497,8 +2497,13 @@ class GreeterWindow(Adw.ApplicationWindow):
         line.set_activatable(True)
         line.add_css_class("kibaos-arrive")
         line.account = account
-        A.described(line, account.title,
-                    C.DESCRIBE_ACCOUNT.format(name=account.title))
+        # The address is on the row, so it is in the description too: a screen
+        # reader that heard only the name would be missing the one thing the
+        # row says about the account this machine was set up with.
+        description = C.DESCRIBE_ACCOUNT.format(name=account.title)
+        if account.email:
+            description = f"{description} {account.email}"
+        A.described(line, account.title, description)
         return line
 
     def _other_row(self) -> Gtk.Widget:

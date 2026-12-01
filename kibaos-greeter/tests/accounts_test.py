@@ -195,6 +195,46 @@ def test_accountsservice_name_wins() -> None:
         fixture.close()
 
 
+def test_the_account_recorded_at_install_reaches_the_row() -> None:
+    """The KibaOS account, through the provider the system already has.
+
+    The installer writes the address into the installed user's AccountsService
+    entry. This file is read for a real name already, so reading `Email` here
+    is what puts the account somewhere a person can see it without anything
+    reading the installer's credential, which stays root-only.
+    """
+    fixture = Fixture()
+    try:
+        fixture.service_file("ada",
+                             "[User]\nRealName=Ada Lovelace\nEmail=ada@example.com\n")
+        found = {account.name: account for account in A.accounts()}
+        check(found["ada"].email == "ada@example.com",
+              "the address the system records for the account was not read")
+        check(found["ada"].subtitle == "ada \u00b7 ada@example.com",
+              f"the row does not carry the account address: "
+              f"{found['ada'].subtitle!r}")
+        check(found["ada"].title == "Ada Lovelace",
+              "the address replaced the person's name on the row")
+        check(found["grace"].email == "",
+              "an account with no address in its file grew one")
+    finally:
+        fixture.close()
+
+
+def test_a_machine_with_no_account_says_only_the_username() -> None:
+    """Most machines are installed without signing in, and say so quietly."""
+    fixture = Fixture()
+    try:
+        fixture.service_file("ada", "[User]\nRealName=Ada Lovelace\n")
+        found = {account.name: account for account in A.accounts()}
+        check(found["ada"].subtitle == "ada",
+              f"a machine with no account grew one: {found['ada'].subtitle!r}")
+        check(found["ada"].email == "",
+              "an address was invented for a machine that has none")
+    finally:
+        fixture.close()
+
+
 def test_an_avatar_is_found_when_there_is_one() -> None:
     fixture = Fixture()
     try:

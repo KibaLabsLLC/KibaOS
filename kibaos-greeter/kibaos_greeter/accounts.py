@@ -32,16 +32,19 @@ DEFAULT_UID_MAX = 60000
 class Account:
     """One person the greeter can offer to sign in."""
 
-    __slots__ = ("name", "real_name", "uid", "home", "shell", "avatar")
+    __slots__ = ("name", "real_name", "uid", "home", "shell", "avatar",
+                 "email")
 
     def __init__(self, name: str, real_name: str, uid: int, home: str,
-                 shell: str, avatar: str | None = None) -> None:
+                 shell: str, avatar: str | None = None,
+                 email: str = "") -> None:
         self.name = name
         self.real_name = real_name
         self.uid = uid
         self.home = home
         self.shell = shell
         self.avatar = avatar
+        self.email = email
 
     @property
     def title(self) -> str:
@@ -55,7 +58,16 @@ class Account:
         Shown even when it duplicates the title on some systems, because the
         username is what the person types if the list ever fails them, and a
         greeter that hides it has hidden the one fact needed to recover.
+
+        The KibaOS account follows it when this machine has one, because the
+        row is the only place on the login screen where the address that was
+        recorded during installation can be seen at all. It comes second: the
+        username stays first and unchanged, so recovering from a list that
+        failed still means copying the beginning of the line rather than
+        working out which half is the login.
         """
+        if self.email:
+            return f"{self.name} \u00b7 {self.email}"
         return self.name
 
     @property
@@ -123,17 +135,23 @@ def _passwd_entries() -> Iterable[tuple[str, int, str, str]]:
         return
 
 
-def _service_flags(name: str, directory: str | None = None) -> tuple[bool, str]:
-    """What AccountsService says about an account: system, and real name.
+def _service_flags(name: str, directory: str | None = None) -> tuple[bool, str, str]:
+    """What AccountsService says about an account: system, real name, email.
 
     Desktops write this file, so honouring it is what keeps the greeter's
     idea of a person the same as the rest of the system's. Absent file means
     no opinion, not a system account.
+
+    `Email` is the KibaOS account: the installer puts the address somebody
+    signed in with there, so it reaches the screen the way a real name does -
+    through the provider the system already has, rather than by this greeter
+    reading the installer's credential file, which stays root-only.
     """
     directory = directory or _path(
         "KIBAOS_GREETER_SERVICE_DIR", "/var/lib/AccountsService/users")
     system = False
     real_name = ""
+    email = ""
     try:
         with open(os.path.join(directory, name), "r",
                   encoding="utf-8", errors="replace") as handle:
@@ -145,9 +163,11 @@ def _service_flags(name: str, directory: str | None = None) -> tuple[bool, str]:
                     system = value.lower() == "true"
                 elif key == "RealName" and value:
                     real_name = value
+                elif key == "Email" and value:
+                    email = value
     except OSError:
-        return False, ""
-    return system, real_name
+        return False, "", ""
+    return system, real_name, email
 
 
 def _avatar(name: str, directory: str | None = None) -> str | None:
@@ -187,11 +207,12 @@ def accounts(state_path: str | None = None) -> list[Account]:
     for name, uid, gecos, shell, home in _passwd_entries():
         if not is_person(name, uid, shell, low, high):
             continue
-        system, service_name = _service_flags(name)
+        system, service_name, service_email = _service_flags(name)
         if system:
             continue
         real_name = service_name or _gecos_name(gecos)
-        found.append(Account(name, real_name, uid, home, shell, _avatar(name)))
+        found.append(Account(name, real_name, uid, home, shell, _avatar(name),
+                             service_email))
     found.sort(key=lambda account: (account.title.lower(), account.uid))
     remembered = last_user(state_path)
     if remembered:

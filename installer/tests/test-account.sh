@@ -79,6 +79,37 @@ check 'the same field without the envelope' \
 check 'a field that is in neither' \
   "$(kibaos_account_field nothing '{"id":"si_9"}')" ''
 
+# --- what the rest of the system is told -----------------------------------
+#
+# The address goes into AccountsService, the account provider the login screen
+# and Settings already read, so nothing has to learn a second interface and the
+# record stays root-only. These are the four shapes of that file an install can
+# meet: none yet, one the desktop wrote, one that already names an address, and
+# one belonging to another section.
+check 'an entry for a machine with no account file' \
+  "$(kibaos_account_accounts_service_entry alex@example.com)" \
+  "$(printf '[User]\nEmail=alex@example.com')"
+check 'an existing entry keeps what the desktop stored' \
+  "$(kibaos_account_accounts_service_entry alex@example.com "$(printf '[User]\nSession=chromiumos-ash')")" \
+  "$(printf '[User]\nSession=chromiumos-ash\nEmail=alex@example.com')"
+check 'an address already there is replaced, not repeated' \
+  "$(kibaos_account_accounts_service_entry alex@example.com "$(printf '[User]\nEmail=old@example.com\nRealName=Alex')")" \
+  "$(printf '[User]\nEmail=alex@example.com\nRealName=Alex')"
+check 'a file with only another section gains a user section' \
+  "$(kibaos_account_accounts_service_entry alex@example.com "$(printf '[Other]\nX=1')")" \
+  "$(printf '[Other]\nX=1\n[User]\nEmail=alex@example.com')"
+
+# ... and that the engine actually writes it, for the user it just created.
+grep -Fq 'kibaos_account_accounts_service_entry' "$ROOT/installer/bin/kibaos-install" ||
+  fail 'the engine never calls the AccountsService entry writer'
+grep -Fq '/var/lib/AccountsService/users/$USERNAME' "$ROOT/installer/bin/kibaos-install" ||
+  fail 'the engine does not name the installed user in AccountsService'
+# The file has to be readable by the login screen, which runs as its own user
+# and reads it directly. 0600 would make the address the engine wrote invisible
+# to the one place it exists to be seen.
+grep -Fq 'write_target_file "$accounts_service_file" 0644' "$ROOT/installer/bin/kibaos-install" ||
+  fail 'the AccountsService entry is written where the login screen cannot read it'
+
 # --- a stub of the service ---------------------------------------------------
 #
 # It insists on the rules the real instance enforces: an origin on every

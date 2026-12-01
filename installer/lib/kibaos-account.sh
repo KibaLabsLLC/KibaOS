@@ -694,6 +694,45 @@ kibaos_account_signed_in() {
   [[ $KIBAOS_ACCOUNT_STATE == signed-in ]]
 }
 
+# The AccountsService entry for the installed user, with the account's address
+# in it.
+#
+# AccountsService is the account provider the system already has: the login
+# screen reads these files for a person's real name and picture, Settings reads
+# the same accounts over D-Bus, and anything else that shows "who is this" asks
+# it rather than learning a new interface. Putting the KibaOS address in the
+# `Email` property therefore makes the account visible everywhere an account is
+# shown, with no second interface to learn and no reader of the record - which
+# stays root-only and unreadable, because it is the credential and this is not.
+#
+# What it says is the address, and only the address: AccountsService has one
+# such field, so "signed in" is "this property is set" and the user id and the
+# date the session was recorded stay in the record.
+#
+# The format is the one AccountsService writes, an INI file with a `[User]`
+# section, and an existing file is edited rather than replaced so a real name or
+# an avatar path the desktop has stored survives the install.
+kibaos_account_accounts_service_entry() {
+  local email=$1 existing=${2-}
+  printf '%s' "$existing" | awk -v email="$email" '
+    BEGIN { in_user = 0; written = 0; seen_user = 0 }
+    /^\[/ {
+      # Leaving the section: make sure it carries the line before it ends.
+      if (in_user && !written) { print "Email=" email; written = 1 }
+      in_user = ($0 == "[User]")
+      if (in_user) seen_user = 1
+      print
+      next
+    }
+    in_user && /^Email=/ { print "Email=" email; written = 1; next }
+    { print }
+    END {
+      if (in_user && !written) { print "Email=" email; written = 1 }
+      if (!seen_user) { print "[User]"; print "Email=" email }
+    }
+  '
+}
+
 # Undo, and mean it: the record goes, the jar goes, and nothing is left for the
 # engine to copy.
 kibaos_account_forget() {

@@ -60,6 +60,18 @@ if [[ -r $BADGE_LIB ]]; then
   . "$BADGE_LIB"
 fi
 
+# The KibaOS account's shape, for the one thing the engine does with it beyond
+# copying the record: writing the address where the rest of the system looks
+# for an account. Optional, because an install that cannot find this library
+# still installs and still records the account - it only loses the line that
+# makes the address visible in the desktop's idea of the user.
+ACCOUNT_LIB=${KIBAOS_ACCOUNT_LIB:-/usr/local/lib/kibaos/kibaos-account.sh}
+[[ -r $ACCOUNT_LIB ]] || ACCOUNT_LIB="$SELF_DIR/../lib/kibaos-account.sh"
+if [[ -r $ACCOUNT_LIB ]]; then
+  # shellcheck source=../lib/kibaos-account.sh
+  . "$ACCOUNT_LIB"
+fi
+
 MODE=dry-run
 TARGET=
 CONFIRM=
@@ -2054,6 +2066,33 @@ if [[ -n $ACCOUNT_FILE ]]; then
       "$ACCOUNT_EMAIL" "$MOUNTPOINT/var/lib/kibaos/account.json"
   fi
   log "KibaOS account: $ACCOUNT_EMAIL"
+
+  # ... and where every other part of the system looks for an account.
+  #
+  # AccountsService is the account provider KibaOS already ships with the
+  # desktop: the login screen reads these files for a real name and a picture,
+  # and Settings reads the same accounts over D-Bus. Writing the address into
+  # the `Email` property is what makes "this machine has an account" visible to
+  # all of them at once, and it means nothing has to learn to read the record,
+  # which stays 0600 root for the reason above.
+  #
+  # The file is written only for a signed-in install. A machine installed
+  # without an account keeps whatever the desktop has, rather than getting an
+  # empty account entry it did not ask for. It is 0644 rather than 0600 because
+  # the login screen runs as the `greeter` user and reads it directly: this is
+  # the address as it is shown on that screen, not the credential, which is the
+  # record above and stays 0600.
+  if declare -F kibaos_account_accounts_service_entry >/dev/null; then
+    accounts_service_file="/var/lib/AccountsService/users/$USERNAME"
+    accounts_service_existing=
+    if [[ $MODE == execute && -r "${MOUNTPOINT%/}$accounts_service_file" ]]; then
+      accounts_service_existing=$(<"${MOUNTPOINT%/}$accounts_service_file")
+    fi
+    write_target_file "$accounts_service_file" 0644 \
+      "$(kibaos_account_accounts_service_entry "$ACCOUNT_EMAIL" "$accounts_service_existing")"
+  else
+    log 'AccountsService entry for the KibaOS account skipped: account library not found'
+  fi
 fi
 
 # --- the desktop as it was asked for --------------------------------------
