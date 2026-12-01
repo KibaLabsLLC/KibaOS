@@ -47,6 +47,9 @@ if(KIBAVOICE_ENGINE)
   install(PROGRAMS ${CMAKE_BINARY_DIR}/whisper-cli DESTINATION libexec/kibavoice)
 endif()
 
+# The shell draws the card and the icon; this is the art it draws with.
+install(FILES assets/gummi.png DESTINATION share/kibaos-kai)
+
 install(FILES org.kibaos.Kiba1.xml DESTINATION share/dbus-1/interfaces)
 install(FILES data/org.kibaos.Kiba.service DESTINATION share/dbus-1/services)
 install(FILES data/kibavoiced.service DESTINATION lib/systemd/user)

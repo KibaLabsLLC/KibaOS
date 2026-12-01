@@ -1,7 +1,7 @@
 # Maintainer: KibaOS Contributors
 
 pkgname=kibaos-kai
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Gummi voice assistant daemon for the KibaDE shell (port of kAI)"
 arch=('x86_64' 'aarch64')
@@ -27,14 +27,16 @@ source=(
   'kibavoice.cpp'
   'org.kibaos.Kiba.service'
   'kibavoiced.service'
+  'gummi.png'
   'LICENSE'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 prepare() {
-  mkdir -p src data
+  mkdir -p src data assets
   mv audio.cpp audio.h backend.cpp backend.h wake.h kibavoice.cpp kibavoiced.cpp src/
   mv org.kibaos.Kiba.service kibavoiced.service data/
+  mv gummi.png assets/gummi.png
 }
 
 build() {
@@ -47,7 +49,7 @@ build() {
 check() {
   # The daemon needs a session bus and a microphone to do anything; here we
   # only prove it starts, takes the bus name and quits.
-  dbus-run-session -- bash -c '
+  KIBAVOICE_FETCH=0 dbus-run-session -- bash -c '
     ./build/kibavoiced & pid=$!; sleep 1
     gdbus call --session --dest org.kibaos.Kiba --object-path /org/kibaos/Kiba \
       --method org.freedesktop.DBus.Properties.Get org.kibaos.Kiba1 State >/dev/null

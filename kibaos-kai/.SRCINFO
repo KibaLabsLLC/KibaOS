@@ -1,6 +1,6 @@
 pkgbase = kibaos-kai
 	pkgdesc = Gummi voice assistant daemon for the KibaDE shell (port of kAI)
-	pkgver = 0.1.0
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/KibaLabsLLC/KibaDE
 	arch = x86_64
@@ -27,7 +27,9 @@ pkgbase = kibaos-kai
 	source = kibavoice.cpp
 	source = org.kibaos.Kiba.service
 	source = kibavoiced.service
+	source = gummi.png
 	source = LICENSE
+	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP

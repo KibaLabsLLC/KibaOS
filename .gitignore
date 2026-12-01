@@ -22,6 +22,10 @@ tmp-build-backups/
 .makepkg-*/
 **/pkg/
 **/src/
+# kibaos-kai keeps its own sources in src/ too (the daemon, the engine CLI and
+# the microphone plumbing). Those are hand-written and belong in the tree.
+!kibaos-kai/src/
+!kibaos-kai/src/**
 # kibaosfs is written in Rust, and Rust puts its source in src/. The rule
 # above is aimed at the src/ and pkg/ directories makepkg creates beside a
 # PKGBUILD, and it swallowed all fifty five .rs files in the daemon: not one
@@ -147,3 +151,8 @@ installer/wallpapers/.private/
 # kibaos-boot draws into build/ and packs that into kibaos-boot-drawn.tar;
 # only the archive is kept.
 kibaos-boot/build/
+
+# Gummi's mascot art. Shipped by kibaos-kai and drawn by the shell, so it is a
+# deliverable like the wallpapers, not a screenshot: the `*.png` rule above
+# would otherwise swallow it.
+!kibaos-kai/assets/*.png
