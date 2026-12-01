@@ -1,0 +1,1057 @@
+diff --git a/ash/system/kibaos/BUILD.gn b/ash/system/kibaos/BUILD.gn
+new file mode 100644
+index 0000000..3e14a24
+--- /dev/null
++++ b/ash/system/kibaos/BUILD.gn
+@@ -0,0 +1,20 @@
++# The Gummi assistant card, the shell side of org.kibaos.Kiba1. It is plain
++# Views code: the shell hands it a parent window and it draws the card there, so
++# it does not depend on //ash and cannot form a cycle with the shell.
++
++source_set("assistant_card") {
++  sources = [
++    "assistant_card.cc",
++    "assistant_card.h",
++  ]
++
++  deps = [
++    "//base",
++    "//skia",
++    "//ui/aura",
++    "//ui/base",
++    "//ui/gfx",
++    "//ui/gfx/geometry",
++    "//ui/views",
++  ]
++}
+diff --git a/ash/system/kibaos/assistant_card.cc b/ash/system/kibaos/assistant_card.cc
+new file mode 100644
+index 0000000..c823e9e
+--- /dev/null
++++ b/ash/system/kibaos/assistant_card.cc
+@@ -0,0 +1,275 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "ash/system/kibaos/assistant_card.h"
++
++#include <memory>
++#include <string>
++#include <utility>
++
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/functional/bind.h"
++#include "base/logging.h"
++#include "base/strings/utf_string_conversions.h"
++#include "skia/ext/image_operations.h"
++#include "ui/aura/window.h"
++#include "ui/base/models/image_model.h"
++#include "ui/base/ui_base_types.h"
++#include "ui/gfx/geometry/rect.h"
++#include "ui/gfx/image/image.h"
++#include "ui/gfx/image/image_skia.h"
++#include "ui/gfx/image/image_skia_operations.h"
++#include "ui/views/background.h"
++#include "ui/views/controls/image_view.h"
++#include "ui/views/controls/label.h"
++#include "ui/views/controls/progress_bar.h"
++#include "ui/views/layout/box_layout.h"
++#include "ui/views/view.h"
++#include "ui/views/widget/widget.h"
++
++namespace ash {
++namespace kibaos {
++
++namespace {
++
++// The mascot kibaos-kai installs. The shell reads its own art out of the same
++// directory (default-wallpaper.png, Xresources, gtk-4.0/), so replacing this
++// file changes the mascot: the card never embeds a copy of the PNG.
++constexpr char kMascotPath[] = "/usr/share/kibaos/gummi.png";
++
++constexpr int kMascotDip = 96;
++constexpr int kCardWidthDip = 320;
++constexpr int kCardHeightDip = 224;
++constexpr int kCardBottomMarginDip = 72;
++constexpr float kCardCornerRadiusDip = 16;
++constexpr int kCardPaddingDip = 16;
++constexpr int kCardSpacingDip = 8;
++constexpr int kLevelBarHeightDip = 3;
++
++constexpr SkColor kCardBackgroundColor = SkColorSetARGB(0xF2, 0x1E, 0x1E, 0x1E);
++constexpr SkColor kStatusColor = SkColorSetRGB(0xF5, 0xF5, 0xF5);
++
++// Reads and rescales the mascot. Returns an empty image when the art is missing
++// or does not decode, which the card draws without rather than failing on.
++gfx::ImageSkia LoadMascot() {
++  std::string bytes;
++  if (!base::ReadFileToString(base::FilePath(kMascotPath), &bytes) ||
++      bytes.empty()) {
++    LOG(WARNING) << "No assistant art at " << kMascotPath
++                 << "; drawing the card without the mascot.";
++    return gfx::ImageSkia();
++  }
++
++  const gfx::Image image =
++      gfx::Image::CreateFrom1xPNGBytes(base::as_byte_span(bytes));
++  if (image.IsEmpty()) {
++    LOG(WARNING) << "The assistant art at " << kMascotPath
++                 << " does not decode; drawing the card without the mascot.";
++    return gfx::ImageSkia();
++  }
++
++  return gfx::ImageSkiaOperations::CreateResizedImage(
++      image.AsImageSkia(), skia::ImageOperations::RESIZE_BEST,
++      gfx::Size(kMascotDip, kMascotDip));
++}
++
++// What the state strings from org.kibaos.Kiba1 read like on the card. The
++// daemon's own Status text wins when it has one.
++std::u16string StateText(const std::string& state) {
++  if (state == "setup") {
++    return u"Setting Gummi up";
++  }
++  if (state == "unavailable") {
++    return u"Gummi is not running";
++  }
++  if (state == "listening") {
++    return u"Listening";
++  }
++  if (state == "transcribing") {
++    return u"Transcribing";
++  }
++  if (state == "thinking") {
++    return u"Thinking";
++  }
++  if (state == "speaking") {
++    return u"Speaking";
++  }
++  return u"Tap me to talk";
++}
++
++}  // namespace
++
++// The inside of the card: mascot, one line of text and the level bar.
++class AssistantCard::Contents : public views::View {
++ public:
++  Contents() {
++    SetLayoutManager(std::make_unique<views::BoxLayout>(
++        views::BoxLayout::Orientation::kVertical, gfx::Insets(kCardPaddingDip),
++        kCardSpacingDip));
++    SetBackground(views::CreateRoundedRectBackground(kCardBackgroundColor,
++                                                     kCardCornerRadiusDip));
++    SetPreferredSize(gfx::Size(kCardWidthDip, kCardHeightDip));
++
++    mascot_ = AddChildView(std::make_unique<views::ImageView>());
++    mascot_->SetCanProcessEventsWithinSubtree(false);
++    mascot_->SetVisible(false);
++
++    status_ = AddChildView(std::make_unique<views::Label>());
++    status_->SetCanProcessEventsWithinSubtree(false);
++    status_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
++    status_->SetMultiLine(true);
++    status_->SetEnabledColor(kStatusColor);
++
++    level_ = AddChildView(std::make_unique<views::ProgressBar>());
++    level_->SetCanProcessEventsWithinSubtree(false);
++    level_->SetPreferredSize(
++        gfx::Size(kCardWidthDip - 2 * kCardPaddingDip, kLevelBarHeightDip));
++    level_->SetValue(0.0);
++    level_->SetVisible(false);
++  }
++
++  ~Contents() override = default;
++
++  void set_on_click(base::RepeatingClosure on_click) {
++    on_click_ = std::move(on_click);
++  }
++
++  void SetMascot(const gfx::ImageSkia& mascot) {
++    if (mascot.isNull()) {
++      mascot_->SetVisible(false);
++      return;
++    }
++    mascot_->SetImage(ui::ImageModel::FromImageSkia(mascot));
++    mascot_->SetVisible(true);
++  }
++
++  void SetStatus(const std::u16string& text) {
++    status_->SetText(text);
++    status_->SetVisible(!text.empty());
++  }
++
++  void SetLevel(double rms) {
++    level_->SetValue(rms);
++    level_->SetVisible(rms > 0.0);
++  }
++
++  // views::View:
++  bool OnMousePressed(const ui::MouseEvent&) override {
++    if (on_click_) {
++      on_click_.Run();
++    }
++    return true;
++  }
++
++ private:
++  raw_ptr<views::ImageView> mascot_ = nullptr;
++  raw_ptr<views::Label> status_ = nullptr;
++  raw_ptr<views::ProgressBar> level_ = nullptr;
++  base::RepeatingClosure on_click_;
++};
++
++AssistantCard::AssistantCard() {
++  // The card is a glance, never a place to type: it must not take activation
++  // away from whatever the person is working in.
++  SetCanActivate(false);
++}
++
++AssistantCard::~AssistantCard() {
++  if (widget_) {
++    widget_->CloseNow();
++  }
++}
++
++void AssistantCard::Init(gfx::NativeView parent,
++                         ActionCallback on_mascot_clicked) {
++  parent_ = parent;
++  on_mascot_clicked_ = std::move(on_mascot_clicked);
++
++  // Owned by the widget once it is initialised.
++  contents_ = new Contents();
++  contents_->set_on_click(base::BindRepeating(&AssistantCard::OnMascotClicked,
++                                              weak_factory_.GetWeakPtr()));
++  contents_->SetMascot(LoadMascot());
++
++  views::Widget::InitParams params(
++      views::Widget::InitParams::TYPE_WINDOW_FRAMELESS);
++  params.delegate = this;
++  params.parent = parent;
++  params.name = "KibaAssistantCard";
++  // Transparent outside the rounded card and no shadow: the card floats over
++  // the desktop rather than looking like a window.
++  params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
++  params.shadow_type = views::Widget::InitParams::ShadowType::kNone;
++
++  widget_ = std::make_unique<views::Widget>();
++  widget_->Init(std::move(params));
++  widget_->SetZOrderLevel(ui::ZOrderLevel::kFloatingWindow);
++  widget_->SetVisibilityChangedAnimationsEnabled(true);
++}
++
++void AssistantCard::Show(const std::string& state, const std::string& status) {
++  if (!widget_ || !parent_) {
++    return;
++  }
++  SetState(state, status);
++  PlaceAboveBottomCentre();
++  widget_->ShowInactive();
++}
++
++void AssistantCard::Hide() {
++  if (widget_) {
++    widget_->Hide();
++  }
++}
++
++bool AssistantCard::IsVisible() const {
++  return widget_ && widget_->IsVisible();
++}
++
++void AssistantCard::SetState(const std::string& state,
++                             const std::string& status) {
++  if (!contents_) {
++    return;
++  }
++  // The daemon's Status is the assistant's own words ("loading model", "no
++  // microphone"); fall back to a description of the state when it has none.
++  contents_->SetStatus(status.empty() ? StateText(state)
++                                      : base::UTF8ToUTF16(status));
++}
++
++void AssistantCard::SetCaption(const std::string& caption) {
++  if (!contents_) {
++    return;
++  }
++  contents_->SetStatus(base::UTF8ToUTF16(caption));
++}
++
++void AssistantCard::SetLevel(double rms) {
++  if (contents_) {
++    contents_->SetLevel(rms < 0.0 ? 0.0 : (rms > 1.0 ? 1.0 : rms));
++  }
++}
++
++views::View* AssistantCard::GetContentsView() {
++  return contents_;
++}
++
++void AssistantCard::OnMascotClicked() {
++  if (on_mascot_clicked_) {
++    on_mascot_clicked_.Run();
++  }
++}
++
++void AssistantCard::PlaceAboveBottomCentre() {
++  const gfx::Rect area = parent_->GetBoundsInScreen();
++  const gfx::Size size(kCardWidthDip, kCardHeightDip);
++  const gfx::Point origin(area.CenterPoint().x() - size.width() / 2,
++                          area.bottom() - size.height() - kCardBottomMarginDip);
++  widget_->SetBounds(gfx::Rect(origin, size));
++}
++
++}  // namespace kibaos
++}  // namespace ash
+diff --git a/ash/system/kibaos/assistant_card.h b/ash/system/kibaos/assistant_card.h
+new file mode 100644
+index 0000000..e3bcc0d
+--- /dev/null
++++ b/ash/system/kibaos/assistant_card.h
+@@ -0,0 +1,81 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef ASH_SYSTEM_KIBAOS_ASSISTANT_CARD_H_
++#define ASH_SYSTEM_KIBAOS_ASSISTANT_CARD_H_
++
++#include <memory>
++#include <string>
++
++#include "base/functional/callback.h"
++#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "ui/gfx/native_widget_types.h"
++#include "ui/views/widget/widget_delegate.h"
++
++namespace aura {
++class Window;
++}
++
++namespace views {
++class View;
++class Widget;
++}  // namespace views
++
++namespace ash {
++namespace kibaos {
++
++// The Gummi assistant card: the mascot, what the assistant is doing, and a
++// level bar while it listens. It is a frameless floating window that never
++// takes activation, so talking to the assistant does not steal focus from the
++// window the person is working in.
++//
++// The card draws KibaOS' shipped art from /usr/share/kibaos/gummi.png at
++// runtime and degrades to a card without the mascot when that art is missing or
++// does not decode.
++class AssistantCard : public views::WidgetDelegate {
++ public:
++  using ActionCallback = base::RepeatingClosure;
++
++  AssistantCard();
++  ~AssistantCard() override;
++
++  AssistantCard(const AssistantCard&) = delete;
++  AssistantCard& operator=(const AssistantCard&) = delete;
++
++  // Creates the hidden card window under |parent|. |on_mascot_clicked| fires
++  // when the mascot is clicked.
++  void Init(gfx::NativeView parent, ActionCallback on_mascot_clicked);
++
++  // Opens the card without activation and shows what the assistant is doing.
++  void Show(const std::string& state, const std::string& status);
++  void Hide();
++  bool IsVisible() const;
++
++  void SetState(const std::string& state, const std::string& status);
++  // Shows what was heard or answered in place of the state text.
++  void SetCaption(const std::string& caption);
++  // |rms| is the daemon's Level signal, 0..1.
++  void SetLevel(double rms);
++
++  // views::WidgetDelegate:
++  views::View* GetContentsView() override;
++
++ private:
++  class Contents;
++
++  void OnMascotClicked();
++  void PlaceAboveBottomCentre();
++
++  std::unique_ptr<views::Widget> widget_;
++  raw_ptr<Contents> contents_ = nullptr;
++  raw_ptr<aura::Window> parent_ = nullptr;
++  ActionCallback on_mascot_clicked_;
++  base::WeakPtrFactory<AssistantCard> weak_factory_{this};
++};
++
++}  // namespace kibaos
++}  // namespace ash
++
++#endif  // ASH_SYSTEM_KIBAOS_ASSISTANT_CARD_H_
+diff --git a/lumen/BUILD.gn b/lumen/BUILD.gn
+index c8d57d5..f8dcd10 100644
+--- a/lumen/BUILD.gn
++++ b/lumen/BUILD.gn
+@@ -5,6 +5,10 @@ assert(is_chromeos)
+ # KibaOS path, environment and preference glue.
+ source_set("kibaos_glue") {
+   sources = [
++    "kibaos_assistant.cc",
++    "kibaos_assistant.h",
++    "kibaos_assistant_client.cc",
++    "kibaos_assistant_client.h",
+     "kibaos_environment.cc",
+     "kibaos_environment.h",
+     "kibaos_paths.cc",
+@@ -17,9 +21,12 @@ source_set("kibaos_glue") {
+   deps = [
+     ":lumen_shell_delegate",
+     "//ash/public/cpp",
++    "//ash/system/kibaos:assistant_card",
+     "//base",
+     "//components/prefs",
+     "//components/version_info",
++    "//dbus",
++    "//ui/gfx",
+   ]
+ }
+ 
+diff --git a/lumen/ash_shell_init.cc b/lumen/ash_shell_init.cc
+index ba05127..2326433 100644
+--- a/lumen/ash_shell_init.cc
++++ b/lumen/ash_shell_init.cc
+@@ -16,6 +16,7 @@
+ #include "base/logging.h"
+ #include "base/run_loop.h"
+ #include "base/time/time.h"
++#include "lumen/kibaos_assistant.h"
+ #include "lumen/kibaos_prefs.h"
+ #include "lumen/kibaos_shell_glue.h"
+ #include "lumen/lumen_views_delegate.h"
+@@ -137,6 +138,14 @@ bool AshShellInit::Init(ShellGlue* glue) {
+   LOG(INFO) << "Creating Ash shell...";
+   ash::Shell::CreateInstance(std::move(shell_init_params));
+ 
++  // The assistant card is shell UI, so it needs Ash's root window. Starting it
++  // also asks org.kibaos.Kiba1 for its state, which is what activates the
++  // daemon; a session without a session bus simply gets no card.
++  assistant_ = std::make_unique<KibaAssistant>();
++  if (!assistant_->Start(ash::Shell::GetPrimaryRootWindow())) {
++    assistant_.reset();
++  }
++
+   initialised_ = true;
+   LOG(INFO) << "Ash shell created and initialised.";
+   return true;
+@@ -215,6 +224,10 @@ void AshShellInit::Shutdown() {
+   StopShutdownSignalHandling();
+ 
+   if (ash::Shell::HasInstance()) {
++    // The card is parented to the root window, so it has to go before the shell
++    // destroys its windows.
++    assistant_.reset();
++
+     // Stop event dispatch before tearing the shell down, as Chrome's browser
+     // process did; Ash asserts on this in debug builds.
+     ash::Shell::Get()->ShutdownEventDispatch();
+diff --git a/lumen/ash_shell_init.h b/lumen/ash_shell_init.h
+index 5223d26..a3c2080 100644
+--- a/lumen/ash_shell_init.h
++++ b/lumen/ash_shell_init.h
+@@ -40,6 +40,7 @@ class TestContextFactories;
+ 
+ namespace kibaos {
+ 
++class KibaAssistant;
+ class LumenViewsDelegate;
+ class ShellGlue;
+ 
+@@ -79,6 +80,9 @@ class AshShellInit {
+   void StopShutdownSignalHandling();
+   void OnShutdownPoll();
+ 
++  // The Gummi assistant card, live for as long as the shell is. Empty when
++  // there is no session bus for org.kibaos.Kiba1.
++  std::unique_ptr<KibaAssistant> assistant_;
+   std::unique_ptr<PrefService> local_state_;
+   std::unique_ptr<aura::ScreenOzone> screen_;
+   std::unique_ptr<LumenViewsDelegate> views_delegate_;
+diff --git a/lumen/kibaos_assistant.cc b/lumen/kibaos_assistant.cc
+new file mode 100644
+index 0000000..cd27971
+--- /dev/null
++++ b/lumen/kibaos_assistant.cc
+@@ -0,0 +1,122 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "lumen/kibaos_assistant.h"
++
++#include <memory>
++#include <utility>
++
++#include "ash/system/kibaos/assistant_card.h"
++#include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/logging.h"
++
++namespace kibaos {
++namespace {
++
++// How long the card lingers after the assistant stops being busy. Long enough
++// to read the answer, short enough to stay out of the way.
++constexpr base::TimeDelta kIdleLinger = base::Seconds(6);
++
++}  // namespace
++
++KibaAssistant::KibaAssistant() = default;
++
++KibaAssistant::~KibaAssistant() {
++  hide_timer_.Stop();
++  client_.Shutdown();
++  card_.reset();
++}
++
++bool KibaAssistant::Start(gfx::NativeView parent) {
++  card_ = std::make_unique<ash::kibaos::AssistantCard>();
++  card_->Init(parent, base::BindRepeating(&KibaAssistant::OnMascotClicked,
++                                          weak_factory_.GetWeakPtr()));
++
++  if (!client_.Start(this)) {
++    // No session bus: leave the shell without a card rather than without a
++    // desktop.
++    card_.reset();
++    return false;
++  }
++  return true;
++}
++
++void KibaAssistant::OnAssistantStateChanged(const std::string& state,
++                                            const std::string& status) {
++  state_ = state;
++  status_ = status;
++  if (!card_) {
++    return;
++  }
++
++  card_->SetState(state, status);
++
++  // The assistant is done once it is idle; the states before that are progress
++  // the card is already showing.
++  if (state == "idle") {
++    HideCardSoon(kIdleLinger);
++  } else {
++    hide_timer_.Stop();
++  }
++}
++
++void KibaAssistant::OnAssistantWakeHeard() {
++  if (!card_) {
++    return;
++  }
++  hide_timer_.Stop();
++  card_->Show(state_, status_);
++  client_.SetLevelStream(true);
++}
++
++void KibaAssistant::OnAssistantTranscribed(const std::string& text) {
++  if (card_) {
++    card_->SetCaption(text);
++  }
++}
++
++void KibaAssistant::OnAssistantAnswered(const std::string& question,
++                                        const std::string& answer) {
++  if (card_) {
++    card_->SetCaption(answer);
++  }
++}
++
++void KibaAssistant::OnAssistantLevel(double rms,
++                                     double low,
++                                     double mid,
++                                     double high) {
++  if (card_) {
++    card_->SetLevel(rms);
++  }
++}
++
++void KibaAssistant::OnMascotClicked() {
++  // While the assistant is speaking a click stops it; otherwise a click is how
++  // you start talking without the wake phrase.
++  if (state_ == "speaking") {
++    client_.StopTalking();
++  } else {
++    client_.Talk();
++  }
++}
++
++void KibaAssistant::HideCardSoon(base::TimeDelta delay) {
++  hide_timer_.Start(FROM_HERE, delay,
++                    base::BindOnce(&KibaAssistant::HideCard,
++                                   weak_factory_.GetWeakPtr()));
++}
++
++void KibaAssistant::HideCard() {
++  if (!card_) {
++    return;
++  }
++  card_->Hide();
++  // The daemon streams Level at about 30 Hz; only ask for it while the card is
++  // on screen.
++  client_.SetLevelStream(false);
++}
++
++}  // namespace kibaos
+diff --git a/lumen/kibaos_assistant.h b/lumen/kibaos_assistant.h
+new file mode 100644
+index 0000000..7858613
+--- /dev/null
++++ b/lumen/kibaos_assistant.h
+@@ -0,0 +1,70 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef LUMEN_KIBAOS_ASSISTANT_H_
++#define LUMEN_KIBAOS_ASSISTANT_H_
++
++#include <memory>
++#include <string>
++
++#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
++#include "base/timer/timer.h"
++#include "lumen/kibaos_assistant_client.h"
++#include "ui/gfx/native_widget_types.h"
++
++namespace ash {
++namespace kibaos {
++class AssistantCard;
++}  // namespace kibaos
++}  // namespace ash
++
++namespace kibaos {
++
++// Wires the Gummi assistant card to org.kibaos.Kiba1: it owns the D-Bus client
++// and the card, opens the card when the assistant hears its wake phrase, closes
++// it once the assistant is idle again, and turns the level stream on only while
++// the card is up (the daemon streams it at about 30 Hz otherwise).
++class KibaAssistant : public AssistantClient::Observer {
++ public:
++  KibaAssistant();
++  ~KibaAssistant() override;
++
++  KibaAssistant(const KibaAssistant&) = delete;
++  KibaAssistant& operator=(const KibaAssistant&) = delete;
++
++  // Creates the card under |parent| and starts talking to the assistant
++  // daemon. Returns false when there is no session bus to talk to, so the shell
++  // can carry on without the card.
++  bool Start(gfx::NativeView parent);
++
++ private:
++  // AssistantClient::Observer:
++  void OnAssistantStateChanged(const std::string& state,
++                               const std::string& status) override;
++  void OnAssistantWakeHeard() override;
++  void OnAssistantTranscribed(const std::string& text) override;
++  void OnAssistantAnswered(const std::string& question,
++                           const std::string& answer) override;
++  void OnAssistantLevel(double rms,
++                        double low,
++                        double mid,
++                        double high) override;
++
++  void OnMascotClicked();
++  void HideCardSoon(base::TimeDelta delay);
++  void HideCard();
++
++  AssistantClient client_;
++  std::unique_ptr<ash::kibaos::AssistantCard> card_;
++  std::string state_;
++  std::string status_;
++  base::OneShotTimer hide_timer_;
++  base::WeakPtrFactory<KibaAssistant> weak_factory_{this};
++};
++
++}  // namespace kibaos
++
++#endif  // LUMEN_KIBAOS_ASSISTANT_H_
+diff --git a/lumen/kibaos_assistant_client.cc b/lumen/kibaos_assistant_client.cc
+new file mode 100644
+index 0000000..67797bb
+--- /dev/null
++++ b/lumen/kibaos_assistant_client.cc
+@@ -0,0 +1,260 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "lumen/kibaos_assistant_client.h"
++
++#include <memory>
++
++#include "base/check.h"
++#include "base/functional/bind.h"
++#include "base/logging.h"
++#include "base/memory/ref_counted.h"
++#include "dbus/bus.h"
++#include "dbus/message.h"
++#include "dbus/object_path.h"
++#include "dbus/object_proxy.h"
++
++namespace kibaos {
++namespace {
++
++// The name, path and interface kibaos-kai installs and kibavoiced exports. The
++// daemon is bus-activatable through data/org.kibaos.Kiba.service, so asking for
++// a property at login is what starts it.
++constexpr char kServiceName[] = "org.kibaos.Kiba";
++constexpr char kObjectPath[] = "/org/kibaos/Kiba";
++constexpr char kInterface[] = "org.kibaos.Kiba1";
++constexpr char kPropertiesInterface[] = "org.freedesktop.DBus.Properties";
++
++// The org.kibaos.Kiba1 methods answer with nothing, but a reply still has to be
++// freed.
++void DeleteResponse(dbus::Response* response) {
++  delete response;
++}
++
++}  // namespace
++
++AssistantClient::AssistantClient() = default;
++
++AssistantClient::~AssistantClient() {
++  Shutdown();
++}
++
++bool AssistantClient::Start(Observer* observer) {
++  CHECK(!bus_) << "AssistantClient::Start() called more than once";
++  observer_ = observer;
++
++  dbus::Bus::Options options;
++  options.bus_type = dbus::Bus::SESSION;
++  // A private connection keeps the shell's assistant traffic off any other
++  // dbus::Bus the process shares.
++  options.connection_type = dbus::Bus::PRIVATE;
++  bus_ = base::MakeRefCounted<dbus::Bus>(options);
++  if (!bus_->Connect()) {
++    LOG(WARNING) << "No session bus; the Gummi assistant card stays out of the "
++                    "shell.";
++    bus_ = nullptr;
++    observer_ = nullptr;
++    return false;
++  }
++
++  proxy_ = bus_->GetObjectProxy(kServiceName, dbus::ObjectPath(kObjectPath));
++
++  proxy_->ConnectToSignal(
++      kInterface, "StateChanged",
++      base::BindRepeating(&AssistantClient::OnStateChanged,
++                          weak_factory_.GetWeakPtr()),
++      base::BindOnce(&AssistantClient::OnSignalConnected,
++                     weak_factory_.GetWeakPtr(), kInterface));
++  proxy_->ConnectToSignal(
++      kInterface, "WakeHeard",
++      base::BindRepeating(&AssistantClient::OnWakeHeard,
++                          weak_factory_.GetWeakPtr()),
++      base::BindOnce(&AssistantClient::OnSignalConnected,
++                     weak_factory_.GetWeakPtr(), kInterface));
++  proxy_->ConnectToSignal(
++      kInterface, "Transcribed",
++      base::BindRepeating(&AssistantClient::OnTranscribed,
++                          weak_factory_.GetWeakPtr()),
++      base::BindOnce(&AssistantClient::OnSignalConnected,
++                     weak_factory_.GetWeakPtr(), kInterface));
++  proxy_->ConnectToSignal(
++      kInterface, "Answered",
++      base::BindRepeating(&AssistantClient::OnAnswered,
++                          weak_factory_.GetWeakPtr()),
++      base::BindOnce(&AssistantClient::OnSignalConnected,
++                     weak_factory_.GetWeakPtr(), kInterface));
++  proxy_->ConnectToSignal(
++      kInterface, "Level",
++      base::BindRepeating(&AssistantClient::OnLevel,
++                          weak_factory_.GetWeakPtr()),
++      base::BindOnce(&AssistantClient::OnSignalConnected,
++                     weak_factory_.GetWeakPtr(), kInterface));
++
++  RequestProperty("State");
++  RequestProperty("Status");
++  return true;
++}
++
++void AssistantClient::Shutdown() {
++  proxy_ = nullptr;
++  if (bus_) {
++    bus_->ShutdownAndBlock();
++    bus_ = nullptr;
++  }
++  observer_ = nullptr;
++  state_.clear();
++  status_.clear();
++}
++
++void AssistantClient::Talk() {
++  Call("Talk", nullptr, nullptr);
++}
++
++void AssistantClient::StopTalking() {
++  Call("Stop", nullptr, nullptr);
++}
++
++void AssistantClient::Ask(const std::string& text) {
++  Call("Ask", &text, nullptr);
++}
++
++void AssistantClient::SetMuted(bool muted) {
++  Call("SetMuted", nullptr, &muted);
++}
++
++void AssistantClient::SetLevelStream(bool enabled) {
++  Call("SetLevelStream", nullptr, &enabled);
++}
++
++void AssistantClient::Call(const std::string& method,
++                           const std::string* text,
++                           const bool* flag) {
++  if (!proxy_) {
++    return;
++  }
++  dbus::MethodCall call(kInterface, method);
++  if (text || flag) {
++    dbus::MessageWriter writer(&call);
++    if (text) {
++      writer.AppendString(*text);
++    }
++    if (flag) {
++      writer.AppendBool(*flag);
++    }
++  }
++  proxy_->CallMethod(&call, dbus::ObjectProxy::TIMEOUT_USE_DEFAULT,
++                     base::BindOnce(&DeleteResponse));
++}
++
++void AssistantClient::RequestProperty(const std::string& property) {
++  if (!proxy_) {
++    return;
++  }
++  dbus::MethodCall call(kPropertiesInterface, "Get");
++  dbus::MessageWriter writer(&call);
++  writer.AppendString(kInterface);
++  writer.AppendString(property);
++  proxy_->CallMethod(&call, dbus::ObjectProxy::TIMEOUT_USE_DEFAULT,
++                     base::BindOnce(&AssistantClient::OnPropertyResponse,
++                                    weak_factory_.GetWeakPtr(), property));
++}
++
++void AssistantClient::OnPropertyResponse(const std::string& property,
++                                         dbus::Response* response) {
++  std::unique_ptr<dbus::Response> owned(response);
++  if (!response) {
++    LOG(INFO) << "org.kibaos.Kiba1 did not answer for " << property
++              << "; the assistant daemon is not running.";
++    return;
++  }
++
++  dbus::MessageReader reader(response);
++  if (property == "State") {
++    std::string state;
++    if (reader.PopVariantOfString(&state) && observer_) {
++      state_ = state;
++      observer_->OnAssistantStateChanged(state_, status_);
++    }
++    return;
++  }
++  if (property == "Status") {
++    std::string status;
++    if (reader.PopVariantOfString(&status) && observer_) {
++      status_ = status;
++      observer_->OnAssistantStateChanged(state_, status_);
++    }
++  }
++}
++
++void AssistantClient::OnSignalConnected(const std::string& interface_name,
++                                        const std::string& signal_name,
++                                        bool success) {
++  if (!success) {
++    LOG(WARNING) << "Could not subscribe to " << interface_name << "."
++                 << signal_name << "; the assistant card will not update.";
++  }
++}
++
++void AssistantClient::OnStateChanged(dbus::Signal* signal) {
++  dbus::MessageReader reader(signal);
++  std::string state;
++  std::string status;
++  if (!reader.PopString(&state) || !reader.PopString(&status)) {
++    LOG(WARNING) << "Malformed StateChanged from " << kInterface;
++    return;
++  }
++  state_ = state;
++  status_ = status;
++  if (observer_) {
++    observer_->OnAssistantStateChanged(state_, status_);
++  }
++}
++
++void AssistantClient::OnWakeHeard(dbus::Signal* signal) {
++  if (observer_) {
++    observer_->OnAssistantWakeHeard();
++  }
++}
++
++void AssistantClient::OnTranscribed(dbus::Signal* signal) {
++  dbus::MessageReader reader(signal);
++  std::string text;
++  if (!reader.PopString(&text)) {
++    LOG(WARNING) << "Malformed Transcribed from " << kInterface;
++    return;
++  }
++  if (observer_) {
++    observer_->OnAssistantTranscribed(text);
++  }
++}
++
++void AssistantClient::OnAnswered(dbus::Signal* signal) {
++  dbus::MessageReader reader(signal);
++  std::string question;
++  std::string answer;
++  if (!reader.PopString(&question) || !reader.PopString(&answer)) {
++    LOG(WARNING) << "Malformed Answered from " << kInterface;
++    return;
++  }
++  if (observer_) {
++    observer_->OnAssistantAnswered(question, answer);
++  }
++}
++
++void AssistantClient::OnLevel(dbus::Signal* signal) {
++  dbus::MessageReader reader(signal);
++  double rms = 0.0;
++  double low = 0.0;
++  double mid = 0.0;
++  double high = 0.0;
++  if (!reader.PopDouble(&rms) || !reader.PopDouble(&low) ||
++      !reader.PopDouble(&mid) || !reader.PopDouble(&high)) {
++    return;
++  }
++  if (observer_) {
++    observer_->OnAssistantLevel(rms, low, mid, high);
++  }
++}
++
++}  // namespace kibaos
+diff --git a/lumen/kibaos_assistant_client.h b/lumen/kibaos_assistant_client.h
+new file mode 100644
+index 0000000..74b7a6c
+--- /dev/null
++++ b/lumen/kibaos_assistant_client.h
+@@ -0,0 +1,99 @@
++// Copyright 2025 The KibaOS Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef LUMEN_KIBAOS_ASSISTANT_CLIENT_H_
++#define LUMEN_KIBAOS_ASSISTANT_CLIENT_H_
++
++#include <string>
++
++#include "base/memory/raw_ptr.h"
++#include "base/memory/scoped_refptr.h"
++#include "base/memory/weak_ptr.h"
++
++namespace dbus {
++class Bus;
++class ObjectProxy;
++class Response;
++class Signal;
++}  // namespace dbus
++
++namespace kibaos {
++
++// Talks to org.kibaos.Kiba1, the interface the Gummi assistant daemon
++// (kibavoiced, from kibaos-kai) exports at /org/kibaos/Kiba on the session bus.
++//
++// This class only speaks D-Bus: it draws nothing and knows nothing about views.
++// The shell's card observes it through Observer and calls the methods that
++// kibaos-kai/org.kibaos.Kiba1.xml defines.
++class AssistantClient {
++ public:
++  // Every callback runs on the thread that called Start().
++  class Observer {
++   public:
++    virtual void OnAssistantStateChanged(const std::string& state,
++                                         const std::string& status) = 0;
++    virtual void OnAssistantWakeHeard() = 0;
++    virtual void OnAssistantTranscribed(const std::string& text) = 0;
++    virtual void OnAssistantAnswered(const std::string& question,
++                                     const std::string& answer) = 0;
++    virtual void OnAssistantLevel(double rms,
++                                  double low,
++                                  double mid,
++                                  double high) = 0;
++
++   protected:
++    virtual ~Observer() = default;
++  };
++
++  AssistantClient();
++  ~AssistantClient();
++
++  AssistantClient(const AssistantClient&) = delete;
++  AssistantClient& operator=(const AssistantClient&) = delete;
++
++  // Connects to the session bus, subscribes to the org.kibaos.Kiba1 signals and
++  // asks for the daemon's current state. Returns false when there is no session
++  // bus to talk to, so the shell can run without the card instead of failing.
++  bool Start(Observer* observer);
++
++  // Unsubscribes and closes the bus connection. Safe to call more than once.
++  void Shutdown();
++
++  // org.kibaos.Kiba1 methods. They do nothing before Start() has succeeded.
++  void Talk();
++  void StopTalking();
++  void Ask(const std::string& text);
++  void SetMuted(bool muted);
++  void SetLevelStream(bool enabled);
++
++ private:
++  void OnStateChanged(dbus::Signal* signal);
++  void OnWakeHeard(dbus::Signal* signal);
++  void OnTranscribed(dbus::Signal* signal);
++  void OnAnswered(dbus::Signal* signal);
++  void OnLevel(dbus::Signal* signal);
++  void OnSignalConnected(const std::string& interface_name,
++                         const std::string& signal_name,
++                         bool success);
++  void OnPropertyResponse(const std::string& property,
++                          dbus::Response* response);
++
++  // Calls |method| on org.kibaos.Kiba1, appending |text| or |flag| as its only
++  // argument when the method takes one.
++  void Call(const std::string& method,
++            const std::string* text,
++            const bool* flag);
++  void RequestProperty(const std::string& property);
++
++  raw_ptr<Observer> observer_ = nullptr;
++  scoped_refptr<dbus::Bus> bus_;
++  raw_ptr<dbus::ObjectProxy> proxy_ = nullptr;
++  std::string state_;
++  std::string status_;
++  base::WeakPtrFactory<AssistantClient> weak_factory_{this};
++};
++
++}  // namespace kibaos
++
++#endif  // LUMEN_KIBAOS_ASSISTANT_CLIENT_H_

@@ -98,24 +98,18 @@ test compositor and fake display delegates for its in-process graphics
 transport. Wiring a production KibaOS graphics/display transport is the known
 TODO that unlocks shipping this outside test builds.
 
-## The Gummi Assistant: Daemon Yes, Card No
+## The Gummi Assistant: Daemon, Client, Card
 
 `kibaos-kai` ships `kibavoiced` (owns `org.kibaos.Kiba` at `/org/kibaos/Kiba`,
 interface `org.kibaos.Kiba1`), the `kibavoice` engine CLI, and the mascot art at
-`/usr/share/kibaos/gummi.png`. **Nothing in Lumen or in `patches/` draws the
-card or talks to that bus name yet.** `lumen/` holds the delegate and the
-KibaOS path/environment/prefs glue and nothing else, and no patch adds an
-assistant view, so the art is installed but never read and the daemon runs only
-when something else asks the bus for it.
+`/usr/share/kibaos/gummi.png`. The shell side is
+`0189-the-assistant-has-a-card.patch`, a KibaOS patch over Lumen in three
+pieces:
 
-So this is a missing piece of shell UI, not a broken path. To build it, in
-Lumen:
-
-1. **The bus client** — `lumen/kibaos_assistant_client.{h,cc}`, added to the
-   `kibaos_glue` source set in `lumen/BUILD.gn` (deps: `//base`, `//dbus`, and
-   `//ui/gfx` for the art). Connect to `org.kibaos.Kiba`, `/org/kibaos/Kiba`,
-   `org.kibaos.Kiba1` and use only that surface, which
-   `kibaos-kai/org.kibaos.Kiba1.xml` defines:
+1. **The bus client** — `lumen/kibaos_assistant_client.{h,cc}`, in the
+   `kibaos_glue` source set (`lumen/BUILD.gn`; deps `//base` and `//dbus`). It
+   connects to `org.kibaos.Kiba`, `/org/kibaos/Kiba`, `org.kibaos.Kiba1` and
+   uses only that surface, which `kibaos-kai/org.kibaos.Kiba1.xml` defines:
    - methods `Talk()`, `Stop()`, `Ask(s)`, `SetMuted(b)`, `SetLevelStream(b)`;
    - properties `State`, `Status`, `Muted`, `Ready`;
    - signals `StateChanged(s, s)`, `WakeHeard()`, `Transcribed(s)`,
@@ -123,23 +117,34 @@ Lumen:
 
    The name is bus-activatable through `data/org.kibaos.Kiba.service`, which the
    package installs, so nothing in Lumen has to start it: asking for `State` at
-   login is what brings it up. Turn `Level` on with `SetLevelStream(true)` only
-   while the bubble is visible and off when it closes — the daemon streams it at
-   about 30 Hz and stays quiet otherwise.
+   login is what brings it up. The client uses a private session-bus connection,
+   so a session without a session bus gets no card rather than no desktop.
+   `Level` is turned on with `SetLevelStream(true)` only while the card is
+   visible and off when it closes — the daemon streams it at about 30 Hz and
+   stays quiet otherwise.
 
-2. **The card** — a KibaOS patch, not a delegate: this is UI, the same way
-   `0161-kiba-start-menu-icon.patch` patches `ash/shelf/home_button.cc`.
-   Suggested home `ash/system/kibaos/assistant_card.{h,cc}`, built on
-   `views::BubbleDialogDelegateView` (or `TrayBubbleView` if it lives in the
-   tray) and wired into the status area. It should open on `WakeHeard` without
-   taking focus, close on `Stop` or a few seconds after `Answered`, show
-   `Status` while `State` is `setup` or `unavailable`, and treat a click on the
-   mascot as `Talk()` when idle and `Stop()` while speaking.
+2. **The card** — `ash/system/kibaos/assistant_card.{h,cc}` with its own
+   `ash/system/kibaos/BUILD.gn` target, the way
+   `0161-kiba-start-menu-icon.patch` patches `ash/shelf/home_button.cc`. It is
+   plain Views rather than a tray bubble: the shell hands it Ash's root window,
+   which keeps the target off `//ash` so it cannot re-enter the shell that draws
+   it. It is a frameless translucent window at
+   `ui::ZOrderLevel::kFloatingWindow` that never takes activation, sits above
+   the bottom centre, opens on `WakeHeard`, closes on `Stop` or after the
+   assistant goes idle, shows `Status` while `State` is `setup` or
+   `unavailable`, and treats a click on the mascot as `Talk()` when idle and
+   `Stop()` while speaking.
+
+   `lumen/kibaos_assistant.{h,cc}` wires the client to the card, and
+   `AshShellInit::Init()` creates it once `ash::Shell` exists — before that
+   there is no root window to parent it to — and drops it in `Shutdown()` before
+   the shell destroys its windows.
 
 3. **The art** — the card loads `/usr/share/kibaos/gummi.png` at runtime, from
    the tree the shell already reads its own art out of (`default-wallpaper.png`,
-   `Xresources`, `gtk-4.0/`). Read it once and cache the image; if it is missing
-   or does not decode, draw the card without the mascot instead of failing:
+   `Xresources`, `gtk-4.0/`). It reads it once and caches the image; if it is
+   missing or does not decode, the card draws without the mascot instead of
+   failing:
 
    ```cpp
    std::string bytes;
@@ -151,9 +156,15 @@ Lumen:
    ```
 
    Do not embed the PNG the way the start icon does: the mascot is shipped art
-   that KibaOS can replace, so it has to be read from disk. Until the card
-   lands, `/usr/share/kibaos/gummi.png` is the contract — keep the install path
-   stable and point new consumers at it rather than at a package-private copy.
+   that KibaOS can replace, so it has to be read from disk. The card is the only
+   reader of that path today; keep the install path stable and point new
+   consumers at it rather than at a package-private copy.
+
+The patch is checked to apply to the `lumen/` files as Lumen's `main` has them
+(`git apply --check --whitespace=error-all`), and the APIs it calls were read
+off the pinned revision. **It has not been compiled**: this repository has no
+Chromium checkout, so building `//lumen` is the first thing to do before the
+card is assumed to work.
 
 ## Where KibaDE Fits
 
