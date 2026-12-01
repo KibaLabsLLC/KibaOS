@@ -109,11 +109,14 @@ pieces:
 1. **The bus client** — `lumen/kibaos_assistant_client.{h,cc}`, in the
    `kibaos_glue` source set (`lumen/BUILD.gn`; deps `//base` and `//dbus`). It
    connects to `org.kibaos.Kiba`, `/org/kibaos/Kiba`, `org.kibaos.Kiba1` and
-   uses only that surface, which `kibaos-kai/org.kibaos.Kiba1.xml` defines:
-   - methods `Talk()`, `Stop()`, `Ask(s)`, `SetMuted(b)`, `SetLevelStream(b)`;
-   - properties `State`, `Status`, `Muted`, `Ready`;
+   uses this part of the surface `kibaos-kai/org.kibaos.Kiba1.xml` defines:
+   - methods `Talk()`, `Stop()`, `SetLevelStream(b)`;
+   - properties `State`, `Status`;
    - signals `StateChanged(s, s)`, `WakeHeard()`, `Transcribed(s)`,
      `Answered(s, s)`, `Level(d, d, d, d)`.
+
+   The rest of the interface (`Ask`, `SetMuted`, `Muted`, `Ready`) has no caller
+   in the card, so the client does not carry it.
 
    The name is bus-activatable through `data/org.kibaos.Kiba.service`, which the
    package installs, so nothing in Lumen has to start it: asking for `State` at

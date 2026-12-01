@@ -686,10 +686,10 @@ index 0000000..7858613
 +#endif  // LUMEN_KIBAOS_ASSISTANT_H_
 diff --git a/lumen/kibaos_assistant_client.cc b/lumen/kibaos_assistant_client.cc
 new file mode 100644
-index 0000000..67797bb
+index 0000000..1347709
 --- /dev/null
 +++ b/lumen/kibaos_assistant_client.cc
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,245 @@
 +// Copyright 2025 The KibaOS Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -800,40 +800,25 @@ index 0000000..67797bb
 +}
 +
 +void AssistantClient::Talk() {
-+  Call("Talk", nullptr, nullptr);
++  Call("Talk", nullptr);
 +}
 +
 +void AssistantClient::StopTalking() {
-+  Call("Stop", nullptr, nullptr);
-+}
-+
-+void AssistantClient::Ask(const std::string& text) {
-+  Call("Ask", &text, nullptr);
-+}
-+
-+void AssistantClient::SetMuted(bool muted) {
-+  Call("SetMuted", nullptr, &muted);
++  Call("Stop", nullptr);
 +}
 +
 +void AssistantClient::SetLevelStream(bool enabled) {
-+  Call("SetLevelStream", nullptr, &enabled);
++  Call("SetLevelStream", &enabled);
 +}
 +
-+void AssistantClient::Call(const std::string& method,
-+                           const std::string* text,
-+                           const bool* flag) {
++void AssistantClient::Call(const std::string& method, const bool* flag) {
 +  if (!proxy_) {
 +    return;
 +  }
 +  dbus::MethodCall call(kInterface, method);
-+  if (text || flag) {
++  if (flag) {
 +    dbus::MessageWriter writer(&call);
-+    if (text) {
-+      writer.AppendString(*text);
-+    }
-+    if (flag) {
-+      writer.AppendBool(*flag);
-+    }
++    writer.AppendBool(*flag);
 +  }
 +  proxy_->CallMethod(&call, dbus::ObjectProxy::TIMEOUT_USE_DEFAULT,
 +                     base::BindOnce(&DeleteResponse));
@@ -952,10 +937,10 @@ index 0000000..67797bb
 +}  // namespace kibaos
 diff --git a/lumen/kibaos_assistant_client.h b/lumen/kibaos_assistant_client.h
 new file mode 100644
-index 0000000..74b7a6c
+index 0000000..c0a3f67
 --- /dev/null
 +++ b/lumen/kibaos_assistant_client.h
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,96 @@
 +// Copyright 2025 The KibaOS Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1018,11 +1003,10 @@ index 0000000..74b7a6c
 +  // Unsubscribes and closes the bus connection. Safe to call more than once.
 +  void Shutdown();
 +
-+  // org.kibaos.Kiba1 methods. They do nothing before Start() has succeeded.
++  // The org.kibaos.Kiba1 methods the card uses. They do nothing before Start()
++  // has succeeded.
 +  void Talk();
 +  void StopTalking();
-+  void Ask(const std::string& text);
-+  void SetMuted(bool muted);
 +  void SetLevelStream(bool enabled);
 +
 + private:
@@ -1037,11 +1021,9 @@ index 0000000..74b7a6c
 +  void OnPropertyResponse(const std::string& property,
 +                          dbus::Response* response);
 +
-+  // Calls |method| on org.kibaos.Kiba1, appending |text| or |flag| as its only
-+  // argument when the method takes one.
-+  void Call(const std::string& method,
-+            const std::string* text,
-+            const bool* flag);
++  // Calls |method| on org.kibaos.Kiba1, appending |flag| when the method takes
++  // an argument.
++  void Call(const std::string& method, const bool* flag);
 +  void RequestProperty(const std::string& property);
 +
 +  raw_ptr<Observer> observer_ = nullptr;
