@@ -2,14 +2,14 @@
 <!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
 <!--
-  org.kibaos.Kiba1: the contract between kibavoiced (the Kiba assistant
+  org.kibaos.Kiba1: the contract between kibavoiced (the Gummi assistant
   daemon) and the KibaDE shell. kibavoiced owns org.kibaos.Kiba on the
   user's session bus, at /org/kibaos/Kiba. The shell draws the assistant;
   the daemon owns the microphone, the wake phrase, the model and the voice.
 
   State strings, in the order a request normally moves through them:
     setup          first run: models are still being downloaded
-    idle           listening for "Hey Kiba" (or muted, see Muted)
+    idle           listening for "Hey Gummi" (or muted, see Muted)
     listening      capturing the request after the wake phrase or Talk()
     transcribing   turning the request into text
     thinking       the language model is answering

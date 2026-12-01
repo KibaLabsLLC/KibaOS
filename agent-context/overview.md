@@ -24,7 +24,7 @@ ChromiumOS branding, no browser chrome.
 | `kibaos-host-bridge/` | Bridge between the Ash session and the host Linux system. |
 | `kibaosfs/` | Filesystem/data layer shipped as its own package. |
 | `kibaos-android/` | Android app windowing support. |
-| `kibaos-kai/` | kAI voice assistant daemon for the KibaDE shell (whisper.cpp + Piper). |
+| `kibaos-kai/` | Gummi voice assistant daemon for the KibaDE shell (whisper.cpp + Piper). |
 | `kibaos-account-helper/` | Local account management. |
 | `kibaos-webapp-shortcuts/` | Web app shortcut integration. |
 | `files-app/` | The KibaOS Files app sources. |

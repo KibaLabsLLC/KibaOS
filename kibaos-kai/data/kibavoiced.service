@@ -1,5 +1,5 @@
 [Unit]
-Description=Kiba assistant (listens for "Hey Kiba")
+Description=Gummi assistant (listens for "Hey Gummi")
 After=graphical-session.target pipewire.service pipewire-pulse.service sound.target
 PartOf=graphical-session.target
 StartLimitIntervalSec=120

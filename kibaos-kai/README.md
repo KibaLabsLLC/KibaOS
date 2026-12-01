@@ -1,8 +1,9 @@
 # kibaos-kai
 
-The Kiba voice assistant (kAI) as part of the KibaDE shell.
+Gummi, the KibaOS voice assistant (port of kAI), as part of the KibaDE shell.
+Gummi is the KibaOS mascot's name.
 
-kAI is a local, offline assistant: say "Hey Kiba", then ask. llama.cpp answers,
+Gummi is a local, offline assistant: say "Hey Gummi", then ask. llama.cpp answers,
 whisper.cpp listens and Piper speaks. In KibaDE the shell draws it and a small
 daemon runs it.
 
@@ -20,7 +21,7 @@ daemon runs it.
 
 The daemon is bus-activatable (`org.kibaos.Kiba.service`), so Ash asking for
 its state at login is what starts it. The icon appears while the daemon runs.
-The card opens by itself, without taking focus, when "Hey Kiba" is heard and
+The card opens by itself, without taking focus, when "Hey Gummi" is heard and
 tucks away a few seconds after the answer. Clicking the icon opens it and keeps
 it open. Clicking the orb talks (idle) or stops (speaking).
 
