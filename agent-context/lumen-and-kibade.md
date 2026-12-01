@@ -98,6 +98,63 @@ test compositor and fake display delegates for its in-process graphics
 transport. Wiring a production KibaOS graphics/display transport is the known
 TODO that unlocks shipping this outside test builds.
 
+## The Gummi Assistant: Daemon Yes, Card No
+
+`kibaos-kai` ships `kibavoiced` (owns `org.kibaos.Kiba` at `/org/kibaos/Kiba`,
+interface `org.kibaos.Kiba1`), the `kibavoice` engine CLI, and the mascot art at
+`/usr/share/kibaos/gummi.png`. **Nothing in Lumen or in `patches/` draws the
+card or talks to that bus name yet.** `lumen/` holds the delegate and the
+KibaOS path/environment/prefs glue and nothing else, and no patch adds an
+assistant view, so the art is installed but never read and the daemon runs only
+when something else asks the bus for it.
+
+So this is a missing piece of shell UI, not a broken path. To build it, in
+Lumen:
+
+1. **The bus client** — `lumen/kibaos_assistant_client.{h,cc}`, added to the
+   `kibaos_glue` source set in `lumen/BUILD.gn` (deps: `//base`, `//dbus`, and
+   `//ui/gfx` for the art). Connect to `org.kibaos.Kiba`, `/org/kibaos/Kiba`,
+   `org.kibaos.Kiba1` and use only that surface, which
+   `kibaos-kai/org.kibaos.Kiba1.xml` defines:
+   - methods `Talk()`, `Stop()`, `Ask(s)`, `SetMuted(b)`, `SetLevelStream(b)`;
+   - properties `State`, `Status`, `Muted`, `Ready`;
+   - signals `StateChanged(s, s)`, `WakeHeard()`, `Transcribed(s)`,
+     `Answered(s, s)`, `Level(d, d, d, d)`.
+
+   The name is bus-activatable through `data/org.kibaos.Kiba.service`, which the
+   package installs, so nothing in Lumen has to start it: asking for `State` at
+   login is what brings it up. Turn `Level` on with `SetLevelStream(true)` only
+   while the bubble is visible and off when it closes — the daemon streams it at
+   about 30 Hz and stays quiet otherwise.
+
+2. **The card** — a KibaOS patch, not a delegate: this is UI, the same way
+   `0161-kiba-start-menu-icon.patch` patches `ash/shelf/home_button.cc`.
+   Suggested home `ash/system/kibaos/assistant_card.{h,cc}`, built on
+   `views::BubbleDialogDelegateView` (or `TrayBubbleView` if it lives in the
+   tray) and wired into the status area. It should open on `WakeHeard` without
+   taking focus, close on `Stop` or a few seconds after `Answered`, show
+   `Status` while `State` is `setup` or `unavailable`, and treat a click on the
+   mascot as `Talk()` when idle and `Stop()` while speaking.
+
+3. **The art** — the card loads `/usr/share/kibaos/gummi.png` at runtime, from
+   the tree the shell already reads its own art out of (`default-wallpaper.png`,
+   `Xresources`, `gtk-4.0/`). Read it once and cache the image; if it is missing
+   or does not decode, draw the card without the mascot instead of failing:
+
+   ```cpp
+   std::string bytes;
+   base::ReadFileToString(base::FilePath("/usr/share/kibaos/gummi.png"), &bytes);
+   gfx::Image image = gfx::Image::CreateFrom1xPNGBytes(base::as_byte_span(bytes));
+   gfx::ImageSkia mascot = gfx::ImageSkiaOperations::CreateResizedImage(
+       image.AsImageSkia(), skia::ImageOperations::RESIZE_BEST,
+       gfx::Size(kMascotDip, kMascotDip));
+   ```
+
+   Do not embed the PNG the way the start icon does: the mascot is shipped art
+   that KibaOS can replace, so it has to be read from disk. Until the card
+   lands, `/usr/share/kibaos/gummi.png` is the contract — keep the install path
+   stable and point new consumers at it rather than at a package-private copy.
+
 ## Where KibaDE Fits
 
 KibaDE is the desktop environment users see: the KibaOS shell, its apps, and
