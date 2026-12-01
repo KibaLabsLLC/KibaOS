@@ -54,7 +54,7 @@ _RATE_PATH_SET=${KIBAOS_RATE_PATH+set}
 
 for _lib in kibaos-validate.sh kibaos-questions.sh kibaos-tui.sh kibaos-wifi.sh kibaos-probe.sh \
             kibaos-journal.sh kibaos-copy.sh kibaos-wait.sh \
-            kibaos-bible.sh; do
+            kibaos-bible.sh kibaos-account.sh; do
   if ! _path=$(_find_lib "$_lib"); then
     echo "kibaos-installer-tui: cannot find $_lib" >&2
     exit 1
@@ -3050,6 +3050,11 @@ screen_done() {
   # lines and saves a reinstall.
   tui_field 'Sign in as' "${ANSWERS[username]:-the name you chose}" accent
   tui_field 'This computer' "${ANSWERS[hostname]:-kibaos}" accent
+  # Only when there is one. A row with nothing after it on the screen that says
+  # who you are reads as the installer having lost something.
+  if kibaos_account_signed_in; then
+    tui_field 'KibaOS account' "$KIBAOS_ACCOUNT_EMAIL" accent
+  fi
   tui_blank
   if [[ ${ANSWERS[encrypt]:-no} == yes ]]; then
     tui_wrap 'Your disk is encrypted. This computer asks for the disk passphrase before the sign-in screen, every time it starts. That is the passphrase you set here, not your account password.' dim
@@ -3722,6 +3727,16 @@ build_engine_args() {
     [[ -n $value ]] || continue
     ENGINE_ARGS+=("$flag" "$value")
   done
+  # The KibaOS account, when the installer was signed in to one. The record is
+  # written by lib/kibaos-account.sh and validated again by the engine; an
+  # install with no account has no flag and no record, which is the default.
+  #
+  # It is not a question and does not come from the loop above: what the engine
+  # consumes is a session that a library had to obtain, not a typed answer, and
+  # the manifest deliberately carries nothing the engine cannot take as one.
+  if kibaos_account_signed_in; then
+    ENGINE_ARGS+=(--account-file "$(kibaos_account_record)")
+  fi
   # Whatever accessibility was asked for, on the way to the installed system.
   access_engine_args
   (( ${#ACCESS_ARGS[@]} == 0 )) || ENGINE_ARGS+=("${ACCESS_ARGS[@]}")
@@ -5017,6 +5032,128 @@ run_engine_with_progress() {
 # `start` is the question to open on: 0 for the first, -1 for the last. The
 # last is what "go back" from the review screen means, and without an entry
 # point that footer would be a promise the flow cannot keep.
+# --------------------------------------------------------------------------
+# The KibaOS account
+# --------------------------------------------------------------------------
+#
+# The same account as kibaos.com, offered once, between the questions and the
+# review. It is not a question in the shared manifest and deliberately so: a
+# question is a value the engine takes as an argument, and this is a session a
+# library has to obtain in two round trips before there is anything to pass on.
+#
+# Pressing enter on an empty address skips it, and the footer says so. Most
+# people installing an operating system have not heard of the account yet, and
+# a step that cannot be walked past is a step that gets an invented address.
+#
+# Nothing here can stop an install. Every failure - no network, no route, an
+# instance configured for a way of signing in this does not speak - is a
+# sentence on this screen and a step that can be skipped.
+
+screen_account() {
+  local stage=$1 email=${2:-} buffer=${3:-} error=${4:-}
+  local CURRENT_SCREEN=account
+  local HELP_KEY=0
+  tui_clear
+  tui_header 'Your KibaOS account'
+  tui_blank
+  case $stage in
+    signed-in)
+      tui_wrap "Signed in as $email." ok
+      tui_blank
+      tui_wrap 'That session is recorded on the installed system. It is not your password for this computer.' dim
+      tui_blank
+      tui_footer 'enter  continue' 'esc  forget it'
+      ;;
+    code)
+      tui_wrap "A six-digit code was sent to $email." ink
+      tui_blank
+      tui_wrap 'Nothing arrived? Check the spam folder, then go back and send another.' dim
+      tui_blank
+      tui_field 'Code' "$buffer" accent
+      tui_blank
+      if [[ -n $error ]]; then
+        tui_wrap "$error" danger
+      fi
+      tui_footer 'type the code    enter  sign in' 'esc  back'
+      ;;
+    *)
+      tui_wrap 'KibaOS has an account of its own, the same one as kibaos.com. Signing in here records it on the installed system.' ink
+      tui_blank
+      tui_wrap 'This is not the name and password above. Leave it empty to skip.' dim
+      tui_blank
+      tui_field 'Email' "$buffer" accent
+      tui_blank
+      if [[ -n $error ]]; then
+        tui_wrap "$error" danger
+      fi
+      tui_footer 'type your address    enter  send a code' 'esc  skip'
+      ;;
+  esac
+}
+
+run_account() {
+  local key buffer='' error='' stage=email trimmed
+  kibaos_account_status
+  if [[ $KIBAOS_ACCOUNT_STATE == signed-in ]]; then
+    screen_account signed-in "$KIBAOS_ACCOUNT_EMAIL"
+    key=$(read_key) || return 0
+    [[ $key != esc ]] || kibaos_account_forget
+    return 0
+  fi
+  while true; do
+    screen_account "$stage" "$KIBAOS_ACCOUNT_EMAIL" "$buffer" "$error"
+    error=''
+    key=$(read_key) || return 0
+    case $key in
+      esc)
+        if [[ $stage == code ]]; then
+          # Back to the address, the way a password field goes back to its
+          # first box. The attempt is abandoned with it: a code that arrives
+          # afterwards belongs to a screen nobody is on any more.
+          kibaos_account_forget >/dev/null 2>&1 || true
+          stage=email
+          buffer=''
+          continue
+        fi
+        return 0
+        ;;
+      enter)
+        if [[ $stage == email ]]; then
+          trimmed=${buffer#"${buffer%%[![:space:]]*}"}
+          trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
+          # An empty field is the default answer to this screen, and enter is
+          # how somebody says it.
+          [[ -n $trimmed ]] || return 0
+          if ! kibaos_account_send_code "$trimmed"; then
+            error=$KIBAOS_ACCOUNT_ERROR
+            continue
+          fi
+          stage=code
+          buffer=''
+          continue
+        fi
+        if ! kibaos_account_verify_code "$buffer"; then
+          error=$KIBAOS_ACCOUNT_ERROR
+          buffer=''
+          continue
+        fi
+        screen_account signed-in "$KIBAOS_ACCOUNT_EMAIL"
+        key=$(read_key) || true
+        return 0
+        ;;
+      backspace) buffer=${buffer%?} ;;
+      space)
+        # No spaces in an address or a code, so the key does what it does
+        # everywhere else and nothing here pretends otherwise.
+        [[ $stage == code ]] || buffer+=' '
+        ;;
+      up|down|left|right|tab) ;;
+      paste:*) buffer+=${key#paste:} ;;
+      *) [[ ${#key} -ne 1 ]] || buffer+=$key ;;
+    esac
+  done
+}
+
 run_questions() {
   local start=${1:-0}
   local -a order=()
@@ -5548,7 +5685,16 @@ main_flow() {
         rc=0
         run_questions "$entry" || rc=$?
         entry=0
-        if (( rc == 0 )); then state=review; else state=network; fi
+        if (( rc == 0 )); then state=account; else state=network; fi
+        ;;
+
+      account)
+        # Optional, and returns the same status whether an account was signed
+        # in to or the step was walked past. There is no `back` from here: an
+        # address is not one of the answers, and the screen's own escape is the
+        # one that means something.
+        run_account || true
+        state=review
         ;;
 
       review)
@@ -5660,7 +5806,7 @@ fi
 
 RENDERABLE=(welcome fallback network wifi-saved wifi-password wifi-hidden-name
   wifi-hidden-security network-check wifi-forget
-  review gate progress game 2048 failure 'done' cancelled
+  account review gate progress game 2048 failure 'done' cancelled
   access keycheck explain help watch ttt life picker lights fifteen mines nono
   type credits
   question-target question-hostname question-username question-password
@@ -5780,6 +5926,9 @@ if [[ -n $RENDER_ONLY ]]; then
     2048)      RANDOM=${KIBAOS_2048_SEED:-7}
                kibaos_2048_new; screen_2048 ;;
     fallback)  screen_fallback ;;
+    account)   screen_account "${KIBAOS_RENDER_ACCOUNT_STAGE:-email}" \
+                 "${KIBAOS_ACCOUNT_EMAIL:-alex@example.com}" \
+                 "${KIBAOS_RENDER_BUFFER:-}" "${KIBAOS_RENDER_ERROR:-}" ;;
     review)    screen_review "${KIBAOS_RENDER_REVIEW_ROW:-0}" ;;
     gate)      screen_gate "${KIBAOS_RENDER_TYPED:-$(kibaos_confirmation_token \
                  "${ANSWERS[target]}" "${ANSWERS[layout]:-wipe}")}" ;;

@@ -14,6 +14,7 @@ ROOT=$(cd -- "$(dirname -- "$0")" && pwd -P)
 TESTS=(
   test-prompt-validation.sh
   test-questions.sh
+  test-account.sh
   test-tui-render.sh
   test-tui-plain.sh
   test-tui-width.sh

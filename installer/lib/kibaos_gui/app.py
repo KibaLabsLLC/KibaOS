@@ -2036,7 +2036,187 @@ class InstallerWindow(Adw.ApplicationWindow):
                 box.append(group)
             if page.name == "language":
                 box.append(self._build_keymap_test())
+            if page.name == "account":
+                self._build_account_card(box)
         return page_shell(box, F.PAGE_WIDTHS.get(page.name, PROSE_WIDTH))
+
+    # -- the KibaOS account ------------------------------------------------
+
+    def _build_account_card(self, box: Gtk.Box) -> None:
+        """The account that is not this computer's, under the one that is.
+
+        The page is called "Make yourself an account" and already makes one -
+        the name and password this machine is signed in as. The KibaOS account
+        is a different account with a different password, and putting it here,
+        under that heading, is the only place the difference can be made
+        without a paragraph explaining it.
+
+        Two fields rather than a dialog, because the code arrives in a mail
+        that somebody reads on another device, and a modal that has to stay
+        open while they go and find it is a modal they will lose.
+
+        Everything here is the model's: the address goes to the shell library,
+        which is the same code the text installer uses, so the two front ends
+        cannot do different exchanges or write different records.
+        """
+        group = Adw.PreferencesGroup(title=F.ACCOUNT_GROUP,
+                                     description=F.ACCOUNT_GROUP_HELP)
+        email = Adw.EntryRow(title=F.ACCOUNT_EMAIL)
+        send = Gtk.Button(label=F.ACCOUNT_SEND)
+        send.add_css_class("pill")
+        send.set_valign(Gtk.Align.CENTER)
+        send.connect("clicked", lambda *_: self.send_account_code())
+        email.add_suffix(send)
+        email.connect("entry-activated", lambda *_: self.send_account_code())
+        group.add(email)
+
+        code = Adw.EntryRow(title=F.ACCOUNT_CODE)
+        verify = Gtk.Button(label=F.ACCOUNT_VERIFY)
+        verify.add_css_class("pill")
+        verify.add_css_class("suggested-action")
+        verify.set_valign(Gtk.Align.CENTER)
+        verify.connect("clicked", lambda *_: self.verify_account_code())
+        code.add_suffix(verify)
+        code.connect("entry-activated", lambda *_: self.verify_account_code())
+        # Hidden until a code has actually been sent. A box for a code nobody
+        # has asked for is a box somebody types their password into.
+        code.set_visible(False)
+        group.add(code)
+
+        status = Adw.ActionRow(title=F.ACCOUNT_OFF)
+        status.set_subtitle_lines(0)
+        forget = Gtk.Button(label=F.ACCOUNT_FORGET)
+        forget.add_css_class("flat")
+        forget.set_valign(Gtk.Align.CENTER)
+        forget.set_visible(False)
+        forget.connect("clicked", lambda *_: self.forget_account())
+        status.add_suffix(forget)
+        group.add(status)
+
+        self.widgets["account.group"] = group
+        self.widgets["account.email"] = email
+        self.widgets["account.send"] = send
+        self.widgets["account.code"] = code
+        self.widgets["account.verify"] = verify
+        self.widgets["account.status"] = status
+        self.widgets["account.forget"] = forget
+        box.append(pane(group, "kibaos-pane-flat"))
+
+        # Where to finish this on a machine that has a browser, which is most
+        # of them. The address comes from the model so that the two front ends
+        # and the shell library cannot disagree about where the account lives.
+        try:
+            reply = self.model.call("account-status")
+        except BridgeError:
+            reply = {}
+        url = str(reply.get("url") or "https://kibaos.com/account.html")
+        box.append(label(F.ACCOUNT_WHERE % url, "m3-body-small",
+                         css="dim-label"))
+
+    def _refresh_account(self) -> None:
+        """Draw what the model says, which is the only thing that knows.
+
+        Read from the record rather than remembered here, so a step walked
+        past once and reopened says the same thing the second time, and so a
+        session signed out from the shell is not still drawn as signed in.
+        """
+        group = self.widgets.get("account.group")
+        if group is None:
+            return
+        try:
+            status = self.model.call("account-status")
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        state = str(status.get("state", "off"))
+        email = str(status.get("email", ""))
+        available = bool(status.get("available"))
+        signed_in = state == "signed-in"
+        self.widgets["account.email"].set_visible(not signed_in)
+        self.widgets["account.code"].set_visible(
+            not signed_in and state == "pending")
+        self.widgets["account.forget"].set_visible(signed_in)
+        self.widgets["account.email"].set_sensitive(available)
+        self.widgets["account.send"].set_sensitive(available)
+        row = self.widgets["account.status"]
+        if signed_in:
+            row.set_title(F.ACCOUNT_SIGNED_IN % email)
+        elif not available:
+            row.set_title(F.ACCOUNT_UNAVAILABLE)
+        elif state == "pending":
+            row.set_title(F.ACCOUNT_CODE_SENT % email)
+        else:
+            row.set_title(F.ACCOUNT_OFF)
+
+    def _account_busy(self, busy: bool) -> None:
+        """One request in flight at a time. The buttons say so."""
+        for key in ("account.send", "account.verify"):
+            widget = self.widgets.get(key)
+            if widget is not None:
+                widget.set_sensitive(not busy)
+
+    def send_account_code(self) -> None:
+        entry = self.widgets["account.email"]
+        email = entry.get_text().strip()
+        if not email:
+            # The model would refuse it too, but the sentence belongs beside
+            # the empty field rather than in a toast after a round trip.
+            self._toast(F.ACCOUNT_EMPTY)
+            entry.grab_focus()
+            return
+        self._account_busy(True)
+        try:
+            reply = self.model.call("account-send", email)
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        finally:
+            self._account_busy(False)
+        if not reply.get("ok"):
+            self._toast(str(reply.get("error") or F.ACCOUNT_FAILED))
+            return
+        self.widgets["account.code"].set_visible(True)
+        self.widgets["account.code"].set_text("")
+        self.widgets["account.code"].grab_focus()
+        self._refresh_account()
+
+    def verify_account_code(self) -> None:
+        entry = self.widgets["account.code"]
+        code = entry.get_text().strip()
+        if not code:
+            self._toast(F.ACCOUNT_EMPTY)
+            entry.grab_focus()
+            return
+        self._account_busy(True)
+        try:
+            reply = self.model.call("account-verify", code)
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        finally:
+            # The code lives in the model's attempt, not in this widget, and
+            # the widget's copy goes now either way.
+            entry.set_text("")
+            self._account_busy(False)
+        if not reply.get("ok"):
+            self._toast(str(reply.get("error") or F.ACCOUNT_FAILED))
+            entry.grab_focus()
+            return
+        self._refresh_account()
+        self._toast(F.ACCOUNT_SIGNED_IN % str(reply.get("email", "")))
+
+    def forget_account(self) -> None:
+        try:
+            reply = self.model.call("account-forget")
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        if not reply.get("ok"):
+            self._toast(str(reply.get("error") or F.ACCOUNT_FAILED))
+            return
+        self.widgets["account.email"].set_text("")
+        self._refresh_account()
+        self._toast(F.ACCOUNT_OFF)
 
     def _build_storage_options(self, page: F.Page) -> Gtk.Widget:
         """Layout, filesystem and swap, folded away until asked for.
@@ -3720,7 +3900,8 @@ class InstallerWindow(Adw.ApplicationWindow):
         return page_shell(box)
 
     def _build_done_facts(self) -> Gtk.Widget:
-        """The username and the hostname, on the screen that just finished.
+        """The username and the hostname, and the KibaOS account when there is
+        one, on the screen that just finished.
 
         People forget both within the minute, and the sign-in prompt they are
         about to meet asks for one of them. The text installer has said this
@@ -3739,7 +3920,8 @@ class InstallerWindow(Adw.ApplicationWindow):
         grid.set_margin_top(20)
         grid.set_visible(False)
         for row_index, (key, title) in enumerate(
-                (("username", F.DONE_SIGN_IN), ("hostname", F.DONE_COMPUTER))):
+                (("username", F.DONE_SIGN_IN), ("hostname", F.DONE_COMPUTER),
+                 ("account", F.DONE_ACCOUNT))):
             name = label(title, "m3-label-medium", wrap=False, css="dim-label")
             name.set_xalign(1.0)
             self.widgets[f"done.{key}.name"] = name
@@ -4175,6 +4357,8 @@ class InstallerWindow(Adw.ApplicationWindow):
             self._refresh_storage()
         elif page.name == "encryption":
             self._refresh_encryption()
+        elif page.name == "account":
+            self._refresh_account()
         else:
             self.banner.set_revealed(False)
 
@@ -4195,7 +4379,7 @@ class InstallerWindow(Adw.ApplicationWindow):
             self._refresh_failure()
 
     def _refresh_done_facts(self) -> None:
-        """Fill the two facts in, and show nothing rather than a blank row.
+        """Fill the facts in, and show nothing rather than a blank row.
 
         The model is the only place either of these lives, and an install that
         somehow reached the done screen without a username is an install with
@@ -4207,8 +4391,19 @@ class InstallerWindow(Adw.ApplicationWindow):
         if grid is None:
             return
         shown = False
-        for key in ("username", "hostname"):
-            value = str(self.model.get(key) or "")
+        try:
+            account = self.model.call("account-status")
+        except BridgeError:
+            account = {}
+        for key in ("username", "hostname", "account"):
+            if key == "account":
+                # Only when there is one. An empty row here would be a promise
+                # the install did not keep, on the screen that is the last
+                # chance to say what did happen.
+                value = (str(account.get("email") or "")
+                         if account.get("state") == "signed-in" else "")
+            else:
+                value = str(self.model.get(key) or "")
             self.widgets[f"done.{key}"].set_label(value)
             # The label goes with its value. "This computer" followed by
             # nothing is worse than no row: it reads as the installer having

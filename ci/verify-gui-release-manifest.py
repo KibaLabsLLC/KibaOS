@@ -80,6 +80,11 @@ expected_gui_payload = {
     "installer/bin/kibaos-installer-start",
     "installer/lib/kibaos-wifi.sh",
     "installer/lib/kibaos-keyboard.sh",
+    # The KibaOS account's client, which the bridge sources to sign in: the
+    # graphical installer's account step is this file, so a release that binds
+    # the GUI without it binds everything except the part that talks to the
+    # service.
+    "installer/lib/kibaos-account.sh",
 }
 expected_gui_payload.update(
     str(path.relative_to(root))

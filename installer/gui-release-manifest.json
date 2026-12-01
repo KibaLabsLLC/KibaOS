@@ -78,6 +78,9 @@
     },
     {
       "path": "installer/lib/kibaos_gui/theme.css"
+    },
+    {
+      "path": "installer/lib/kibaos-account.sh"
     }
   ],
   "runtime_packages": [

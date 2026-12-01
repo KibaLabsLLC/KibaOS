@@ -598,6 +598,55 @@ gb_wifi_forget() {
   fi
 }
 
+# --------------------------------------------------------------------------
+# The KibaOS account
+# --------------------------------------------------------------------------
+#
+# A live-session action like joining a network, not a question: the two round
+# trips that make a session do not fit in an answer, and the engine is handed
+# the record they produce rather than anything typed. All three commands are
+# the shared library's, so the graphical and text installers cannot sign in
+# differently or write different records.
+#
+# Nothing here is refused in plan-only mode. Signing in touches no disk, and
+# somebody checking a plan still has to be able to sign in to the account that
+# plan will carry - the record is written to a runtime directory and copied
+# only by the engine's execute.
+gb_account_status() {
+  local out
+  kibaos_account_status
+  out='{"ok":true,'
+  out+="\"available\":$(_gb_bool kibaos_account_available),"
+  out+="\"state\":$(_gb_str "$KIBAOS_ACCOUNT_STATE"),"
+  out+="\"email\":$(_gb_str "$KIBAOS_ACCOUNT_EMAIL"),"
+  out+="\"url\":$(_gb_str "$KIBAOS_ACCOUNT_URL"),"
+  out+="\"error\":$(_gb_str "$KIBAOS_ACCOUNT_ERROR")}"
+  _gb_emit "$out"
+}
+
+gb_account_send() {
+  local email=$1
+  if kibaos_account_send_code "$email"; then
+    _gb_ok "\"email\":$(_gb_str "$KIBAOS_ACCOUNT_EMAIL"),\"state\":$(_gb_str "$KIBAOS_ACCOUNT_STATE")"
+  else
+    _gb_err "${KIBAOS_ACCOUNT_ERROR:-That address could not be used.}"
+  fi
+}
+
+gb_account_verify() {
+  local code=$1
+  if kibaos_account_verify_code "$code"; then
+    _gb_ok "\"email\":$(_gb_str "$KIBAOS_ACCOUNT_EMAIL"),\"state\":$(_gb_str "$KIBAOS_ACCOUNT_STATE")"
+  else
+    _gb_err "${KIBAOS_ACCOUNT_ERROR:-That code was not accepted.}"
+  fi
+}
+
+gb_account_forget() {
+  kibaos_account_forget
+  _gb_ok
+}
+
 # The accessibility choices, read and written through the same shared state the
 # text installer uses. Neither command can reach a disk, so both are available
 # in plan-only mode: somebody checking a plan still has to be able to read the
@@ -1098,6 +1147,10 @@ _gb_common() {
     answers)   gb_answers ;;
     access)    gb_access ;;
     access-set) gb_access_set "$argument" ;;
+    account-status) gb_account_status ;;
+    account-send)   gb_account_send "$argument" ;;
+    account-verify) gb_account_verify "$argument" ;;
+    account-forget) gb_account_forget ;;
     target)    gb_target ;;
     progress)  gb_progress ;;
     failure)   gb_failure ;;

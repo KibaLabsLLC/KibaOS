@@ -608,6 +608,34 @@ DONE_BODY = (
 #: is two products.
 DONE_SIGN_IN = "Sign in as"
 DONE_COMPUTER = "This computer"
+#: The account that is not this computer's. On the done screen only when there
+#: is one, because a row with nothing after it reads as a lost fact.
+DONE_ACCOUNT = "KibaOS account"
+
+#: The KibaOS account, which is the other account on the account page: not
+#: this computer's, and not a password for it. Named with the group heading
+#: rather than only in the help, because the page above it is called "Make
+#: yourself an account" and this is a second one.
+ACCOUNT_GROUP = "KibaOS account"
+ACCOUNT_GROUP_HELP = (
+    "The same account as kibaos.com, recorded on the installed system. This "
+    "is not the name and password above."
+)
+ACCOUNT_EMAIL = "Email address"
+ACCOUNT_SEND = "Send a code"
+ACCOUNT_CODE = "Six-digit code"
+ACCOUNT_VERIFY = "Sign in"
+ACCOUNT_FORGET = "Forget it"
+ACCOUNT_OFF = "Not signed in. This step is optional."
+ACCOUNT_UNAVAILABLE = "This image cannot reach the KibaOS account service."
+ACCOUNT_EMPTY = "Type an email address first."
+ACCOUNT_FAILED = "That did not work. You can sign in at kibaos.com after installation."
+ACCOUNT_CODE_SENT = "A code was sent to %s."
+ACCOUNT_SIGNED_IN = "Signed in as %s."
+#: Said once, quietly, under the fields. A machine with no code in its inbox is
+#: a machine that has a browser on it somewhere, and the address is the only
+#: thing that makes that useful.
+ACCOUNT_WHERE = "No code? Sign in at %s after installation."
 
 DONE_ENCRYPTED = (
     "Your disk is encrypted. This computer asks for the disk passphrase "

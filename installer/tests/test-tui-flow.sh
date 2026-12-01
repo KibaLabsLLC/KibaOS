@@ -867,4 +867,61 @@ for _round in 1 2; do
   (( fired )) || fail "the sequence did not fire on round $_round"
 done
 
+# --- the KibaOS account step ------------------------------------------------
+#
+# Between the questions and the review, and optional in the strongest sense:
+# the footer offers `esc skip` and enter on an empty field means the same
+# thing. What is checked here is that the step cannot trap a flow - a refusal
+# has to be escapable and skipping has to leave no account behind. The
+# exchange itself is in test-account.sh, against a stub of the service.
+#
+# The dead port is deliberate. Nothing below should reach the network: an
+# address-shaped string is refused beside the field, and an address that is
+# not one never gets that far.
+export KIBAOS_ACCOUNT_DIR="$TMP/account"
+export KIBAOS_ACCOUNT_BASE="http://127.0.0.1:9"
+export KIBAOS_ACCOUNT_TIMEOUT=1
+
+keys enter
+run_account >/dev/null || fail 'the account step did not take an empty address as a skip'
+kibaos_account_status
+check 'no account after skipping' "$KIBAOS_ACCOUNT_STATE" off
+
+keys a enter esc
+run_account >"$TMP/account.out" 2>&1 ||
+  fail 'the account step could not be escaped after a refusal'
+kibaos_account_status
+check 'no account after a refusal' "$KIBAOS_ACCOUNT_STATE" off
+tr -s ' \n' ' ' <"$TMP/account.out" | grep -qi 'email address' ||
+  fail 'a refused address said nothing on the screen'
+
+# And signing in, which is the one path that writes anything: it leaves a
+# record and the engine is handed it.
+kibaos_account_record_write alex@example.com user_1 sess_1 client_abc ||
+  fail 'a record could not be written'
+kibaos_account_status
+check 'a written record is a signed-in state' "$KIBAOS_ACCOUNT_STATE" signed-in
+check 'the address in the record' "$KIBAOS_ACCOUNT_EMAIL" alex@example.com
+build_engine_args
+[[ " ${ENGINE_ARGS[*]} " == *' --account-file '* ]] ||
+  fail 'the engine was not handed the account record'
+keys esc
+run_account >/dev/null || fail 'the signed-in account screen could not be left'
+kibaos_account_status
+check 'escape on the signed-in screen forgets it' "$KIBAOS_ACCOUNT_STATE" off
+
+# The done screen names the account when there is one, and says nothing when
+# there is not. A row with nothing after it reads as a lost fact.
+INSTALL_SECONDS=0
+KIBAOS_2048_WON=0
+screen_done >"$TMP/done.out" 2>&1
+if grep -q 'KibaOS account' "$TMP/done.out"; then
+  fail 'the done screen named an account after it was forgotten'
+fi
+kibaos_account_record_write alex@example.com user_1 sess_1 client_abc
+screen_done >"$TMP/done.out" 2>&1
+grep -Eq 'KibaOS account +alex@example\.com' "$TMP/done.out" ||
+  fail 'the done screen did not name the signed-in account'
+kibaos_account_forget
+
 echo 'installer TUI flow test: PASS'

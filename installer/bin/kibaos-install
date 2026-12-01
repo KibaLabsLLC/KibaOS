@@ -67,6 +67,12 @@ MOUNTPOINT=/mnt/kibaos-target
 HOSTNAME=kibaos
 USERNAME=
 PASSWORD_HASH_FILE=
+#: The KibaOS account the installer was signed in to, when it was. A record
+#: written by lib/kibaos-account.sh, copied into the target untouched and
+#: validated first: the installed system is the thing that has to live with
+#: what is in it.
+ACCOUNT_FILE=
+ACCOUNT_EMAIL=
 LUKS=0
 LUKS_PASSPHRASE_FILE=
 ARCH_SNAPSHOT=
@@ -268,6 +274,9 @@ Required:
   --target DEVICE              Whole target disk, never a partition
   --username NAME              Initial unprivileged account
   --password-hash-file FILE    Root-readable file containing a crypt(3) hash
+  --account-file FILE          Root-readable KibaOS account record, mode 0600,
+                               from the installer's own sign-in. Optional: an
+                               install with no KibaOS account has none.
 
 Repository integrity:
   --bundle-dir DIR             Offline KibaOS package repository
@@ -1129,6 +1138,7 @@ while (($#)); do
     --target) TARGET=${2:?}; shift 2 ;;
     --username) USERNAME=${2:?}; shift 2 ;;
     --password-hash-file) PASSWORD_HASH_FILE=${2:?}; shift 2 ;;
+    --account-file) ACCOUNT_FILE=${2:?}; shift 2 ;;
     --arch-snapshot) ARCH_SNAPSHOT=${2:?}; shift 2 ;;
     --bundle-dir) BUNDLE_DIR=${2:?}; shift 2 ;;
     --package-lock) PACKAGE_LOCK=${2:?}; shift 2 ;;
@@ -1294,6 +1304,35 @@ if ! awk 'BEGIN { count = 0; valid = 0 }
   { count++ }
   END { exit !(count == 1 && valid) }' "$PASSWORD_HASH_FILE"; then
   die 'password hash must be a single crypt(3) hash, not plaintext'
+fi
+
+# The KibaOS account record, when the installer was signed in to one.
+#
+# Validated here rather than trusted, because this file becomes a file on the
+# installed system with a session in it. The shape enforced is exactly the one
+# lib/kibaos-account.sh writes and nothing else: one line, one object, flat,
+# no backslashes and no nesting, so no record can smuggle a second line or an
+# escaped quote into a file that root will later read. A record that does not
+# match is refused rather than installed half understood.
+if [[ -n $ACCOUNT_FILE ]]; then
+  [[ -r $ACCOUNT_FILE ]] || die "account record is not readable: $ACCOUNT_FILE"
+  [[ -z $(find "$ACCOUNT_FILE" -maxdepth 0 -perm /077 -print -quit) ]] || \
+    die 'account record must not be group/world accessible'
+  [[ $(wc -c <"$ACCOUNT_FILE") -le 4096 ]] || die 'account record is too large'
+  ACCOUNT_RECORD=$(<"$ACCOUNT_FILE")
+  [[ $ACCOUNT_RECORD == '{"service":"kibaos","email":"'*'"}' ]] ||
+    die 'account record is not a KibaOS account record'
+  # No escape, no whitespace, and exactly one brace at each end: the record is
+  # one flat object, so anything that could open a second line or a nested
+  # value is refused by shape rather than by trusting the writer.
+  [[ $ACCOUNT_RECORD != *\\* && $ACCOUNT_RECORD != *[[:space:]]* ]] ||
+    die 'account record contains characters a KibaOS record never has'
+  [[ ${ACCOUNT_RECORD//[^\{]/} == '{' && ${ACCOUNT_RECORD//[^\}]/} == '}' ]] ||
+    die 'account record is not one flat object'
+  ACCOUNT_EMAIL=${ACCOUNT_RECORD#'{"service":"kibaos","email":"'}
+  ACCOUNT_EMAIL=${ACCOUNT_EMAIL%%\"*}
+  [[ $ACCOUNT_EMAIL =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
+    die 'account record does not carry a usable email address'
 fi
 
 if (( LUKS )); then
@@ -1998,6 +2037,24 @@ else
     "$MOUNTPOINT" "$USERNAME"
 fi
 write_target_file /etc/sudoers.d/10-kibaos-wheel 0440 '%wheel ALL=(ALL:ALL) ALL\n'
+
+# The KibaOS account, at the path the installed system expects it.
+#
+# Copied byte for byte rather than rebuilt from its fields: the record is the
+# credential, and a copy that has been taken apart and put back together is a
+# second implementation of its format. 0600 and root's, because the file holds
+# the client a session is attached to and anybody who can read it can use that
+# session. It is deliberately not in /etc/kibaos-install/summary either: that
+# file is meant to be shown and copied, and this one is not.
+if [[ -n $ACCOUNT_FILE ]]; then
+  if [[ $MODE == execute ]]; then
+    run install -D -m 0600 "$ACCOUNT_FILE" "$MOUNTPOINT/var/lib/kibaos/account.json"
+  else
+    printf ' + install the KibaOS account record for %q at %q mode=0600\n' \
+      "$ACCOUNT_EMAIL" "$MOUNTPOINT/var/lib/kibaos/account.json"
+  fi
+  log "KibaOS account: $ACCOUNT_EMAIL"
+fi
 
 # --- the desktop as it was asked for --------------------------------------
 #

@@ -155,6 +155,11 @@ answers() {
   script_secret "$PASSWORD"
   echo enter                       # encrypt: yes
   script_secret "$PASSPHRASE"
+  # The KibaOS account step, which follows the questions and precedes the
+  # review. Enter on an empty address is how a flow walks past it, which is
+  # the same gesture the footer offers, and no scenario below wants an
+  # account: the exchange has its own test against a stub of the service.
+  echo enter
   echo c                           # review: continue
                                  # `enter` on the review screen now edits the
                                  # selected line, because a screen whose rows

@@ -918,6 +918,38 @@ with session() as model:
 for haystack in ("\n".join(SEEN), "\n".join(nmcli_calls())):
     check(WIFI_PASSWORD not in haystack, "the Wi-Fi passphrase leaked")
 
+# ---------------------------------------------------------------------------
+# The KibaOS account
+# ---------------------------------------------------------------------------
+#
+# Driven with no service to talk to at all. The exchange itself belongs in
+# test-account.sh, which runs it against a stub of the API; what matters here
+# is that every one of these commands answers in the protocol the renderer
+# reads, with a sentence a person can act on, when there is nothing on the
+# other end. A renderer that gets a stack trace instead of a refusal is a
+# window that stops responding on the one step that is optional.
+with session(KIBAOS_ACCOUNT_DIR=os.path.join(TMP, "account"),
+             KIBAOS_ACCOUNT_BASE="http://127.0.0.1:9",
+             KIBAOS_ACCOUNT_TIMEOUT="2") as model:
+    status = model.call("account-status")
+    equal(status["state"], "off", "an install with no account did not say so")
+    equal(status["email"], "", "an install with no account named an address")
+    check(bool(status["url"]), "the account page address was not offered")
+
+    result = model.call("account-send", "not-an-address")
+    check(not result["ok"], "an address that is not one was accepted")
+    check("email address" in result["error"],
+          f"the refusal was not actionable: {result}")
+
+    result = model.call("account-verify", "123456")
+    check(not result["ok"], "a code was accepted with none sent")
+    check("code" in result["error"], f"the refusal was not actionable: {result}")
+
+    check(model.call("account-forget")["ok"],
+          "forgetting an account that does not exist failed")
+    equal(model.call("account-status")["state"], "off",
+          "forget left an account behind")
+
 
 # ---------------------------------------------------------------------------
 # The protocol remains bounded when called by something other than the GUI

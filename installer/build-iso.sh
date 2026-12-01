@@ -254,6 +254,7 @@ install -Dm0644 "$ROOT/lib/kibaos-tips" "$STAGE/airootfs/usr/local/lib/kibaos/ki
 install -Dm0644 "$ROOT/lib/kibaos-probe.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-probe.sh"
 install -Dm0644 "$ROOT/lib/kibaos-renderers.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-renderers.sh"
 install -Dm0644 "$ROOT/lib/kibaos-bible.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-bible.sh"
+install -Dm0644 "$ROOT/lib/kibaos-account.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-account.sh"
 install -Dm0644 "$ROOT/lib/kibaos-badge.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-badge.sh"
 install -d -m 0755 "$STAGE/airootfs/opt/kibaos/repo" "$STAGE/airootfs/etc/kibaos-installer"
 "$ROOT/tools/generate-package-lock.sh" "$KIBAOS_REPO_DIR" "$STAGE/airootfs/opt/kibaos/repo/packages.lock" "$ROOT/expected-packages.txt"
