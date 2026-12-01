@@ -5,8 +5,9 @@ KibaOS mascot's name, and the blue raccoon in `assets/gummi.png` is what the
 shell draws.
 
 Gummi is a local, offline assistant: say "Hey Gummi", then ask. llama.cpp
-answers, whisper.cpp listens and Piper speaks. In KibaDE the shell draws it and
-a small daemon runs it.
+answers, whisper.cpp listens and Piper speaks. The daemon and the engine are
+here; the card that draws the answer is still to be built in the shell (see
+`agent-context/lumen-and-kibade.md` for exactly what it needs).
 
 | Part | What |
 |------|------|
@@ -16,7 +17,7 @@ a small daemon runs it.
 | `src/audio.cpp` | Always-on microphone capture: wake segments, request segments, and letting go of the mic while another app records. |
 | `src/wake.h` | Loose "Hey Gummi" matching on whisper output (gummy, gumi, gombi all count). |
 | `src/backend.cpp` | Thin wrapper around the `kibavoice` CLI; argv vectors, never a shell. |
-| `assets/gummi.png` | The mascot art the shell draws. |
+| `assets/gummi.png` | The mascot art, installed to `/usr/share/kibaos/gummi.png` for the shell to draw. |
 
 The sources are the kAI project, ported: the name, the wake phrase and the
 persona are Gummi's, and kAI's floating Qt window is gone because the shell
