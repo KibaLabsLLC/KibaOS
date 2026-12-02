@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # What keeps the desktop drawing on a machine whose GPU cannot draw it.
 #
-# Two patches in the series, and each one going missing in a rebase is a crash
-# on some machine. 0091 gives the GPU process the display compositor mode a
-# Chromebook is built without, so a GPU that fails every time ends in software
-# instead of in "GPU process isn't usable. Goodbye." 0092 has exo refuse a
-# window it has no way to draw, because building one without a GPU context
-# crashed the whole desktop. The third patch in the old trio, 0090, patched the
-# transport factory in chrome/, which the current Lumen build does not carry,
-# so it is gone from the series.
+# One patch in the series, and it going missing in a rebase is a crash on some
+# machine. 0091 gives the GPU process the display compositor mode a Chromebook
+# is built without, so a GPU that fails every time ends in software instead of
+# in "GPU process isn't usable. Goodbye." The rest of the old trio is gone from
+# the series: 0090 patched the transport factory in chrome/, which the current
+# Lumen build does not carry, and 0092 (exo refusing a window it has no way to
+# draw) no longer applies to the Lumen tree.
 #
 # All of it is gated on one environment variable, which the launcher exports.
 # A rename on either side would switch the fallback off without a word, so the
@@ -34,16 +33,9 @@ code_in() {
 
 declare -A NAME=(
   [0091]=0091-a-gpu-that-keeps-failing-ends-in-software.patch
-  [0092]=0092-exo-refuses-windows-it-cannot-draw.patch
 )
-previous=0
-for id in 0091 0092; do
-  [[ -r $PATCHES/${NAME[$id]} ]] || fail "patch $id is missing"
-  line=$(grep -Fnx "${NAME[$id]}" "$PATCHES/SERIES" | cut -d: -f1 || true)
-  [[ -n $line ]] || fail "patch $id is not listed in SERIES"
-  (( line > previous )) || fail "patch $id is listed before the patch it builds on"
-  previous=$line
-done
+[[ -r $PATCHES/${NAME[0091]} ]] || fail "patch 0091 is missing"
+grep -Fqx "${NAME[0091]}" "$PATCHES/SERIES" || fail "patch 0091 is not listed in SERIES"
 
 # 0091. The display compositor mode, on ChromeOS only, and only when the
 # variable allows it.
@@ -56,21 +48,6 @@ grep -Fq '!= "0"' <<<"$modes" || \
   fail '0091 adds the mode whatever the variable says'
 grep -Fq 'fallback_modes_.push_back(gpu::GpuMode::DISPLAY_COMPOSITOR);' <<<"$modes" || \
   fail '0091 no longer adds the display compositor mode'
-
-# 0092. The guard asks for the context, and both window factories a Linux
-# application reaches ask the guard. The hunk header names the function each
-# added line lands in.
-display=$(code_in "$PATCHES/${NAME[0092]}" components/exo/display.cc)
-grep -Fq 'SharedMainThreadRasterContextProvider()' <<<"$display" || \
-  fail '0092 no longer asks for the GPU context'
-guarded=$(awk '
-  /^@@ / { hunk = $0; next }
-  /^\+[[:space:]]*if \(!CanHostWindows\(\)\) \{/ { print hunk }
-' "$PATCHES/${NAME[0092]}")
-for factory_name in 'Display::CreateShellSurface(' 'Display::CreateXdgShellSurface('; do
-  grep -Fq "$factory_name" <<<"$guarded" || \
-    fail "0092 no longer guards ${factory_name%(}, so that window crashes a software desktop"
-done
 
 # The launcher, which is where the variable comes from.
 grep -Fqx "export $VARIABLE" "$LAUNCHER" || \
