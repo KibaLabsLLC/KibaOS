@@ -56,17 +56,17 @@ Full builds need Docker, ~15 GB free space, and Linux.
   (e.g. `0071-files-a-cut-file-stays-dimmed.patch`). Match the tone and
   numbering when adding patches.
 - The `00xx-files-*` range builds the KibaOS Files app port inside Ash;
-  `0162`–`0188` reconcile the build after the `chrome/` cut (GN parse fixes,
-  dropped chrome dependency edges, restored protos/buildflags, the GN list
-  entries the pruner emptied, a multiline `read_file` that lost its path
-  argument when the toolchain stamp line was pruned (`0188`), and two headers
-  whose whole body was a single include); `0900` is the GN evaluation
-  convergence step that runs last.
+  `0162`–`0172` reconcile the build after the `chrome/` cut (GN parse fixes,
+  dropped chrome dependency edges, restored buildflags and imports); `0900`
+  is the GN evaluation convergence step that runs last. `0166`, `0167`,
+  `0173`–`0178` and `0180`–`0188` stopped applying to the Lumen tree and were
+  removed from the series.
 - A header whose whole body was one `#include` does not survive the import as
   a stripped file, it survives as an empty one. Two of those are in the
-  production graph and are patched, `testing/gtest/include/gtest/gtest_prod.h`
-  (`0186`, the `FRIEND_TEST` macro) and `net/http/oblivious_http_config.h`
-  (`0187`, the quiche oblivious-HTTP key config that syncs from `DEPS`). A
+  production graph, `testing/gtest/include/gtest/gtest_prod.h` (the
+  `FRIEND_TEST` macro) and `net/http/oblivious_http_config.h` (the quiche
+  oblivious-HTTP key config that syncs from `DEPS`); the patches that restored
+  them (`0186`, `0187`) no longer apply and are out of the series. A
   file the import deleted outright is neither emptied nor stripped, and nothing
   in the build puts it back: `connector.h` includes
   `mojo/public/cpp/system/handle_signal_tracker.h`, the header is not in the

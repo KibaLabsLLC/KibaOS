@@ -186,7 +186,7 @@ publishes to `KibaLabsLLC/KibaDE`).
   `ci/bootstrap-chromium-src.sh` (`KIBAOS_LUMEN_REPOSITORY`, `KIBAOS_LUMEN_BRANCH`),
   resolves its `DEPS` with `ci/resolve-deps.py`, then builds the
   `chromiumos-ash` Arch package from the result.
-- `patches/SERIES` is applied on top of the Lumen tree. The `0162`–`0180`
+- `patches/SERIES` is applied on top of the Lumen tree. The `0162`–`0172`
   range is the chrome-cut reconciliation: it keeps GN parsing and targets
   working without `chrome/` (dropping chrome dependency edges, restoring
   pruned protos/buildflags/visibility lists). Patch content must therefore
