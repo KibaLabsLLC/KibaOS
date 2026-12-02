@@ -170,7 +170,7 @@ jobs:
     name: Pick the newest x86_64 build
     needs: build_x86_64
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-32vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       actions: read
