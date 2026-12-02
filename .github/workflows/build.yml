@@ -58,7 +58,7 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 360
     env:
       # By digest, so a new upload under the same tag cannot change what builds.
@@ -583,7 +583,7 @@ jobs:
       fail-fast: false
       matrix:
         fw: [uefi]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       contents: write
