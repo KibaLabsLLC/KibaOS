@@ -60,9 +60,17 @@ jobs:
     if: ${{ !inputs.skip_build }}
     runs-on: blacksmith-32vcpu-ubuntu-2604
     timeout-minutes: 360
+    # A newer dispatch on the same branch supersedes a build still running.
+    # Only the build is cancelled: an older run's publish jobs are never cut
+    # off halfway through an upload.
+    concurrency:
+      group: build-x86_64-${{ github.ref }}
+      cancel-in-progress: true
     env:
       # By digest, so a new upload under the same tag cannot change what builds.
       ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
+      # ARCH_IMAGE with ci/host-packages.txt preinstalled (ci/builder.Dockerfile).
+      BUILDER_IMAGE: kibaos-builder:ci
       # The release key every artifact is signed with and checked against.
       RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
     steps:
@@ -81,24 +89,53 @@ jobs:
           remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell"
           rm_cmd: "rmz"
           rmz_version: "3.1.1"
-      - name: Restore the Chromium bootstrap checkout
-        uses: actions/cache@v4
+      - name: Set up the Docker builder
+        uses: useblacksmith/setup-docker-builder@v2
         with:
-          path: |
-            .build/chromium-bootstrap
-            .build/depot_tools
-          key: chromium-src-v2-${{ hashFiles('pins/chromium.sha') }}
+          cache-key: KibaOS/ci/builder.Dockerfile
+      # Layer-cached: rebuilt only when ARCH_IMAGE or ci/host-packages.txt
+      # changes, so the build container no longer downloads the toolchain.
+      - name: Build the builder image
+        uses: useblacksmith/build-push-action@v2
+        with:
+          context: ci
+          file: ci/builder.Dockerfile
+          build-args: ARCH_IMAGE=${{ env.ARCH_IMAGE }}
+          tags: ${{ env.BUILDER_IMAGE }}
+          load: true
+      # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools persist
+      # between runs on sticky disks, which are kept whether the job passes or
+      # fails. The bootstrap fetches the latest Lumen HEAD over the existing
+      # checkout and ninja rebuilds only what changed.
+      - name: Mount the Chromium bootstrap checkout
+        uses: useblacksmith/stickydisk@v1
+        with:
+          key: ${{ github.repository }}-chromium-bootstrap-x86_64
+          path: .build/chromium-bootstrap
+      - name: Mount depot_tools
+        uses: useblacksmith/stickydisk@v1
+        with:
+          key: ${{ github.repository }}-depot-tools-x86_64
+          path: .build/depot_tools
+      - name: Hand the mounted directories to the runner user
+        run: sudo chown "$(id -u):$(id -g)" .build .build/chromium-bootstrap .build/depot_tools
+      # The build user takes the runner's uid, so what it writes to the sticky
+      # disks stays owned by the same uid from run to run.
       - name: Run build in Docker
         run: |
           docker run --rm --privileged \
             -v "$PWD:/w" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
-            "$ARCH_IMAGE" \
-            /bin/bash -c 'useradd -m kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
+            -e HOST_UID="$(id -u)" \
+            "$BUILDER_IMAGE" \
+            /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
       - name: Collect ISO
         run: |
-          sudo chown -R "$(id -u):$(id -g)" .
+          # The sticky disks are already the runner's; walking the Chromium
+          # tree to chown it again would only cost time.
+          sudo find . \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \) -prune \
+            -o -exec chown "$(id -u):$(id -g)" {} +
           mkdir -p dist
           mv ./*.iso ./*.iso.sha256 dist/
           ls -lh dist
@@ -131,9 +168,8 @@ jobs:
             -e KIBAOS_FINGERPRINT="$RELEASE_FINGERPRINT" \
             -v "$PWD:/w" \
             -v "$keydir:/run/kibaos-key:ro" \
-            "$ARCH_IMAGE" \
+            "$BUILDER_IMAGE" \
             bash -c 'set -Eeuo pipefail
-              pacman -Sy --noconfirm --needed gnupg pacman-contrib >/dev/null
               umask 077
               install -d -m 700 "$GNUPGHOME"
               case "$(head -c 5 "$KIBAOS_KEY_FILE")" in
@@ -170,7 +206,7 @@ jobs:
     name: Pick the newest x86_64 build
     needs: build_x86_64
     if: ${{ !cancelled() }}
-    runs-on: blacksmith-32vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       actions: read
@@ -199,6 +235,14 @@ jobs:
               return;
             }
 
+            // Only a run that skipped the build on purpose reuses an earlier
+            // artifact. A build that failed must not quietly hand an older
+            // ISO to the VM test and the publish jobs.
+            if (process.env.BUILD_RESULT !== 'skipped') {
+              core.setFailed(`The build in this run ended in ${process.env.BUILD_RESULT}; not falling back to an older artifact.`);
+              return;
+            }
+
             const workflowRef = process.env.GITHUB_WORKFLOW_REF;
             const workflowFile = workflowRef.split('/.github/workflows/')[1]?.split('@')[0];
             if (!workflowFile) {
@@ -209,13 +253,17 @@ jobs:
               ? context.ref.replace(/^refs\/heads\//, '')
               : undefined;
 
-            core.info(`Build skipped; searching ${workflowFile} runs newest-first for ${artifactName}.`);
+            // Build artifacts are kept for 7 days (retention-days on the upload), so
+            // no older run can still have one.
+            const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+            core.info(`Build skipped; searching ${workflowFile} runs since ${since} newest-first for ${artifactName}.`);
             for (let page = 1; ; page++) {
               const response = await github.rest.actions.listWorkflowRuns({
                 owner,
                 repo,
                 workflow_id: workflowFile,
                 ...(branch ? { branch } : {}),
+                created: `>=${since}`,
                 per_page: 100,
                 page
               });

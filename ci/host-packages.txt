@@ -1,0 +1,35 @@
+# Host packages build-kibaos.sh installs before a full build, and that
+# ci/builder.Dockerfile preinstalls for CI. One per line.
+#
+# gn and ninja are here so the Lumen build uses them instead of the copies
+# Chromium's DEPS downloads (ci/system-tools.sh); the Chromium build itself
+# always compiles with Chromium's prebuilt clang toolchain.
+base-devel
+git
+arch-install-scripts
+squashfs-tools
+xz
+zstd
+python
+python-pip
+python-brotli
+nodejs
+npm
+rust
+clang
+llvm
+lld
+gn
+ninja
+curl
+wget
+rsync
+jq
+libisoburn
+archiso
+pacman-contrib
+grub
+mtools
+dosfstools
+gnupg
+weston

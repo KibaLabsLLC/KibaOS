@@ -197,39 +197,13 @@ install_host_dependencies() {
 
     log "Installing host build dependencies"
 
-    # gn and ninja are here so the Lumen build uses them instead of the copies
-    # Chromium's DEPS downloads (ci/system-tools.sh); the Chromium build itself
-    # always compiles with Chromium's prebuilt clang toolchain.
-    pacman -Syu --needed --noconfirm \
-        base-devel \
-        git \
-        arch-install-scripts \
-        squashfs-tools \
-        xz \
-        zstd \
-        python \
-        python-pip \
-        python-brotli \
-        nodejs \
-        npm \
-        rust \
-        clang \
-        llvm \
-        lld \
-        gn \
-        ninja \
-        curl \
-        wget \
-        rsync \
-        jq \
-        libisoburn \
-        archiso \
-        pacman-contrib \
-        grub \
-        mtools \
-        dosfstools \
-        gnupg \
-        weston
+    local -a packages=()
+    mapfile -t packages < <(grep -Ev '^[[:space:]]*(#|$)' "${CI_DIR}/host-packages.txt")
+    ((${#packages[@]})) || die "No packages listed in ci/host-packages.txt."
+
+    # CI runs this in an image with the same list preinstalled
+    # (ci/builder.Dockerfile), so --needed leaves only the delta to download.
+    pacman -Syu --needed --noconfirm "${packages[@]}"
 }
 
 bootstrap_chromium() {
