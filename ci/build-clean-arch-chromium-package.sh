@@ -126,7 +126,8 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
         use_system_minigbm = true
         enable_rust = true
         use_official_google_api_keys = false
-        enable_nacl = false
+        # NaCl left the tree upstream, which also removed this GN argument;
+        # passing it now fails gn gen: the build argument has no effect.
         enable_print_preview = false
         enable_remoting = false
 
