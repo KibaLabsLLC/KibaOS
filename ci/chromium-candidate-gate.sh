@@ -51,9 +51,18 @@ enable_rust = true'
     ;;
   full-build)
     # -fsyntax-only over every translation unit before ninja starts. The
-    # commands come from the gn mode above, which is why it exports them.
+    # commands come from the gn mode above, which is why it exports them. Only
+    # a tree whose fast_build.sh has the --check-tree mode can run it: an older
+    # script takes the unknown word as a target and rebuilds with its own
+    # args.gn instead, which still sets enable_nacl and stops gn gen there.
     echo "==> tree check"
-    OUT_DIR="$OUT_DIR" "$CHROME_SRC/tools/lumen/fast_build.sh" --check-tree
+    if grep -q -- '--check-tree' "$CHROME_SRC/tools/lumen/fast_build.sh" 2>/dev/null; then
+      OUT_DIR="$OUT_DIR" "$CHROME_SRC/tools/lumen/fast_build.sh" --check-tree
+    else
+      echo 'warning: this checkout has no tools/lumen/fast_build.sh with the' >&2
+      echo '         --check-tree mode, so the syntax check is skipped; refresh' >&2
+      echo '         the checkout to get the check back' >&2
+    fi
     "$NINJA" -C "$OUT_DIR" -j"${KIBAOS_NINJA_JOBS:-$(nproc)}" \
       chrome chrome_sandbox
     ;;

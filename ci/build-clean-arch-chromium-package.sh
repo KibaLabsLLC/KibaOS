@@ -145,9 +145,18 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
       exit 1
     fi
     # -fsyntax-only over every translation unit before ninja starts; the
-    # commands are the ones the gn gen above recorded.
+    # commands are the ones the gn gen above recorded. Only a tree whose
+    # fast_build.sh has the --check-tree mode can run it: an older script takes
+    # the unknown word as a target and rebuilds with its own args.gn instead,
+    # which still sets enable_nacl and stops gn gen there.
     echo "==> tree check"
-    OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh --check-tree || exit 1
+    if grep -q -- '--check-tree' tools/lumen/fast_build.sh 2>/dev/null; then
+      OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh --check-tree || exit 1
+    else
+      echo 'warning: this checkout has no tools/lumen/fast_build.sh with the' >&2
+      echo '         --check-tree mode, so the syntax check is skipped; refresh' >&2
+      echo '         the checkout to get the check back' >&2
+    fi
     ninja -C /build/chromium-clean-out/Ash -j"$(nproc)" chrome chrome_sandbox
   '
 

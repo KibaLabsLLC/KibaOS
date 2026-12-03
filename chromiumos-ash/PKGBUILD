@@ -386,8 +386,20 @@ build() {
     # A broken include or signature then costs the check's minutes instead of
     # an hour of build, and exits non-zero here instead of failing mid-build.
     # The commands come from the gn gen above, which is why it exports them.
+    #
+    # The check is the tree's own tools/lumen/fast_build.sh, and only a script
+    # that has the --check-tree mode can run it. An older one takes the unknown
+    # word as a target and falls through to a full build of its own: it writes
+    # its own args.gn, which still sets enable_nacl (removed upstream by M150),
+    # and gn gen stops on that before any check runs. Probe for the mode first.
     echo "==> tree check"
-    OUT_DIR="${out_dir}" tools/lumen/fast_build.sh --check-tree || exit 1
+    if grep -q -- '--check-tree' tools/lumen/fast_build.sh 2>/dev/null; then
+        OUT_DIR="${out_dir}" tools/lumen/fast_build.sh --check-tree || exit 1
+    else
+        echo 'warning: this checkout has no tools/lumen/fast_build.sh with the' >&2
+        echo '         --check-tree mode, so the syntax check is skipped; refresh' >&2
+        echo '         the checkout to get the check back' >&2
+    fi
 
     # Build the chrome target and its setuid sandbox helper.
     ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox
