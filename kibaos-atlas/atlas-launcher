@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -s
+# The Flatpak manifest installs the store under /app and bin/atlas says so.
+# An Arch package puts it under /usr/share/atlas, so the path is said here
+# instead of there.
+import sys
+
+sys.path.insert(0, "/usr/share/atlas")
+
+from atlas.main import main
+
+raise SystemExit(main())

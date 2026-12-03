@@ -114,6 +114,7 @@ rsync -a --delete --exclude pkg --exclude src --exclude __pycache__ \
   "${REPO_ROOT}/shill-nm-adapter" \
   "${REPO_ROOT}/kibaos-ai" \
   "${REPO_ROOT}/kibaos-android" \
+  "${REPO_ROOT}/kibaos-atlas" \
   "${REPO_ROOT}/kibaos-greeter" \
   "${REPO_ROOT}/kibaos-webapp-shortcuts" \
   "${REPO_ROOT}/kibad" \

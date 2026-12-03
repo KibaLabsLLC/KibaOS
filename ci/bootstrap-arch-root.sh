@@ -158,6 +158,7 @@ rsync -a --delete --exclude __pycache__ \
   "${REPO_ROOT}/kibaos-login" \
   "${REPO_ROOT}/kibaos" \
   "${REPO_ROOT}/kibaos-ai" \
+  "${REPO_ROOT}/kibaos-atlas" \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaos-greeter" \
   "${REPO_ROOT}/kibaos-webapp-shortcuts" \

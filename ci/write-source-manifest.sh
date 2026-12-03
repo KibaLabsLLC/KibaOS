@@ -71,6 +71,7 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
     kibaos-greeter
     kibaos-ai
     kibaos-android
+    kibaos-atlas
     kibaos-webapp-shortcuts
     kibad
     kibaos

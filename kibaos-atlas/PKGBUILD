@@ -1,0 +1,63 @@
+# Maintainer: KibaOS Contributors
+
+pkgname=kibaos-atlas
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="App store for KibaOS: browse and install Flatpak applications"
+arch=('any')
+url="https://github.com/KibaLabsLLC/Atlas"
+# GPL-3.0-or-later, as Atlas's own pyproject declares.
+license=('GPL-3.0-or-later')
+depends=(
+  'flatpak'
+  'gtk4'
+  'libadwaita'
+  'python'
+  'python-gobject'
+)
+makedepends=('git')
+# Atlas is its own repository, so the source is pinned by commit rather than
+# copied into this tree, the way kibad is. Moving this commit is a deliberate
+# act: the catalogue and the Flatpak commands around it are one thing, and an
+# installed system is only as new as the commit here.
+source=(
+  'kibaos-atlas::git+https://github.com/KibaLabsLLC/Atlas#commit=0b1b0b72519e2b767d4d3c85fd6d2c5cb8d73004'
+  'atlas-launcher'
+)
+sha256sums=('SKIP' 'SKIP')
+
+build() {
+  cd "${srcdir}/Atlas"
+  # The store is Python, so compiling every module is the syntax check: a
+  # mistake in a page nobody opens until a button is pressed still fails here.
+  python -m compileall -q atlas
+}
+
+check() {
+  cd "${srcdir}/Atlas"
+  # The catalogue, the Flathub metadata and the Flatpak command lines, run
+  # against a fake flatpak. None of it needs a display or a real installation.
+  python -m unittest discover -s tests
+}
+
+package() {
+  cd "${srcdir}/Atlas"
+  # The Flatpak manifest puts the package and its stylesheet under
+  # /app/share/atlas and main.py reads the stylesheet from beside itself, so
+  # the same layout is kept here.
+  install -d "${pkgdir}/usr/share/atlas/atlas"
+  install -m 644 atlas/*.py atlas/style.css "${pkgdir}/usr/share/atlas/atlas/"
+  # main.py looks for the bag icon beside the package when it runs from a
+  # source tree; keeping that path means the app carries its own icons.
+  install -d "${pkgdir}/usr/share/atlas/data"
+  cp -r data/icons "${pkgdir}/usr/share/atlas/data/icons"
+  python -m compileall -q "${pkgdir}/usr/share/atlas/atlas"
+  install -Dm755 "${srcdir}/atlas-launcher" "${pkgdir}/usr/bin/atlas"
+  install -Dm644 data/io.github.kibalabsllc.Atlas.desktop \
+    "${pkgdir}/usr/share/applications/io.github.kibalabsllc.Atlas.desktop"
+  install -Dm644 data/io.github.kibalabsllc.Atlas.metainfo.xml \
+    "${pkgdir}/usr/share/metainfo/io.github.kibalabsllc.Atlas.metainfo.xml"
+  install -Dm644 data/icons/hicolor/scalable/apps/io.github.kibalabsllc.Atlas.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/io.github.kibalabsllc.Atlas.svg"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

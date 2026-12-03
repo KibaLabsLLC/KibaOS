@@ -3,6 +3,7 @@ kibaos-account-helper
 kibaos-kai
 kibad
 kibaos-android
+kibaos-atlas
 kibaos-full
 kibaos-greeter
 kibaos-hardware

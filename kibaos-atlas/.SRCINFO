@@ -1,0 +1,19 @@
+pkgbase = kibaos-atlas
+	pkgdesc = App store for KibaOS: browse and install Flatpak applications
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/KibaLabsLLC/Atlas
+	arch = any
+	license = GPL-3.0-or-later
+	makedepends = git
+	depends = flatpak
+	depends = gtk4
+	depends = libadwaita
+	depends = python
+	depends = python-gobject
+	source = kibaos-atlas::git+https://github.com/KibaLabsLLC/Atlas#commit=0b1b0b72519e2b767d4d3c85fd6d2c5cb8d73004
+	source = atlas-launcher
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = kibaos-atlas

@@ -1,11 +1,12 @@
 pkgbase = kibaos-full
-	pkgdesc = Complete KibaOS desktop environment meta package with local AI
+	pkgdesc = Complete KibaDE desktop environment meta package with local AI
 	pkgver = 158.0.8115.0
-	pkgrel = 2
+	pkgrel = 3
 	url = https://kibaos.com
 	arch = any
 	license = GPL
 	depends = kibaos>=158.0.8115.0
+	depends = kibaos-atlas
 	depends = kibaos-kai
 	depends = kibad
 	depends = bluez
