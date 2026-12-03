@@ -16,6 +16,10 @@ name: "Build KibaOS"
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
 # nothing. `skip_build` reuses the newest earlier artifact instead of building,
 # and `vmtest_wait` is the per-stage wait in the KVM boot.
+#
+# Runners: everything runs on GitHub-hosted ubuntu-latest. The build job is the
+# one that wants a big machine; to use a larger GitHub runner, change its
+# `runs-on` to that runner's label (Settings -> Actions -> Runners).
 # ---------------------------------------------------------------------------
 
 on:
@@ -58,7 +62,7 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    runs-on: blacksmith-32vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 360
     # A newer dispatch on the same branch supersedes a build still running.
     # Only the build is cancelled: an older run's publish jobs are never cut
@@ -90,37 +94,44 @@ jobs:
           rm_cmd: "rmz"
           rmz_version: "3.1.1"
       - name: Set up the Docker builder
-        uses: useblacksmith/setup-docker-builder@v2
-        with:
-          cache-key: KibaOS/ci/builder.Dockerfile
+        uses: docker/setup-buildx-action@v3
       # Layer-cached: rebuilt only when ARCH_IMAGE or ci/host-packages.txt
       # changes, so the build container no longer downloads the toolchain.
       - name: Build the builder image
-        uses: useblacksmith/build-push-action@v2
+        uses: docker/build-push-action@v6
         with:
           context: ci
           file: ci/builder.Dockerfile
           build-args: ARCH_IMAGE=${{ env.ARCH_IMAGE }}
           tags: ${{ env.BUILDER_IMAGE }}
           load: true
-      # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools persist
-      # between runs on sticky disks, which are kept whether the job passes or
-      # fails. The bootstrap fetches the latest Lumen HEAD over the existing
-      # checkout and ninja rebuilds only what changed.
-      - name: Mount the Chromium bootstrap checkout
-        uses: useblacksmith/stickydisk@v1
+          cache-from: type=gha,scope=kibaos-builder
+          cache-to: type=gha,mode=max,scope=kibaos-builder
+      # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
+      # carried between runs through the Actions cache. Restore and save are
+      # separate, and the save below runs even when the build fails, so a
+      # failed or timed-out compile still keeps its progress. The bootstrap
+      # fetches the latest Lumen HEAD over the restored checkout and ninja
+      # rebuilds only what changed. Note the repository-wide cache limit is
+      # 10 GB; anything over that is evicted, oldest first.
+      - name: Restore the Chromium bootstrap checkout
+        uses: actions/cache/restore@v4
         with:
-          key: ${{ github.repository }}-chromium-bootstrap-x86_64
+          key: chromium-bootstrap-x86_64-${{ github.run_id }}
+          restore-keys: chromium-bootstrap-x86_64-
           path: .build/chromium-bootstrap
-      - name: Mount depot_tools
-        uses: useblacksmith/stickydisk@v1
+      - name: Restore depot_tools
+        uses: actions/cache/restore@v4
         with:
-          key: ${{ github.repository }}-depot-tools-x86_64
+          key: depot-tools-x86_64-${{ github.run_id }}
+          restore-keys: depot-tools-x86_64-
           path: .build/depot_tools
-      - name: Hand the mounted directories to the runner user
-        run: sudo chown "$(id -u):$(id -g)" .build .build/chromium-bootstrap .build/depot_tools
-      # The build user takes the runner's uid, so what it writes to the sticky
-      # disks stays owned by the same uid from run to run.
+      - name: Hand the build directories to the runner user
+        run: |
+          mkdir -p .build/chromium-bootstrap .build/depot_tools
+          sudo chown "$(id -u):$(id -g)" .build .build/chromium-bootstrap .build/depot_tools
+      # The build user takes the runner's uid, so what it writes to the cached
+      # directories stays owned by the same uid from run to run.
       - name: Run build in Docker
         run: |
           docker run --rm --privileged \
@@ -130,10 +141,24 @@ jobs:
             -e HOST_UID="$(id -u)" \
             "$BUILDER_IMAGE" \
             /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
+      # Save the caches as soon as the build step is over, before the steps
+      # below can fail, so the compile work is kept either way.
+      - name: Save the Chromium bootstrap checkout
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          key: chromium-bootstrap-x86_64-${{ github.run_id }}
+          path: .build/chromium-bootstrap
+      - name: Save depot_tools
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          key: depot-tools-x86_64-${{ github.run_id }}
+          path: .build/depot_tools
       - name: Collect ISO
         run: |
-          # The sticky disks are already the runner's; walking the Chromium
-          # tree to chown it again would only cost time.
+          # The cached directories are already the runner's; walking the
+          # Chromium tree to chown it again would only cost time.
           sudo find . \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \) -prune \
             -o -exec chown "$(id -u):$(id -g)" {} +
           mkdir -p dist
@@ -206,7 +231,7 @@ jobs:
     name: Pick the newest x86_64 build
     needs: build_x86_64
     if: ${{ !cancelled() }}
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
@@ -631,7 +656,7 @@ jobs:
       fail-fast: false
       matrix:
         fw: [uefi]
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
