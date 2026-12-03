@@ -1,0 +1,78 @@
+diff --git a/chromiumos-ash/PKGBUILD b/chromiumos-ash/PKGBUILD
+index 2ac91ab..63aace5 100644
+--- a/chromiumos-ash/PKGBUILD
++++ b/chromiumos-ash/PKGBUILD
+@@ -279,9 +279,12 @@ build() {
+     # //lumen:chrome (patch 0163), so building chrome builds the sandbox
+     # helper too.
+     #
++    # --export-compile-commands writes the database the tree check reads; gn
++    # does it in the same run, so the check never configures this tree again.
+     _ash_gn_gen() {
+         gn gen "${out_dir}" \
+         --root-target="//lumen" \
++        --export-compile-commands \
+         --args="
+         # Ash only builds under is_chromeos, which this tree derives from
+         # current_os in build/config/BUILDCONFIG.gn: it cannot be set as a
+@@ -379,6 +382,13 @@ build() {
+         return 1
+     fi
+ 
++    # Compile every translation unit with -fsyntax-only before ninja starts.
++    # A broken include or signature then costs the check's minutes instead of
++    # an hour of build, and exits non-zero here instead of failing mid-build.
++    # The commands come from the gn gen above, which is why it exports them.
++    echo "==> tree check"
++    OUT_DIR="${out_dir}" tools/lumen/fast_build.sh --check-tree || exit 1
++
+     # Build the chrome target and its setuid sandbox helper.
+     ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox
+ 
+diff --git a/ci/build-clean-arch-chromium-package.sh b/ci/build-clean-arch-chromium-package.sh
+index e390f6c..1eab2ba 100644
+--- a/ci/build-clean-arch-chromium-package.sh
++++ b/ci/build-clean-arch-chromium-package.sh
+@@ -108,7 +108,7 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
+   /usr/bin/bash -lc '
+     cd /build/chromium-src
+     if [[ "${KIBAOS_SKIP_GN_GEN}" != 1 ]]; then
+-      gn gen /build/chromium-clean-out/Ash --root=/build/chromium-src --args="
++      gn gen /build/chromium-clean-out/Ash --root=/build/chromium-src --export-compile-commands --args="
+         target_os = \"chromeos\"
+         target_cpu = \"x64\"
+         is_debug = false
+@@ -143,6 +143,10 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
+       echo 'No-key KibaOS build contains a Google credential' >&2
+       exit 1
+     fi
++    # -fsyntax-only over every translation unit before ninja starts; the
++    # commands are the ones the gn gen above recorded.
++    echo "==> tree check"
++    OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh --check-tree || exit 1
+     ninja -C /build/chromium-clean-out/Ash -j"$(nproc)" chrome chrome_sandbox
+   '
+ 
+diff --git a/ci/chromium-candidate-gate.sh b/ci/chromium-candidate-gate.sh
+index 3310727..279ae9f 100644
+--- a/ci/chromium-candidate-gate.sh
++++ b/ci/chromium-candidate-gate.sh
+@@ -43,13 +43,17 @@ enable_rust = true'
+     if [[ -r "$CHROME_SRC/out/.kibaos/system-tools.gn" ]]; then
+       gn_args+=$'\n'"$(<"$CHROME_SRC/out/.kibaos/system-tools.gn")"
+     fi
+-    "$GN" gen "$OUT_DIR" --args="$gn_args"
++    "$GN" gen "$OUT_DIR" --export-compile-commands --args="$gn_args"
+     ;;
+   targeted)
+     read -r -a targets <<<"${KIBAOS_TARGETED_NINJA_TARGETS:-chromeos/dbus/power:power chromeos/ash/components/disks:disks ui/ozone/platform/wayland:wayland content/browser:browser ash}"
+     "$NINJA" -C "$OUT_DIR" -j"${KIBAOS_NINJA_JOBS:-$(nproc)}" "${targets[@]}"
+     ;;
+   full-build)
++    # -fsyntax-only over every translation unit before ninja starts. The
++    # commands come from the gn mode above, which is why it exports them.
++    echo "==> tree check"
++    OUT_DIR="$OUT_DIR" "$CHROME_SRC/tools/lumen/fast_build.sh" --check-tree
+     "$NINJA" -C "$OUT_DIR" -j"${KIBAOS_NINJA_JOBS:-$(nproc)}" \
+       chrome chrome_sandbox
+     ;;
