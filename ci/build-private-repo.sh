@@ -21,6 +21,7 @@ DEFAULT_PACKAGES=(
   "kibaos-ai"
   "kibaos-android"
   "kibaos-webapp-shortcuts"
+  "kibad"
   "kibaos"
   "kibaos-full"
 )

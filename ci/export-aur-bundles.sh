@@ -44,6 +44,7 @@ SOURCE_PACKAGES=(
   kibaos-android
   kibaos-webapp-shortcuts
   kibaos-wallpapers
+  kibad
   kibaosfs
   kibaos
   kibaos-full

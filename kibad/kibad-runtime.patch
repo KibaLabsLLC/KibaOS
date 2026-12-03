@@ -1,0 +1,93 @@
+diff --git a/src/main.rs b/src/main.rs
+index 7ad428c..9bc6a15 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -27,14 +27,17 @@ use overlay::ActiveZone;
+ use rand::SeedableRng;
+ use std::sync::{Arc, Mutex};
+ 
+-const UI_DAT_PATH: &str = "/var/lib/KibaD/UI.dat";
+-
+ fn main() -> Result<()> {
+     tracing_subscriber::fmt::init();
+     tracing::info!("KibaD starting");
+ 
+     // --- Load persisted model ---
+-    let store = storage::Store::open(UI_DAT_PATH)?;
++    //
++    // A per-user path: KibaD is a session daemon, and the model belongs to the
++    // person whose clicks trained it. The storage module's default is
++    // `$XDG_DATA_HOME/kibad/UI.dat`; `/var/lib/KibaD` is not writable by that
++    // person and made the daemon exit before any of its threads ran.
++    let store = storage::Store::open_default()?;
+     let mut model = KibaModel::new();
+     for (key, widget_model) in store.load_all()? {
+         model.widgets.insert(key.fingerprint(), widget_model);
+@@ -72,25 +75,43 @@ fn main() -> Result<()> {
+     std::thread::spawn(telemetry::run);
+ 
+     // --- Overlay: owns click position + rendering ---
+-    let mut overlay = overlay::OverlayHandle::connect()?;
+-    tracing::info!("KibaD overlay attached; entering main loop");
++    //
++    // The overlay is a wlr-layer-shell surface. A compositor without that
++    // protocol (KibaOS's Weston shell is one) must not take the whole daemon
++    // down: the AT-SPI tracker, the model and the consent-gated telemetry are
++    // still useful, and relocation starts working the moment the overlay is
++    // available.
++    let mut overlay = match overlay::OverlayHandle::connect() {
++        Ok(overlay) => {
++            tracing::info!("KibaD overlay attached; entering main loop");
++            Some(overlay)
++        }
++        Err(e) => {
++            tracing::warn!(
++                "KibaD overlay unavailable ({e:#}); continuing without widget relocation"
++            );
++            None
++        }
++    };
+ 
+     let mut rng = rand::rngs::StdRng::from_entropy();
+     let mut tick: u64 = 0;
+ 
+     loop {
+-        overlay.pump()?;
++        if let Some(overlay) = overlay.as_mut() {
++            overlay.pump()?;
+ 
+-        // Drain any resolved clicks the overlay produced this tick and
+-        // fold them into the bandit model. Reaction time here is looked
+-        // up from the AT-SPI registry's "became actionable" timestamp for
+-        // whichever widget occupies that forwarded position.
+-        while let Ok(click) = overlay.click_rx.try_recv() {
+-            if let Some((key, default_rect, rt_ms)) = registry.resolve_click(click.forward_to.0, click.forward_to.1) {
+-                let mut model = model.lock().expect("model mutex poisoned");
+-                let widget = model.widget_mut(&key, default_rect);
+-                widget.observe(rt_ms.unwrap_or(widget.baseline_rt_ms.unwrap_or(200.0)), false, &mut rng);
+-                store.save_widget(&key, widget).ok();
++            // Drain any resolved clicks the overlay produced this tick and
++            // fold them into the bandit model. Reaction time here is looked
++            // up from the AT-SPI registry's "became actionable" timestamp for
++            // whichever widget occupies that forwarded position.
++            while let Ok(click) = overlay.click_rx.try_recv() {
++                if let Some((key, default_rect, rt_ms)) = registry.resolve_click(click.forward_to.0, click.forward_to.1) {
++                    let mut model = model.lock().expect("model mutex poisoned");
++                    let widget = model.widget_mut(&key, default_rect);
++                    widget.observe(rt_ms.unwrap_or(widget.baseline_rt_ms.unwrap_or(200.0)), false, &mut rng);
++                    store.save_widget(&key, widget).ok();
++                }
+             }
+         }
+ 
+@@ -109,7 +130,9 @@ fn main() -> Result<()> {
+                 }
+             }
+             drop(model);
+-            overlay.set_zones(zones)?;
++            if let Some(overlay) = overlay.as_mut() {
++                overlay.set_zones(zones)?;
++            }
+         }
+ 
+         std::thread::sleep(std::time::Duration::from_millis(16));

@@ -18,6 +18,7 @@ PACMAN_CACHE="${PACMAN_CACHE:-${WORKDIR}/pacman-cache}"
 PACKAGES=(
   base
   base-devel
+  rust
   bubblewrap
   git
   devtools
@@ -160,6 +161,7 @@ rsync -a --delete --exclude __pycache__ \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaos-greeter" \
   "${REPO_ROOT}/kibaos-webapp-shortcuts" \
+  "${REPO_ROOT}/kibad" \
   "${REPO_ROOT}/shill-nm-adapter" \
   "${REPO_ROOT}/chromiumos-ash" \
   "${REPO_ROOT}/installer" \

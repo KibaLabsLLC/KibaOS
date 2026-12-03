@@ -1,0 +1,70 @@
+# Maintainer: KibaOS Contributors
+
+pkgname=kibad
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="KibaD adaptive UI daemon and consent-gated hardware telemetry"
+arch=('x86_64')
+url="https://github.com/KibaLabsLLC/KibaD"
+# GPL-3.0 as published in KibaD's LICENSE file at the pinned commit. The file
+# is the version 3 text without an "or later" grant, hence the -only form.
+license=('GPL-3.0-only')
+depends=(
+  'at-spi2-core'
+  'gcc-libs'
+  'glibc'
+  'libinput'
+  'pciutils'
+  'systemd-libs'
+  'usbutils'
+  'wayland'
+)
+makedepends=('cargo' 'rust' 'pkgconf')
+# The vendored dbus and sqlite C sources are linked into the Rust binary.
+# makepkg's lto option turns them into GCC bitcode the Rust link cannot read,
+# the same failure kibaosfs documents for its vendored zstd. The Cargo
+# release profile still does Rust-side LTO.
+options=('!lto')
+# KibaD is its own repository, so the source is pinned by commit rather than
+# copied into this tree. Moving this commit is a deliberate act: the consent
+# schema and the installer's record have to keep agreeing.
+source=(
+  'KibaD::git+https://github.com/KibaLabsLLC/KibaD#commit=73de3d3f2d38d79836621b7b1a0e501dcac3568c'
+  'Cargo.lock'
+  'kibad.service'
+  'kibad-runtime.patch'
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+prepare() {
+  cd "${srcdir}/KibaD"
+  # Upstream carries no lockfile, which makes a distribution build depend on
+  # whatever crates.io resolved that morning. The lock travels with this
+  # recipe so a rebuild is the same build.
+  cp "${srcdir}/Cargo.lock" Cargo.lock
+  # Two distribution fixes, both described in the patch: the learned model is
+  # per-user (KibaD is a session daemon, and /var/lib/KibaD is not writable by
+  # that user), and a compositor without wlr-layer-shell disables relocation
+  # instead of taking the daemon and its telemetry thread down with it.
+  patch -Np1 --no-backup-if-mismatch -i "${srcdir}/kibad-runtime.patch"
+  cargo fetch --locked
+}
+
+build() {
+  cd "${srcdir}/KibaD"
+  cargo build --release --locked --offline
+}
+
+check() {
+  cd "${srcdir}/KibaD"
+  cargo test --release --locked --offline
+}
+
+package() {
+  cd "${srcdir}/KibaD"
+  install -Dm755 target/release/kibad "${pkgdir}/usr/bin/kibad"
+  install -Dm644 "${srcdir}/kibad.service" \
+    "${pkgdir}/usr/lib/systemd/user/kibad.service"
+  install -Dm644 LICENSE \
+    "${pkgdir}/usr/share/licenses/kibad/LICENSE"
+}

@@ -224,7 +224,7 @@ require_remote "Chrome login-manager process" \
 if [[ "${release_package_smoke}" == "1" ]]; then
   for package_dir in kibaos-account-helper kibaos-system-helper \
       shill-nm-adapter kibaos-power kibaos-host-bridge chromiumos-ash \
-      kibaos-login kibaos-greeter kibaos-ai kibaos-webapp-shortcuts kibaos kibaos-full; do
+      kibaos-login kibaos-greeter kibaos-ai kibaos-webapp-shortcuts kibad kibaos kibaos-full; do
     pkgver="$(awk -F= '$1 == "pkgver" { print $2; exit }' \
       "${package_dir}/PKGBUILD")"
     pkgrel="$(awk -F= '$1 == "pkgrel" { print $2; exit }' \
@@ -236,7 +236,7 @@ if [[ "${release_package_smoke}" == "1" ]]; then
     fi
   done
   require_remote "KibaOS package ownership and integrity" \
-    "pacman -Qk kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-host-bridge chromiumos-ash kibaos-login kibaos-greeter kibaos-ai kibaos-webapp-shortcuts kibaos kibaos-full > /tmp/kibaos-package-audit && ! grep -Eq ', [1-9][0-9]* missing files' /tmp/kibaos-package-audit && pacman -Qo /usr/bin/kibaos /usr/bin/kibaos-power-status /usr/bin/kibaos-hostctl /usr/bin/kibaos-session-control /usr/lib/chromiumos-ash/chrome >/dev/null"
+    "pacman -Qk kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-host-bridge chromiumos-ash kibaos-login kibaos-greeter kibaos-ai kibaos-webapp-shortcuts kibad kibaos kibaos-full > /tmp/kibaos-package-audit && ! grep -Eq ', [1-9][0-9]* missing files' /tmp/kibaos-package-audit && pacman -Qo /usr/bin/kibaos /usr/bin/kibaos-power-status /usr/bin/kibaos-hostctl /usr/bin/kibaos-session-control /usr/bin/kibad /usr/lib/chromiumos-ash/chrome >/dev/null"
   removable_media_check="runuser -u '${TEST_USER}' -- udisksctl status >/dev/null && systemctl is-active --quiet udisks2.service && systemctl is-active --quiet kibaos-host-bridge.service && test -d /run/media"
   if [[ "${REMOVABLE_AUTOMOUNT}" == "1" ]]; then
     removable_media_check+=" && pacman -Qo /usr/bin/udiskie >/dev/null && pgrep -u '${TEST_USER}' -x udiskie >/dev/null"

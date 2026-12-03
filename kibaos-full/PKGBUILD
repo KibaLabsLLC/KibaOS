@@ -2,7 +2,7 @@
 
 pkgname=kibaos-full
 pkgver=158.0.8115.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Complete KibaDE desktop environment meta package with local AI"
 arch=('any')
 url="https://kibaos.com"
@@ -10,5 +10,6 @@ license=('GPL')
 depends=(
     "kibaos>=${pkgver}"
     "kibaos-kai"
+    "kibad"
     'bluez'
 )

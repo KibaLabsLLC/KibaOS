@@ -115,7 +115,7 @@ fi
 
 export REPO_DIR="${staging}"
 export REPO_NAME
-export KIBAOS_PACKAGES="kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-wallpapers kibaos-boot kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai kibaos-android kibaos-webapp-shortcuts kibaos kibaos-full"
+export KIBAOS_PACKAGES="kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-wallpapers kibaos-boot kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai kibaos-android kibaos-webapp-shortcuts kibad kibaos kibaos-full"
 export KIBAOS_NODEPS_PACKAGES="${KIBAOS_PACKAGES}"
 export MAKEPKG_FLAGS="${MAKEPKG_FLAGS:---force --noconfirm --clean --config ${makepkg_config}}"
 if [[ -n "${GPGKEY:-}" ]]; then

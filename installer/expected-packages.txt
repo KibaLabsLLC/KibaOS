@@ -1,6 +1,7 @@
 kibaos
 kibaos-account-helper
 kibaos-kai
+kibad
 kibaos-android
 kibaos-full
 kibaos-greeter

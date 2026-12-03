@@ -1,0 +1,27 @@
+[Unit]
+Description=KibaD adaptive UI and telemetry daemon
+Documentation=https://github.com/KibaLabsLLC/KibaD
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kibad
+Restart=on-failure
+RestartSec=3
+Environment=RUST_LOG=info
+# A user unit: the model, the telemetry salt and the outbound log belong to the
+# person whose session this is, and the overlay, AT-SPI bus and input seat are
+# that session's, not the machine's. The installer puts the account in the
+# `input` group, which is what libinput needs to open the seat's devices.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+RestrictRealtime=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

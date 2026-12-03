@@ -15,7 +15,12 @@ KIBAOS_AUR_OUTPUT="$TMP/aur" KIBAOS_AUR_REF=v9.9.9 \
   "$ROOT/ci/export-aur-bundles.sh" >"$TMP/export.out"
 
 count=$(find "$TMP/aur" -mindepth 1 -maxdepth 1 -type d | wc -l)
-[[ $count -eq 16 ]] || fail "expected 16 AUR package directories, found $count"
+[[ $count -eq 17 ]] || fail "expected 17 AUR package directories, found $count"
+# kibaos-full names kibad, so the AUR export must carry the package too.
+[[ -f $TMP/aur/kibad/PKGBUILD ]] || fail 'kibad was not exported'
+grep -Fq 'KibaD::git+https://github.com/KibaLabsLLC/KibaD#commit=' "$TMP/aur/kibad/PKGBUILD" ||
+  fail 'kibad source is not the pinned upstream commit'
+grep -Fq 'kibad' "$TMP/aur/kibaos-full/PKGBUILD" || fail 'kibaos-full no longer names kibad'
 
 # The binary package is the release build, and its dependencies are the real
 # package's, read rather than copied.

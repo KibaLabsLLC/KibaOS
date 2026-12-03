@@ -36,13 +36,13 @@ ARCH_SNAPSHOT=$(<"$ROOT/pins/arch.snapshot")
 CI_PACKAGES=(
   kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power
   kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai
-  kibaos-android kibaos-webapp-shortcuts kibaos kibaos-full
+  kibaos-android kibaos-webapp-shortcuts kibad kibaos kibaos-full
 )
 # The subset that installs without chromiumos-ash in a repository. The
 # login and greeter packages depend on it, so their check() is what covers them.
 CI_INSTALLABLE=(
   kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power
-  kibaos-hardware kibaos-host-bridge
+  kibaos-hardware kibaos-host-bridge kibad
 )
 
 group() {

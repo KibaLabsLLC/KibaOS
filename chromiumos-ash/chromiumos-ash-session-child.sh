@@ -13,6 +13,8 @@ UDISKIE_PID=""
 X11_BRIDGE_PID=""
 KIBAOSFS_PID=""
 KIBAOSFS_UNIT=""
+KIBAD_PID=""
+KIBAD_UNIT=""
 EXO_SOCKET_NAME="${KIBAOS_EXO_SOCKET:-wayland-0}"
 EXO_SOCKET_TIMEOUT="${KIBAOS_EXO_SOCKET_TIMEOUT:-10}"
 
@@ -215,6 +217,13 @@ cleanup() {
     if [ -n "${KIBAOSFS_UNIT}" ]; then
         systemctl --user stop "${KIBAOSFS_UNIT}" 2>/dev/null || true
     fi
+    if [ -n "${KIBAD_PID}" ]; then
+        kill "${KIBAD_PID}" 2>/dev/null || true
+        wait "${KIBAD_PID}" 2>/dev/null || true
+    fi
+    if [ -n "${KIBAD_UNIT}" ]; then
+        systemctl --user stop "${KIBAD_UNIT}" 2>/dev/null || true
+    fi
 }
 trap cleanup EXIT INT TERM
 
@@ -269,6 +278,26 @@ if command -v kibaosfs >/dev/null 2>&1; then
         kibaosfs --port "${KIBAOS_FILES_PORT:-8902}" \
             >>"${KIBAOSFS_LOG}/kibaosfs.log" 2>&1 &
         KIBAOSFS_PID="$!"
+    fi
+fi
+
+# KibaOS: KibaD, the adaptive-UI and telemetry daemon. It needs this session's
+# Wayland display, accessibility bus and input seat, all of which exist by the
+# time this child runs. Its overlay is best-effort: KibaOS's Weston shell does
+# not advertise wlr-layer-shell, and KibaD logs that and keeps running for the
+# model and the consent-gated telemetry rather than exiting at startup. A
+# missing binary is not an error, and the unit is preferred for restarts and
+# the journal, with the direct fallback kibaosfs uses for a session without a
+# user manager.
+if command -v kibad >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1 && \
+            systemctl --user start kibad.service 2>/dev/null; then
+        KIBAD_UNIT="kibad.service"
+    else
+        KIBAD_LOG="${KIBAOS_LOG_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/kibaos}"
+        mkdir -p "${KIBAD_LOG}" 2>/dev/null || KIBAD_LOG="${TMPDIR:-/tmp}"
+        kibad >>"${KIBAD_LOG}/kibad.log" 2>&1 &
+        KIBAD_PID="$!"
     fi
 fi
 

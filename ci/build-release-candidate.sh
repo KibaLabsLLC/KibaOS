@@ -116,6 +116,7 @@ rsync -a --delete --exclude pkg --exclude src --exclude __pycache__ \
   "${REPO_ROOT}/kibaos-android" \
   "${REPO_ROOT}/kibaos-greeter" \
   "${REPO_ROOT}/kibaos-webapp-shortcuts" \
+  "${REPO_ROOT}/kibad" \
   "${REPO_ROOT}/kibaos" \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaosfs" \
