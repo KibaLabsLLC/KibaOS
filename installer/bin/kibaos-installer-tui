@@ -1986,6 +1986,11 @@ review_list() {
       index=$(( index + 1 ))
     done
   fi
+  # Not a question and not selectable here, but part of what will happen. The
+  # screen that changes it is the privacy page itself, one step back.
+  if [[ -n $TELEMETRY_CHOICE ]]; then
+    review_row no 'Telemetry' "$(telemetry_choice_label)" ink
+  fi
   tui_blank
   tui_wrap 'Nothing has been written to any disk yet.' ok
   # An answer file that was partly refused says so here, once, where the
@@ -3357,6 +3362,8 @@ screen_explain() {
       body='Answer the question and press enter. Going back keeps what you typed. Nothing is written to any disk while you are answering.' ;;
     keycheck)
       body='Type anything at all. It is not an answer and it is not saved. It is here so you can see where the keys are before you set a password you cannot see as you type.' ;;
+    telemetry)
+      body='This is where you choose whether KibaOS may send hardware and basic telemetry data. It never sends personal data. The page has to be read to the end before either choice can be made, and nothing is sent unless you choose Share.' ;;
     review)
       body='Every answer in one place. Move to a line and press enter to change that one thing. Press c when it all looks right.' ;;
     gate)
@@ -3682,6 +3689,229 @@ ask() {
 }
 
 # --------------------------------------------------------------------------
+# Telemetry consent
+# --------------------------------------------------------------------------
+#
+# The contract this writes for lives in the telemetry module: the OOBE is the
+# only writer of /etc/kibad/telemetry-consent.state, the record is written once
+# after an explicit choice, and a missing or malformed file means no
+# collection at all.
+#
+# The choice is made here but written into the target by the engine, because
+# this is a live session and the installed system does not exist yet. What
+# crosses the boundary is the exact file the choice produced, timestamp and
+# all, rather than a flag the engine turns into a second record later.
+TELEMETRY_CHOICE=
+TELEMETRY_ERROR=
+
+KIBAOS_TELEMETRY_TITLE='Help improve KibaOS?'
+KIBAOS_TELEMETRY_INTRO='KibaOS can send a small telemetry report to Kiba Labs. It sends hardware and basic telemetry data. It never sends personal data. Nothing is sent unless you choose to share it.'
+KIBAOS_TELEMETRY_SENT_HEADING='What is sent'
+KIBAOS_TELEMETRY_SENT='A hardware inventory: the processor, graphics card and motherboard in this computer, and the USB and PCI devices connected to it. Basic telemetry comes with it: the KibaOS version, and whether the install finished.'
+KIBAOS_TELEMETRY_NEVER_HEADING='What is never sent'
+KIBAOS_TELEMETRY_NEVER='Personal data. Not your files or their names, not what you type, not your browsing history, not your account details or email address, not your location, and not the serial numbers of your devices.'
+KIBAOS_TELEMETRY_RECORD='Your choice is recorded on this computer at /etc/kibad/telemetry-consent.state. KibaOS works the same either way.'
+KIBAOS_TELEMETRY_SHARE_LABEL='Share hardware details'
+KIBAOS_TELEMETRY_DECLINE_LABEL="Don't send my data"
+
+# Where the record is written before the engine copies it into the target.
+# A test or a caller can name a path, and otherwise it lives beside the other
+# installer state on the runtime filesystem.
+telemetry_consent_path() {
+  if [[ -n ${KIBAOS_TELEMETRY_CONSENT_FILE:-} ]]; then
+    printf '%s' "$KIBAOS_TELEMETRY_CONSENT_FILE"
+    return 0
+  fi
+  [[ -n ${SECRET_DIR:-} ]] || return 1
+  printf '%s/telemetry-consent.state' "$SECRET_DIR"
+}
+
+# Record the answer as the consent file itself, with the time it was given.
+# The write comes first and the variable second: a choice that could not be
+# written down is not a choice, and leaving TELEMETRY_CHOICE unset keeps the
+# engine on the no-consent path.
+telemetry_set_choice() {
+  local choice=$1 path agreed=false scope=false
+  case $choice in
+    share)   agreed=true; scope=true ;;
+    decline) ;;
+    *) return 1 ;;
+  esac
+  path=$(telemetry_consent_path) || {
+    TELEMETRY_ERROR='This computer cannot record a choice right now.'
+    return 1
+  }
+  install -d -m 0700 "$(dirname "$path")" 2>/dev/null || true
+  if ! printf '{"version":1,"agreed":%s,"scopes":{"device_inventory":%s},"recorded_at":"%s"}\n' \
+      "$agreed" "$scope" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$path" 2>/dev/null ||
+     ! chmod 0644 -- "$path" 2>/dev/null; then
+    TELEMETRY_ERROR='This computer cannot record a choice right now.'
+    rm -f -- "$path" 2>/dev/null || true
+    return 1
+  fi
+  TELEMETRY_CHOICE=$choice
+  TELEMETRY_ERROR=
+  return 0
+}
+
+telemetry_choice_label() {
+  case $TELEMETRY_CHOICE in
+    share)   printf '%s' "$KIBAOS_TELEMETRY_SHARE_LABEL" ;;
+    decline) printf '%s' "$KIBAOS_TELEMETRY_DECLINE_LABEL" ;;
+    *)       printf 'No choice yet' ;;
+  esac
+}
+
+# The disclosure, wrapped for the frame that is about to draw it. Kept as
+# lines rather than re-wrapped at draw time so the amount to scroll is known
+# before the first key is read, which is what the gate at the bottom of the
+# screen depends on.
+TUI_TELEMETRY_LINES=()
+TUI_TELEMETRY_TOKENS=()
+
+_telemetry_paragraph() {
+  local text=$1 token=${2:-ink} width line='' word
+  local -a words=()
+  width=$(( KIBAOS_TUI_INNER - 4 ))
+  (( width >= 20 )) || width=20
+  read -r -a words <<<"$text"
+  for word in "${words[@]}"; do
+    while (( ${#word} > width )); do
+      if [[ -n $line ]]; then
+        TUI_TELEMETRY_LINES+=("$line")
+        TUI_TELEMETRY_TOKENS+=("$token")
+        line=''
+      fi
+      TUI_TELEMETRY_LINES+=("${word:0:width}")
+      TUI_TELEMETRY_TOKENS+=("$token")
+      word=${word:width}
+    done
+    [[ -n $word ]] || continue
+    if [[ -z $line ]]; then
+      line=$word
+    elif (( ${#line} + 1 + ${#word} <= width )); then
+      line+=" $word"
+    else
+      TUI_TELEMETRY_LINES+=("$line")
+      TUI_TELEMETRY_TOKENS+=("$token")
+      line=$word
+    fi
+  done
+  [[ -z $line ]] || {
+    TUI_TELEMETRY_LINES+=("$line")
+    TUI_TELEMETRY_TOKENS+=("$token")
+  }
+}
+
+telemetry_build_lines() {
+  TUI_TELEMETRY_LINES=()
+  TUI_TELEMETRY_TOKENS=()
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_INTRO" ink
+  TUI_TELEMETRY_LINES+=('')
+  TUI_TELEMETRY_TOKENS+=(ink)
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_SENT_HEADING" accent
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_SENT" ink
+  TUI_TELEMETRY_LINES+=('')
+  TUI_TELEMETRY_TOKENS+=(ink)
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_NEVER_HEADING" accent
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_NEVER" ink
+  TUI_TELEMETRY_LINES+=('')
+  TUI_TELEMETRY_TOKENS+=(ink)
+  _telemetry_paragraph "$KIBAOS_TELEMETRY_RECORD" dim
+}
+
+telemetry_visible_rows() {
+  local rows=$(( KIBAOS_TUI_HEIGHT - 8 ))
+  (( rows >= 4 )) || rows=4
+  printf '%s' "$rows"
+}
+
+telemetry_max_scroll() {
+  local rows total
+  telemetry_build_lines
+  rows=$(telemetry_visible_rows)
+  total=${#TUI_TELEMETRY_LINES[@]}
+  if (( total > rows )); then printf '%s' $(( total - rows )); else printf '0'; fi
+}
+
+screen_telemetry() {
+  local offset=${1:-0} rows max total i end hint
+  local CURRENT_SCREEN=telemetry
+  telemetry_build_lines
+  rows=$(telemetry_visible_rows)
+  total=${#TUI_TELEMETRY_LINES[@]}
+  max=$(( total > rows ? total - rows : 0 ))
+  (( offset >= 0 )) || offset=0
+  (( offset <= max )) || offset=$max
+  tui_clear
+  tui_header 'Privacy'
+  tui_blank
+  tui_wrap "$KIBAOS_TELEMETRY_TITLE" accent
+  tui_blank
+  end=$(( offset + rows ))
+  (( end <= total )) || end=$total
+  for (( i = offset; i < end; i++ )); do
+    if [[ -z ${TUI_TELEMETRY_LINES[i]} ]]; then
+      tui_blank
+    else
+      tui_wrap "${TUI_TELEMETRY_LINES[i]}" "${TUI_TELEMETRY_TOKENS[i]:-ink}"
+    fi
+  done
+  tui_blank
+  if [[ -n $TELEMETRY_ERROR ]]; then
+    tui_wrap "$TELEMETRY_ERROR" warn
+  elif (( offset >= max )); then
+    if [[ -n $TELEMETRY_CHOICE ]]; then
+      hint="Chosen: $(telemetry_choice_label)."
+    else
+      hint='Choose one. Nothing is sent unless you choose Share.'
+    fi
+    tui_wrap "$hint" dim
+  else
+    tui_wrap 'Scroll to the end with the down arrow to make your choice.' dim
+  fi
+  if (( offset >= max )); then
+    tui_footer "s  $KIBAOS_TELEMETRY_SHARE_LABEL   d  $KIBAOS_TELEMETRY_DECLINE_LABEL" 'esc  back'
+  else
+    tui_footer 'up  scroll    down  scroll' 'esc  back'
+  fi
+}
+
+# The screen itself. Neither choice exists until the last line has been on
+# the glass, which is the whole reason this is a screen and not a question.
+run_telemetry() {
+  local offset=0 key max
+  local CURRENT_SCREEN=telemetry
+  telemetry_build_lines
+  max=$(telemetry_max_scroll)
+  TELEMETRY_ERROR=
+  while true; do
+    (( offset <= max )) || offset=$max
+    screen_telemetry "$offset"
+    key=$(read_key) || return 1
+    case $key in
+      up)   (( offset <= 0 )) || offset=$(( offset - 1 )) ;;
+      down) (( offset >= max )) || offset=$(( offset + 1 )) ;;
+      s|S)
+        if (( offset >= max )); then
+          telemetry_set_choice share && return 0
+        else
+          tui_bell 1
+        fi
+        ;;
+      d|D)
+        if (( offset >= max )); then
+          telemetry_set_choice decline && return 0
+        else
+          tui_bell 1
+        fi
+        ;;
+      esc) return 1 ;;
+    esac
+  done
+}
+
+# --------------------------------------------------------------------------
 # Engine invocation
 # --------------------------------------------------------------------------
 
@@ -3703,7 +3933,7 @@ write_secret() {
 # engine requires `--arch-snapshot`, and a user who never opened the advanced
 # section has still, in effect, accepted the image's snapshot date.
 build_engine_args() {
-  local id flag value bundle_dir repo_key fingerprint_file repo_fingerprint
+  local id flag value bundle_dir repo_key fingerprint_file repo_fingerprint telemetry_file
   ENGINE_ARGS=()
   for id in "${KIBAOS_QUESTION_IDS[@]}"; do
     flag=$(kibaos_question_field "$id" flag)
@@ -3740,6 +3970,15 @@ build_engine_args() {
   # Whatever accessibility was asked for, on the way to the installed system.
   access_engine_args
   (( ${#ACCESS_ARGS[@]} == 0 )) || ENGINE_ARGS+=("${ACCESS_ARGS[@]}")
+
+  # The consent record travels as the exact file the choice produced. There is
+  # no flag when nobody made a choice, which the telemetry module reads as no
+  # consent, rather than a default that grants it.
+  if [[ -n $TELEMETRY_CHOICE ]]; then
+    telemetry_file=$(telemetry_consent_path) || telemetry_file=
+    [[ -z $telemetry_file || ! -f $telemetry_file ]] ||
+      ENGINE_ARGS+=(--telemetry-consent-file "$telemetry_file")
+  fi
 
   bundle_dir=${KIBAOS_BUNDLE_DIR:-/opt/kibaos/repo}
   ENGINE_ARGS+=(--bundle-dir "$bundle_dir")
@@ -5685,7 +5924,13 @@ main_flow() {
         rc=0
         run_questions "$entry" || rc=$?
         entry=0
-        if (( rc == 0 )); then state=account; else state=network; fi
+        if (( rc == 0 )); then state=telemetry; else state=network; fi
+        ;;
+
+      telemetry)
+        rc=0
+        run_telemetry || rc=$?
+        if (( rc == 0 )); then state=account; else entry=-1; state=questions; fi
         ;;
 
       account)
@@ -5707,9 +5952,9 @@ main_flow() {
         if (( rc == 0 )); then
           state=prepare
         else
-          # `esc back` from the review screen reopens the last question.
-          entry=-1
-          state=questions
+          # `esc back` from the review screen reopens the step before it,
+          # which is the privacy decision.
+          state=telemetry
         fi
         ;;
 
@@ -5806,7 +6051,7 @@ fi
 
 RENDERABLE=(welcome fallback network wifi-saved wifi-password wifi-hidden-name
   wifi-hidden-security network-check wifi-forget
-  account review gate progress game 2048 failure 'done' cancelled
+  telemetry account review gate progress game 2048 failure 'done' cancelled
   access keycheck explain help watch ttt life picker lights fifteen mines nono
   type credits
   question-target question-hostname question-username question-password
@@ -5929,6 +6174,7 @@ if [[ -n $RENDER_ONLY ]]; then
     account)   screen_account "${KIBAOS_RENDER_ACCOUNT_STAGE:-email}" \
                  "${KIBAOS_ACCOUNT_EMAIL:-alex@example.com}" \
                  "${KIBAOS_RENDER_BUFFER:-}" "${KIBAOS_RENDER_ERROR:-}" ;;
+    telemetry) screen_telemetry "${KIBAOS_RENDER_TELEMETRY_SCROLL:-0}" ;;
     review)    screen_review "${KIBAOS_RENDER_REVIEW_ROW:-0}" ;;
     gate)      screen_gate "${KIBAOS_RENDER_TYPED:-$(kibaos_confirmation_token \
                  "${ANSWERS[target]}" "${ANSWERS[layout]:-wipe}")}" ;;

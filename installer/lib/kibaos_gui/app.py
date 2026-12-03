@@ -2017,7 +2017,9 @@ class InstallerWindow(Adw.ApplicationWindow):
             # An empty label still takes its line, and a page that has nothing
             # more to say should not leave a gap where the sentence would be.
             box.append(label(page.subtitle, "m3-body-medium", css="dim-label"))
-        if page.name == "readiness":
+        if page.name == "telemetry":
+            self._build_telemetry(box)
+        elif page.name == "readiness":
             self._build_readiness(box)
         elif page.name == "network":
             self._build_network(box)
@@ -2039,6 +2041,161 @@ class InstallerWindow(Adw.ApplicationWindow):
             if page.name == "account":
                 self._build_account_card(box)
         return page_shell(box, F.PAGE_WIDTHS.get(page.name, PROSE_WIDTH))
+
+    # -- telemetry consent -------------------------------------------------
+
+    def _build_telemetry(self, box: Gtk.Box) -> None:
+        """The consent page, read to the end before either choice appears.
+
+        The disclosure comes from the model, which is the text installer's
+        copy, so the two front ends cannot say different things about what
+        leaves the machine. The choices are insensitive until the text has
+        been scrolled to its end, and the page cannot be left without one.
+        That is the difference between a notice somebody clicks past and a
+        decision somebody made.
+
+        Not a manifest question. The engine receives the consent record this
+        page produces, not a value it later turns into a record, because the
+        record carries the moment the choice was made.
+        """
+        try:
+            reply = self.model.call("telemetry")
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        self.telemetry_copy = reply
+        self.telemetry_choice = str(reply.get("choice") or "")
+        self.telemetry_read = False
+        self.telemetry_error = ""
+
+        # A window of its own inside the page's own scroller. The disclosure
+        # is long enough that its end is genuinely off screen on a 768 pixel
+        # display, which is what makes "read to the end" mean something.
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_overlay_scrolling(False)
+        scroller.set_min_content_height(260)
+        scroller.set_max_content_height(300)
+        # Keyboard users reach the disclosure and the end of it the same way
+        # everybody else does: focus it and scroll. A gate that only a mouse
+        # wheel can open is not a gate, it is a wall.
+        scroller.set_focusable(True)
+        content = column(10)
+        content.set_margin_end(12)
+        content.append(label(str(reply.get("intro", "")), "m3-body-medium"))
+        content.append(label(str(reply.get("sent_heading", "")), "m3-title-small"))
+        content.append(label(str(reply.get("sent", "")), "m3-body-medium"))
+        content.append(label(str(reply.get("never_heading", "")), "m3-title-small"))
+        content.append(label(str(reply.get("never", "")), "m3-body-medium"))
+        content.append(label(str(reply.get("record", "")), "m3-body-small",
+                              css="dim-label"))
+        scroller.set_child(content)
+        A.described(scroller, "Telemetry disclosure",
+                    "Scroll to the end to make your choice.")
+        box.append(scroller)
+
+        choice = row(12)
+        share = Gtk.Button(label=str(reply.get("share_label", "")))
+        share.add_css_class("pill")
+        share.add_css_class("suggested-action")
+        share.set_sensitive(False)
+        share.connect("clicked", lambda *_: self._telemetry_choose("share"))
+        decline = Gtk.Button(label=str(reply.get("decline_label", "")))
+        decline.add_css_class("pill")
+        decline.set_sensitive(False)
+        decline.connect("clicked", lambda *_: self._telemetry_choose("decline"))
+        choice.append(share)
+        choice.append(decline)
+        box.append(choice)
+
+        status = label("", "m3-body-small", css="dim-label")
+        box.append(status)
+
+        self.widgets["telemetry.share"] = share
+        self.widgets["telemetry.decline"] = decline
+        self.widgets["telemetry.status"] = status
+        self.widgets["telemetry.scroller"] = scroller
+        adjustment = scroller.get_vadjustment()
+        self.widgets["telemetry.adjustment"] = adjustment
+        # Both signals: `changed` is what fires when the widget is first
+        # allocated and the page size learns how tall the disclosure is, and
+        # `value-changed` is what fires when somebody scrolls.
+        adjustment.connect("changed", self._telemetry_scrolled)
+        adjustment.connect("value-changed", self._telemetry_scrolled)
+        self._refresh_telemetry_controls()
+
+    def _telemetry_at_end(self) -> bool:
+        """Whether the last line of the disclosure has been on screen.
+
+        False until the adjustment has a real page size. An unallocated
+        scroller has an upper and a page size of zero, and treating that as
+        "it all fits" would hand out both choices before the page was drawn.
+        """
+        adjustment = self.widgets.get("telemetry.adjustment")
+        if adjustment is None:
+            return True
+        upper = adjustment.get_upper()
+        page = adjustment.get_page_size()
+        if upper <= 0 or page <= 0:
+            return False
+        return adjustment.get_value() + page >= upper - 2
+
+    def _telemetry_scrolled(self, *_args) -> None:
+        if self._telemetry_at_end():
+            self.telemetry_read = True
+        self._refresh_telemetry_controls()
+
+    def _refresh_telemetry_controls(self) -> None:
+        sensitive = bool(getattr(self, "telemetry_read", False))
+        for key in ("telemetry.share", "telemetry.decline"):
+            widget = self.widgets.get(key)
+            if widget is not None:
+                widget.set_sensitive(sensitive)
+        status = self.widgets.get("telemetry.status")
+        if status is None:
+            return
+        error = str(getattr(self, "telemetry_error", ""))
+        choice = str(getattr(self, "telemetry_choice", ""))
+        if error:
+            status.set_label(error)
+        elif choice:
+            chosen = str(getattr(self, "telemetry_copy", {}).get("choice_label") or choice)
+            status.set_label(f"Chosen: {chosen}.")
+        elif sensitive:
+            status.set_label("Choose one. Nothing is sent unless you choose Share.")
+        else:
+            status.set_label("Scroll to the end to make your choice.")
+
+    def _refresh_telemetry(self) -> None:
+        # Blocked until the answer is known, so a bridge failure cannot leave
+        # the page looking passable.
+        self.forward_blocked = True
+        try:
+            reply = self.model.call("telemetry")
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        self.telemetry_copy = reply
+        self.telemetry_choice = str(reply.get("choice") or "")
+        if self._telemetry_at_end():
+            self.telemetry_read = True
+        self._refresh_telemetry_controls()
+        # The way forward is the answer itself. A page that can be walked past
+        # without one is a notice, not a choice.
+        self.forward_blocked = not self.telemetry_choice
+
+    def _telemetry_choose(self, choice: str) -> None:
+        try:
+            reply = self.model.call("telemetry-set", choice)
+        except BridgeError as exc:
+            self._fatal(str(exc))
+            return
+        if not reply.get("ok"):
+            self.telemetry_error = str(reply.get("error", "That choice could not be recorded."))
+            self._refresh_telemetry_controls()
+            return
+        self.telemetry_error = ""
+        self.refresh()
 
     # -- the KibaOS account ------------------------------------------------
 
@@ -3047,6 +3204,22 @@ class InstallerWindow(Adw.ApplicationWindow):
                 item.set_activatable(True)
                 item.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
                 item.connect("activated", self._on_review_row, page.name)
+            self._add_row("review", group, item)
+        # The consent decision is not one of the answers above, but it is part
+        # of what will happen. Reopening it is the privacy page itself.
+        try:
+            telemetry = self.model.call("telemetry")
+        except BridgeError:
+            telemetry = {}
+        choice = str(telemetry.get("choice") or "")
+        if choice:
+            item = Adw.ActionRow(
+                title=F.TELEMETRY_SHORT,
+                subtitle=str(telemetry.get("choice_label") or choice))
+            item.set_subtitle_lines(0)
+            item.set_activatable(True)
+            item.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            item.connect("activated", self._on_review_row, "telemetry")
             self._add_row("review", group, item)
 
     def _review_value(self, question: str, value: str) -> str:
@@ -4348,7 +4521,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         GLib.idle_add(self._focus_first)
 
     def _refresh_page(self, page: F.Page) -> None:
-        if page.name == "readiness":
+        if page.name == "telemetry":
+            self._refresh_telemetry()
+        elif page.name == "readiness":
             self._refresh_readiness()
         elif page.name == "network":
             self._refresh_network()
@@ -4610,6 +4785,12 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.play_swoop()
         try:
             if state == "pages":
+                # The Continue button is insensitive while a page blocks, but
+                # Alt+Right reaches this method directly. A keyboard shortcut
+                # must not be a quieter way past the privacy decision than the
+                # button it stands in for.
+                if self.forward_blocked:
+                    return
                 if not self._collect_page(F.PAGES_BY_NAME[self.flow.current_page]):
                     return
                 self.flow.forward()

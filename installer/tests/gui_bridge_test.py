@@ -1144,6 +1144,52 @@ with session(
     )
 
 
+# ---------------------------------------------------------------------------
+# The privacy decision
+# ---------------------------------------------------------------------------
+#
+# The page's copy and its record both come from the text installer's module,
+# so the two front ends cannot describe different data. What the record has to
+# be is the shape the telemetry module parses, and a choice has to exist
+# before the page can be left.
+CONSENT = os.path.join(TMP, "telemetry-consent.state")
+if os.path.exists(CONSENT):
+    os.remove(CONSENT)
+with session(KIBAOS_TELEMETRY_CONSENT_FILE=CONSENT) as model:
+    info = model.call("telemetry")
+    check(bool(info.get("ok")), "the privacy page's copy could not be read")
+    check("hardware and basic telemetry data" in str(info.get("intro", "")),
+          "the disclosure does not say what is sent")
+    check("Personal data" in str(info.get("never", "")),
+          "the disclosure does not say that personal data is never sent")
+    equal(info.get("choice"), "", "a consent choice existed before anybody chose")
+    check(not info.get("recorded"), "a consent record existed before anybody chose")
+
+    reply = model.call("telemetry-set", "decline")
+    check(bool(reply.get("ok")), f"declining was refused: {reply.get('error')}")
+    after = model.call("telemetry")
+    equal(after.get("choice"), "decline", "the decline was not recorded")
+    equal(after.get("choice_label"), "Don't send my data",
+          "the decline's label is not the one the page offered")
+    check(bool(after.get("recorded")), "declining wrote no consent record")
+    record = json.load(open(CONSENT, encoding="utf-8"))
+    equal(record["version"], 1, "the consent record has the wrong version")
+    equal(record["agreed"], False, "a decline recorded agreement")
+    equal(record["scopes"], {"device_inventory": False},
+          "a decline recorded a scope")
+
+    reply = model.call("telemetry-set", "share")
+    check(bool(reply.get("ok")), f"sharing was refused: {reply.get('error')}")
+    after = model.call("telemetry")
+    equal(after.get("choice"), "share", "the share choice was not recorded")
+    record = json.load(open(CONSENT, encoding="utf-8"))
+    equal(record["agreed"], True, "sharing did not record agreement")
+    equal(record["scopes"], {"device_inventory": True},
+          "sharing did not record the hardware scope")
+
+    reply = model.call("telemetry-set", "maybe")
+    check(not reply.get("ok"), "an unknown consent choice was accepted")
+
 if FAILURES:
     for failure in FAILURES:
         print(f"test-gui-bridge: {failure}", file=sys.stderr)

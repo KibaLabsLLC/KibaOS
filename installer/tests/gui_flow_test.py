@@ -72,6 +72,12 @@ check(F.page_for_question("nonexistent") is None, "an unknown question found a p
 optional = [page.name for page in F.PAGES if page.optional]
 equal(optional, ["advanced"], "the set of optional pages changed")
 
+# The privacy decision is the last step before the review, and it is not a
+# manifest question: the record the engine receives is the file the page
+# produced, so there is no answer for the manifest to validate.
+equal(F.PAGE_ORDER[-1], "telemetry", "the privacy page is not the last step before review")
+equal(F.PAGES[-1].questions, (), "the privacy page claims to ask a manifest question")
+
 
 # -- reachability ------------------------------------------------------------
 
@@ -141,7 +147,7 @@ equal(nav.state, F.REVIEW, "walking the pages did not reach review")
 equal(nav.forward_label(), "Continue", "the review screen's button is mislabelled")
 nav.back()
 equal(nav.state, "pages", "back from review left the pages")
-equal(nav.current_page, F.PAGES[-2].name, "back from review did not reopen the last page")
+equal(nav.current_page, F.PAGES[-1].name, "back from review did not reopen the last page")
 
 nav.state = F.GATE
 equal(nav.back_action(), "back", "the erase gate does not offer a way back")

@@ -140,6 +140,11 @@ WALLPAPER=auto
 DISPLAY_SCALE=auto
 APPS=none
 AUTO_SNAPSHOTS=no
+#: The consent record the installer's privacy page produced, when it asked.
+#: Empty means nobody was asked, which the telemetry module reads as no
+#: consent. It is deliberately not a default answer: an unattended install
+#: cannot agree on somebody's behalf.
+TELEMETRY_CONSENT_FILE=
 SWAP_SIZE=auto
 LAYOUT=wipe
 SECURE_BOOT_KEY_FILE=${KIBAOS_SECURE_BOOT_KEY:-}
@@ -321,6 +326,9 @@ The desktop:
                                system has, such as quiet-rainleaves
   --apps LIST                  none (default), or a comma list of firefox,
                                vscode, flatpak, waydroid and devtools
+  --telemetry-consent-file FILE
+                               Consent record written by the installer's
+                               privacy page. Omit when nobody was asked.
   --secure-boot-key FILE       PEM private key for an already-enrolled Secure Boot db key
   --secure-boot-cert FILE      PEM certificate matching --secure-boot-key
   --secure-boot-enroll MODE    manual (default) or if-safe for setup-mode enrollment
@@ -1183,6 +1191,7 @@ while (($#)); do
     --wallpaper) WALLPAPER=${2:?}; shift 2 ;;
     --apps) APPS=${2:?}; shift 2 ;;
     --auto-snapshots) AUTO_SNAPSHOTS=${2:?}; shift 2 ;;
+    --telemetry-consent-file) TELEMETRY_CONSENT_FILE=${2:?}; shift 2 ;;
     --secure-boot-key) SECURE_BOOT_KEY_FILE=${2:?}; shift 2 ;;
     --secure-boot-cert) SECURE_BOOT_CERT_FILE=${2:?}; shift 2 ;;
     --secure-boot-enroll) SECURE_BOOT_ENROLL=${2:?}; shift 2 ;;
@@ -1291,6 +1300,26 @@ esac
     die '--secure-boot-key and --secure-boot-cert must be provided together'
   secure_boot_validate_material
 }
+# The telemetry consent record, checked for the exact shape the telemetry
+# module parses before it is copied into the installed system. A record that
+# does not carry both halves of one decision is refused rather than installed
+# half understood, and a missing file is not consent either.
+if [[ -n $TELEMETRY_CONSENT_FILE ]]; then
+  [[ -f $TELEMETRY_CONSENT_FILE && -r $TELEMETRY_CONSENT_FILE ]] || \
+    die "telemetry consent record is not readable: $TELEMETRY_CONSENT_FILE"
+  [[ -z $(find "$TELEMETRY_CONSENT_FILE" -maxdepth 0 -perm /022 -print -quit) ]] || \
+    die 'telemetry consent record must not be group/world writable'
+  grep -Eq '^\{"version":1,"agreed":(true|false),"scopes":\{"device_inventory":(true|false)\},"recorded_at":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"\}$' \
+    "$TELEMETRY_CONSENT_FILE" || \
+    die 'telemetry consent record is not a version 1 KibaOS consent record'
+  if grep -Fq '"agreed":true' "$TELEMETRY_CONSENT_FILE"; then
+    grep -Fq '"device_inventory":true' "$TELEMETRY_CONSENT_FILE" || \
+      die 'telemetry consent record declines one scope and grants another'
+  else
+    grep -Fq '"device_inventory":false' "$TELEMETRY_CONSENT_FILE" || \
+      die 'telemetry consent record declines one scope and grants another'
+  fi
+fi
 [[ $SWAP != zram || $SWAP_SIZE != hibernate ]] || \
   die 'zram swap lives in memory, so it cannot be used for hibernation'
 [[ $FILESYSTEM != xfs || $SWAP_SIZE != hibernate ]] || \
@@ -1907,6 +1936,27 @@ write_target_file /etc/locale.conf 0644 "LANG=$LOCALE\n"
 # prevent, and the cost of the redundant one is a file.
 write_target_file /etc/kibaos-install/accessibility 0644 \
   "screen_reader=$SCREEN_READER\nbraille=$BRAILLE\ncontrast=$CONTRAST\ntext_scale=$TEXT_SCALE\nspacing=$SPACING\ntypeface=$TYPEFACE\nreduce_motion=$REDUCE_MOTION\ncursor_size=$CURSOR_SIZE\n"
+
+# The telemetry consent the privacy page recorded, byte for byte and with the
+# moment it was given. Copied rather than rebuilt so the timestamp is the
+# user's decision and not the end of the install, and left absent when nobody
+# was asked so the telemetry module's fail-closed rule does what it says.
+#
+# 0644 and root's, which is what the module requires: it reads the file only
+# when it is root owned and not group or world writable. /etc/kibad is the
+# path Switchboard writes if somebody changes their mind later.
+if [[ -n $TELEMETRY_CONSENT_FILE ]]; then
+  if [[ $MODE == execute ]]; then
+    run install -D -m 0644 -- "$TELEMETRY_CONSENT_FILE" \
+      "$MOUNTPOINT/etc/kibad/telemetry-consent.state"
+  else
+    printf ' + install telemetry consent record at %q mode=0644\n' \
+      "$MOUNTPOINT/etc/kibad/telemetry-consent.state"
+  fi
+  log 'telemetry consent recorded for the installed system'
+else
+  log 'no telemetry consent was recorded, so no hardware data will be collected'
+fi
 
 # What this install was, left where somebody can read it later.
 #

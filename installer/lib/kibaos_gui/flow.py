@@ -93,6 +93,18 @@ PAGES: tuple[Page, ...] = (
                    "snapshot", "repo_url"),
         optional=True,
     ),
+    # The last decision before the review, and not a manifest question: what
+    # the engine receives is the consent record the page produced, not a value
+    # it turns into one. The disclosure and the gate that has to be read
+    # before either choice is made live in the page itself.
+    Page(
+        name="telemetry",
+        title="Help improve KibaOS?",
+        subtitle=(
+            "KibaOS can send hardware and basic telemetry data. It never sends "
+            "personal data, and nothing is sent unless you choose to share it."
+        ),
+    ),
 )
 
 PAGES_BY_NAME: dict[str, Page] = {page.name: page for page in PAGES}
@@ -462,6 +474,9 @@ STORAGE_SUBTITLE = "The defaults are what KibaOS is built for."
 
 REVIEW_TITLE = "Here is what will happen"
 REVIEW_ASSURANCE = "Nothing has been written to any disk yet."
+#: The review row for the consent decision. Short because every other row in
+#: that group is a one-word column heading.
+TELEMETRY_SHORT = "Telemetry"
 
 GATE_TITLE = "Confirm erase"
 GATE_BODY = (

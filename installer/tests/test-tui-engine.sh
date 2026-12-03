@@ -155,7 +155,11 @@ answers() {
   script_secret "$PASSWORD"
   echo enter                       # encrypt: yes
   script_secret "$PASSPHRASE"
-  # The KibaOS account step, which follows the questions and precedes the
+  # The privacy page, which follows the questions. Read it to the end, then
+  # decline. The extras are harmless once the page is at its last line.
+  for _ in $(seq 1 60); do echo down; done
+  echo d
+  # The KibaOS account step, which follows the privacy page and precedes the
   # review. Enter on an empty address is how a flow walks past it, which is
   # the same gesture the footer offers, and no scenario below wants an
   # account: the exchange has its own test against a stub of the service.
@@ -227,6 +231,12 @@ tail -1 "$calls" | grep -Fq -- '--arch-snapshot 2026/07/12' ||
 tail -1 "$calls" | grep -Fq -- '--encrypt' || fail 'encryption was requested but not passed'
 tail -1 "$calls" | grep -Fq -- '--allow-unsigned' ||
   fail 'the image repository policy was not passed to the engine'
+# The privacy page's answer reaches the engine as the record itself, not as a
+# flag it turns into one later.
+tail -1 "$calls" | grep -Fq -- '--telemetry-consent-file' ||
+  fail 'the privacy decision was not passed to the engine'
+head -1 "$calls" | grep -Fq -- '--telemetry-consent-file' ||
+  fail 'the dry run did not carry the privacy decision'
 
 # The finished screen must actually be reached.
 grep -Fq 'KibaOS is installed' "$TMP/out.happy" || fail 'the finished screen was never shown'

@@ -42,6 +42,13 @@ export KIBAOS_KBD_MODEL_MAP="$TMP/kbd-model-map"
 printf '%s\n' "\$6\$audit\$not-a-plaintext-password" >"$TMP/password.hash"
 printf '%s\n' 'audit-passphrase' >"$TMP/luks.passphrase"
 chmod 0600 "$TMP/password.hash" "$TMP/luks.passphrase"
+# A consent record of the shape the installer writes after its privacy page.
+# The engine copies it into the target rather than rebuilding it, so this is
+# also the fixture that proves the timestamp survives the trip.
+printf '%s\n' \
+  '{"version":1,"agreed":false,"scopes":{"device_inventory":false},"recorded_at":"2026-01-01T00:00:00Z"}' \
+  >"$TMP/consent.state"
+chmod 0644 "$TMP/consent.state"
 export KIBAOS_JOURNAL_PATH="$TMP/journal.jsonl" KIBAOS_JOURNAL_RAW="$TMP/install.log"
 # Whatever machine runs the test, the install it plans is for a machine with
 # no special hardware, unless a case says otherwise.
@@ -56,6 +63,7 @@ common=(
   --bundle-dir "$TMP/repo"
   --package-lock "$TMP/packages.lock"
   --allow-unsigned
+  --telemetry-consent-file "$TMP/consent.state"
   --dry-run
 )
 
@@ -117,6 +125,10 @@ grep -Fq -- 'journal_message=${message:0:256}' "$ROOT/installer/bin/kibaos-insta
 grep -Fq -- 'Everything above this line is reversible: the disk has not been touched' \
   "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'private keys excluded' "$TMP/plain.out"
+# The privacy page's decision reaches the installed system at the path the
+# telemetry module reads, and an install that was never asked writes none.
+grep -Fq -- '/etc/kibad/telemetry-consent.state' "$TMP/plain.out"
+grep -Fq -- 'mode=0644' "$TMP/plain.out"
 
 # --- the first boot check, which is the other half of a promise -------------
 #
@@ -520,5 +532,22 @@ refuses '--swap-size must be auto, hibernate, or a size like 8G' --swap-size hug
 refuses '--layout must be wipe or alongside' --layout resize
 refuses 'zram swap lives in memory' --swap zram --swap-size hibernate
 refuses 'which xfs does not provide' --filesystem xfs --swap file --swap-size hibernate
+
+# A consent record has to be one whole decision. An agreement to one scope and
+# a refusal of another is not a record this product can produce, so it is
+# refused rather than copied into the installed system half understood.
+printf '%s\n' \
+  '{"version":1,"agreed":true,"scopes":{"device_inventory":false},"recorded_at":"2026-01-01T00:00:00Z"}' \
+  >"$TMP/consent-mixed.state"
+chmod 0644 "$TMP/consent-mixed.state"
+refuses 'telemetry consent record declines one scope and grants another' \
+  --telemetry-consent-file "$TMP/consent-mixed.state"
+printf '%s\n' '{"agreed":true}' >"$TMP/consent-malformed.state"
+chmod 0644 "$TMP/consent-malformed.state"
+refuses 'not a version 1 KibaOS consent record' \
+  --telemetry-consent-file "$TMP/consent-malformed.state"
+chmod 0666 "$TMP/consent-malformed.state"
+refuses 'must not be group/world writable' \
+  --telemetry-consent-file "$TMP/consent-malformed.state"
 
 echo 'installer dry-run test: PASS'

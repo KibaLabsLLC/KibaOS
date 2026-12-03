@@ -1120,6 +1120,46 @@ gb_export() {
 }
 
 # --------------------------------------------------------------------------
+# Telemetry consent
+# --------------------------------------------------------------------------
+#
+# The disclosure and the wording on both choices are the text installer's, so
+# the two front ends cannot describe different data or different scopes. What
+# the renderer receives is the text it draws and the choice it has recorded.
+# The record itself is written by the same function the text screen calls.
+
+gb_telemetry() {
+  local out recorded=false consent
+  consent=$(telemetry_consent_path 2>/dev/null || true)
+  [[ -z $consent || ! -f $consent ]] || recorded=true
+  out='{"ok":true,'
+  out+="\"title\":$(_gb_str "$KIBAOS_TELEMETRY_TITLE"),"
+  out+="\"intro\":$(_gb_str "$KIBAOS_TELEMETRY_INTRO"),"
+  out+="\"sent_heading\":$(_gb_str "$KIBAOS_TELEMETRY_SENT_HEADING"),"
+  out+="\"sent\":$(_gb_str "$KIBAOS_TELEMETRY_SENT"),"
+  out+="\"never_heading\":$(_gb_str "$KIBAOS_TELEMETRY_NEVER_HEADING"),"
+  out+="\"never\":$(_gb_str "$KIBAOS_TELEMETRY_NEVER"),"
+  out+="\"record\":$(_gb_str "$KIBAOS_TELEMETRY_RECORD"),"
+  out+="\"share_label\":$(_gb_str "$KIBAOS_TELEMETRY_SHARE_LABEL"),"
+  out+="\"decline_label\":$(_gb_str "$KIBAOS_TELEMETRY_DECLINE_LABEL"),"
+  out+="\"choice\":$(_gb_str "$TELEMETRY_CHOICE"),"
+  out+="\"choice_label\":$(_gb_str "$(telemetry_choice_label)"),"
+  out+="\"recorded\":$recorded}"
+  _gb_emit "$out"
+}
+
+gb_telemetry_set() {
+  if telemetry_set_choice "$1"; then
+    # The plan was built from the previous record, so it no longer describes
+    # what would be installed. Execute refuses until the plan runs again.
+    GB_PLANNED=0
+    _gb_ok "\"choice\":$(_gb_str "$TELEMETRY_CHOICE"),\"choice_label\":$(_gb_str "$(telemetry_choice_label)")"
+  else
+    _gb_err "${TELEMETRY_ERROR:-That choice could not be recorded.}"
+  fi
+}
+
+# --------------------------------------------------------------------------
 # Dispatch
 # --------------------------------------------------------------------------
 #
@@ -1154,6 +1194,8 @@ _gb_common() {
     target)    gb_target ;;
     progress)  gb_progress ;;
     failure)   gb_failure ;;
+    telemetry) gb_telemetry ;;
+    telemetry-set) gb_telemetry_set "$argument" ;;
     get)       gb_get "$argument" ;;
     set)       _gb_read_value || return 0; gb_set "$argument" "$GB_VALUE" ;;
     secret)    _gb_read_value || return 0; gb_secret "$argument" "$GB_VALUE" ;;
