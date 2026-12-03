@@ -81,14 +81,19 @@ grep -Fq -- 'chpasswd --encrypted' "$ROOT/installer/bin/kibaos-install"
 refute grep -Fq -- 'usermod --password "$(<"$PASSWORD_HASH_FILE")"' \
   "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- '/boot/kibaos-rollback/factory/vmlinuz-linux' "$TMP/plain.out"
-grep -Fq -- 'intel-ucode' "$TMP/plain.out"
-grep -Fq -- 'amd-ucode' "$TMP/plain.out"
-grep -Fq -- 'sof-firmware' "$TMP/plain.out"
+# The base set is the live image's contract: the install copies the live root
+# instead of installing packages, and check_live_rootfs reads the set from the
+# image, so no package name reaches the plan. Read the set from the engine, the
+# way the other source assertions here do.
+base_packages=$(sed -n '/^BASE_PACKAGES=(/,/^)/p' "$ROOT/installer/bin/kibaos-install")
+grep -Fq -- 'intel-ucode' <<<"$base_packages"
+grep -Fq -- 'amd-ucode' <<<"$base_packages"
+grep -Fq -- 'sof-firmware' <<<"$base_packages"
 # Every install has Flatpak with Flathub, not only the ones that ask for it.
 grep -Fq -- 'flatpak remote-add --system --if-not-exists flathub' "$TMP/plain.out"
 # Surface Laptop 1 and 2, Pro 4 to 7 and Book 1 and 2 have Marvell Wi-Fi, and
 # linux-firmware stopped pulling in its firmware when it was split up.
-grep -Fq -- 'linux-firmware-marvell' "$TMP/plain.out"
+grep -Fq -- 'linux-firmware-marvell' <<<"$base_packages"
 grep -Fq -- 'file:///var/cache/kibaos/repo' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'pacstrap -M -G -C' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'GPGDir = ${ARCH_GPG_DIR}' "$ROOT/installer/bin/kibaos-install"
@@ -126,7 +131,11 @@ grep -Fq -- 'trap '\''handle_cancel 130'\'' INT' "$ROOT/installer/bin/kibaos-ins
 grep -Fq -- 'journal_message=${message:0:256}' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'Everything above this line is reversible: the disk has not been touched' \
   "$ROOT/installer/bin/kibaos-install"
-grep -Fq -- 'private keys excluded' "$TMP/plain.out"
+# The live image's keyring is not copied: its private keys belong to the
+# image that installed this one, so the keyring is rebuilt inside the target.
+# The plan says the credentials stay behind; the copy says which directories.
+grep -Fq -- 'runtime paths and live credentials excluded' "$TMP/plain.out"
+grep -Fq -- '--exclude=./etc/pacman.d/gnupg' "$ROOT/installer/bin/kibaos-install"
 # The privacy page's decision reaches the installed system at the path the
 # telemetry module reads, and an install that was never asked writes none.
 grep -Fq -- '/etc/kibad/telemetry-consent.state' "$TMP/plain.out"
@@ -213,11 +222,12 @@ grep -Fq -- 'KIBAOS_SECURE_BOOT_KEY' "$ROOT/installer/bin/kibaos-installer-tui"
 grep -Fq -- 'kibaos_question_validate' "$TUI"
 grep -Fq -- 'kibaos_question_validate' "$BRIDGE"
 grep -Fq -- 'loadkeys' "$TUI"
-# The two things said before the disk question: KibaOS takes the whole disk,
-# and there is no swap unless you add one.
-acquire_line=$(grep -n -- '--disable-sandbox -Syy' "$TMP/plain.out" | head -1 | cut -d: -f1)
-wipe_line=$(grep -n -- 'wipefs --all --force' "$TMP/plain.out" | head -1 | cut -d: -f1)
-(( acquire_line < wipe_line ))
+# The base system is the live root copied onto the disk, not a package set
+# fetched first, so the plan acquires nothing and has nothing to download
+# before the erase. The only network step left is Flathub, after the system is
+# installed, where it is allowed to fail.
+refute grep -Fq -- '--disable-sandbox -S' "$TMP/plain.out"
+grep -Fq -- 'copy live root' "$TMP/plain.out"
 if grep -Fq -- 'cryptsetup luksFormat' "$TMP/plain.out"; then
   echo 'unencrypted plan unexpectedly formats LUKS' >&2
   exit 1
@@ -300,16 +310,14 @@ plan plain-ua --keymap ua
 refute grep -Fq -- 'use-legacy-input' "$TMP/plain-ua.out"
 refute grep -Fq -- 'KIBAOS_BOOT_LEGACY_INPUT' "$TMP/plain-ua.out"
 
-grep -Fq 'compare package size with available memory and swap' "$TMP/plain.out"
-grep -Fq 'download to the target disk after mount when memory headroom is low' "$TMP/plain.out"
-plan stage_workspace --staging workspace
-workspace_download=$(grep -n -- '--disable-sandbox -Sw' "$TMP/stage_workspace.out" | head -1 | cut -d: -f1)
-workspace_erase=$(grep -n -- 'wipefs --all --force' "$TMP/stage_workspace.out" | head -1 | cut -d: -f1)
-(( workspace_download < workspace_erase ))
-plan stage_target --staging target
-target_mount=$(grep -n -- 'mount ' "$TMP/stage_target.out" | head -1 | cut -d: -f1)
-target_download=$(grep -n -- '--disable-sandbox -Sw' "$TMP/stage_target.out" | head -1 | cut -d: -f1)
-(( target_mount < target_download ))
+# --staging still picks where a package set would be staged, but there is no
+# package set to stage: the base is the copy. Both answers plan the same
+# install, and neither turns the option into a download.
+for staging_mode in workspace target; do
+  plan "stage_$staging_mode" --staging "$staging_mode"
+  refute grep -Fq -- '--disable-sandbox -S' "$TMP/stage_$staging_mode.out"
+  grep -Fq -- 'copy live root' "$TMP/stage_$staging_mode.out"
+done
 
 # --- accessibility survives the reboot, or it is not accessibility ---------
 #
@@ -340,11 +348,14 @@ grep -Fq -- '/etc/xdg/gtk-4.0/gtk.css' "$TMP/a11y.out" ||
   { echo 'line spacing is not written into the installed system' >&2; exit 1; }
 # The face has to be installed on the target, not only named there. A font name
 # written for a family that is not present does not error: it renders in the
-# default face, and somebody who needed the other one cannot tell.
-grep -Fq -- 'ttf-atkinson-hyperlegible' "$TMP/a11y.out" ||
+# default face, and somebody who needed the other one cannot tell. The base set
+# is the live image's contract rather than a list the plan prints, so the engine
+# has to add the package to it, where check_live_rootfs reads it.
+typeface_case=$(sed -n '/^case \$TYPEFACE in/,/^esac/p' "$ROOT/installer/bin/kibaos-install")
+grep -Fq -- 'ttf-atkinson-hyperlegible' <<<"$typeface_case" ||
   { echo 'the chosen typeface is not installed onto the target' >&2; exit 1; }
 # The reader has to exist on the installed system, not only on the image.
-grep -Fq -- 'espeakup' "$TMP/a11y.out" ||
+grep -Fq -- 'BASE_PACKAGES+=(espeakup)' "$ROOT/installer/bin/kibaos-install" ||
   { echo 'espeakup is not installed onto the target' >&2; exit 1; }
 
 # An install that asks for none of this is the install it was before. The
@@ -460,7 +471,11 @@ if ! KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${commo
   exit 1
 fi
 grep -Fq -- 'hardware: Mac (MacBookPro11,1)' "$TMP/macbook.out"
-grep -Eq -- '--needed --noconfirm .* broadcom-wl-dkms linux-headers' "$TMP/macbook.out"
+# The plan names the driver in the note the user reads, and the package set
+# carries the headers it is built against. Both are what make the Wi-Fi work
+# on the image this install copies.
+grep -Fq -- 'installing broadcom-wl-dkms' "$TMP/macbook.out"
+grep -Fq -- 'HW_PACKAGES+=(broadcom-wl-dkms linux-headers)' "$ROOT/installer/lib/kibaos-hardware.sh"
 KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${common[@]}" \
   --hardware-support off >"$TMP/macbook-off.out" 2>&1
 refute grep -Fq -- 'broadcom-wl' "$TMP/macbook-off.out"
@@ -474,7 +489,7 @@ printf '%s\n' 'VMware, Inc.' >"$TMP/vmware/sys/class/dmi/id/sys_vendor"
 printf '%s\n' 'VMware20,1' >"$TMP/vmware/sys/class/dmi/id/product_name"
 KIBAOS_HW_ROOT="$TMP/vmware" plan vmware
 grep -Fq -- 'hardware: VMware virtual machine' "$TMP/vmware.out"
-grep -Eq -- '--needed --noconfirm .* open-vm-tools' "$TMP/vmware.out"
+grep -Fq -- 'hardware: this is a VMware virtual machine: installing open-vm-tools' "$TMP/vmware.out"
 grep -Fq -- 'systemctl enable vmtoolsd.service' "$TMP/vmware.out"
 refute grep -Fq -- 'open-vm-tools' "$TMP/plain.out"
 refute grep -Fq -- 'vmtoolsd' "$TMP/plain.out"
@@ -483,7 +498,13 @@ refute grep -Fq -- 'vmtoolsd' "$TMP/plain.out"
 # extra apps from the same snapshot, and a snapshot before every update.
 plan desktop --feature-profile plus --display-scale 125 \
   --apps firefox,vscode,waydroid,devtools --auto-snapshots yes
-grep -Eq -- '--needed --noconfirm .* firefox code waydroid base-devel git' "$TMP/desktop.out"
+# The apps are packages on the image this install copies, so what the engine
+# has to get right is the mapping from an app name to the packages it needs.
+app_packages=$(sed -n '/^declare -A APP_PACKAGES=(/,/^)/p' "$ROOT/installer/bin/kibaos-install")
+grep -Fq -- "[firefox]='firefox'" <<<"$app_packages"
+grep -Fq -- "[vscode]='code'" <<<"$app_packages"
+grep -Fq -- "[waydroid]='waydroid'" <<<"$app_packages"
+grep -Fq -- "[devtools]='base-devel git'" <<<"$app_packages"
 grep -Fq -- 'apps: firefox vscode waydroid devtools' "$TMP/desktop.out"
 grep -Fq -- 'set KIBAOS_FEATURE_PROFILE=plus' "$TMP/desktop.out"
 grep -Fq -- '/home/audit/.config/kibaos/display.conf' "$TMP/desktop.out"
