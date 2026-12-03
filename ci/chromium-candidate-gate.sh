@@ -43,13 +43,17 @@ enable_rust = true'
     if [[ -r "$CHROME_SRC/out/.kibaos/system-tools.gn" ]]; then
       gn_args+=$'\n'"$(<"$CHROME_SRC/out/.kibaos/system-tools.gn")"
     fi
-    "$GN" gen "$OUT_DIR" --args="$gn_args"
+    "$GN" gen "$OUT_DIR" --export-compile-commands --args="$gn_args"
     ;;
   targeted)
     read -r -a targets <<<"${KIBAOS_TARGETED_NINJA_TARGETS:-chromeos/dbus/power:power chromeos/ash/components/disks:disks ui/ozone/platform/wayland:wayland content/browser:browser ash}"
     "$NINJA" -C "$OUT_DIR" -j"${KIBAOS_NINJA_JOBS:-$(nproc)}" "${targets[@]}"
     ;;
   full-build)
+    # -fsyntax-only over every translation unit before ninja starts. The
+    # commands come from the gn mode above, which is why it exports them.
+    echo "==> tree check"
+    OUT_DIR="$OUT_DIR" "$CHROME_SRC/tools/lumen/fast_build.sh" --check-tree
     "$NINJA" -C "$OUT_DIR" -j"${KIBAOS_NINJA_JOBS:-$(nproc)}" \
       chrome chrome_sandbox
     ;;

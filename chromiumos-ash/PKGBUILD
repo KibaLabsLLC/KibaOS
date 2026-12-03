@@ -279,9 +279,12 @@ build() {
     # //lumen:chrome (patch 0163), so building chrome builds the sandbox
     # helper too.
     #
+    # --export-compile-commands writes the database the tree check reads; gn
+    # does it in the same run, so the check never configures this tree again.
     _ash_gn_gen() {
         gn gen "${out_dir}" \
         --root-target="//lumen" \
+        --export-compile-commands \
         --args="
         # Ash only builds under is_chromeos, which this tree derives from
         # current_os in build/config/BUILDCONFIG.gn: it cannot be set as a
@@ -378,6 +381,13 @@ build() {
         echo 'ERROR: missing the real Shill routing: shill-nm-adapter is not in the KibaOS source tree' >&2
         return 1
     fi
+
+    # Compile every translation unit with -fsyntax-only before ninja starts.
+    # A broken include or signature then costs the check's minutes instead of
+    # an hour of build, and exits non-zero here instead of failing mid-build.
+    # The commands come from the gn gen above, which is why it exports them.
+    echo "==> tree check"
+    OUT_DIR="${out_dir}" tools/lumen/fast_build.sh --check-tree || exit 1
 
     # Build the chrome target and its setuid sandbox helper.
     ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox

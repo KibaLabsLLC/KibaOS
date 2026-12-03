@@ -108,7 +108,7 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
   /usr/bin/bash -lc '
     cd /build/chromium-src
     if [[ "${KIBAOS_SKIP_GN_GEN}" != 1 ]]; then
-      gn gen /build/chromium-clean-out/Ash --root=/build/chromium-src --args="
+      gn gen /build/chromium-clean-out/Ash --root=/build/chromium-src --export-compile-commands --args="
         target_os = \"chromeos\"
         target_cpu = \"x64\"
         is_debug = false
@@ -143,6 +143,10 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
       echo 'No-key KibaOS build contains a Google credential' >&2
       exit 1
     fi
+    # -fsyntax-only over every translation unit before ninja starts; the
+    # commands are the ones the gn gen above recorded.
+    echo "==> tree check"
+    OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh --check-tree || exit 1
     ninja -C /build/chromium-clean-out/Ash -j"$(nproc)" chrome chrome_sandbox
   '
 
