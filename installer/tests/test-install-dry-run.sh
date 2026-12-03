@@ -84,6 +84,8 @@ grep -Fq -- '/boot/kibaos-rollback/factory/vmlinuz-linux' "$TMP/plain.out"
 grep -Fq -- 'intel-ucode' "$TMP/plain.out"
 grep -Fq -- 'amd-ucode' "$TMP/plain.out"
 grep -Fq -- 'sof-firmware' "$TMP/plain.out"
+# Every install has Flatpak with Flathub, not only the ones that ask for it.
+grep -Fq -- 'flatpak remote-add --system --if-not-exists flathub' "$TMP/plain.out"
 # Surface Laptop 1 and 2, Pro 4 to 7 and Book 1 and 2 have Marvell Wi-Fi, and
 # linux-firmware stopped pulling in its firmware when it was split up.
 grep -Fq -- 'linux-firmware-marvell' "$TMP/plain.out"
@@ -480,16 +482,15 @@ refute grep -Fq -- 'vmtoolsd' "$TMP/plain.out"
 # The desktop as it was asked for: the feature set, the display size, the
 # extra apps from the same snapshot, and a snapshot before every update.
 plan desktop --feature-profile plus --display-scale 125 \
-  --apps firefox,vscode,flatpak,waydroid,devtools --auto-snapshots yes
-grep -Eq -- '--needed --noconfirm .* firefox code flatpak waydroid base-devel git' "$TMP/desktop.out"
-grep -Fq -- 'apps: firefox vscode flatpak waydroid devtools' "$TMP/desktop.out"
+  --apps firefox,vscode,waydroid,devtools --auto-snapshots yes
+grep -Eq -- '--needed --noconfirm .* firefox code waydroid base-devel git' "$TMP/desktop.out"
+grep -Fq -- 'apps: firefox vscode waydroid devtools' "$TMP/desktop.out"
 grep -Fq -- 'set KIBAOS_FEATURE_PROFILE=plus' "$TMP/desktop.out"
 grep -Fq -- '/home/audit/.config/kibaos/display.conf' "$TMP/desktop.out"
 grep -Fq -- 'display size: 125%' "$TMP/desktop.out"
-grep -Fq -- 'flatpak remote-add --system --if-not-exists flathub' "$TMP/desktop.out"
 grep -Fq -- 'systemctl enable waydroid-container.service' "$TMP/desktop.out"
 grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/desktop.out"
-for absent in KIBAOS_FEATURE_PROFILE= display.conf flathub waydroid 00-kibaos-snapshot.hook 'apps:'; do
+for absent in KIBAOS_FEATURE_PROFILE= display.conf waydroid 00-kibaos-snapshot.hook 'apps:'; do
   refute grep -Fq -- "$absent" "$TMP/plain.out"
 done
 # The scale is written the way the desktop's Settings writes it.

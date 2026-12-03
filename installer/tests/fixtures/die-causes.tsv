@@ -1,5 +1,5 @@
 capacity_error	installer staging capacity is too small for the pinned package set. Set KIBAOS_INSTALL_WORK_DIR to a disk with more free space.
-installer_error	--apps must be none or a list of firefox, vscode, flatpak, waydroid and devtools
+installer_error	--apps must be none or a list of firefox, vscode, waydroid and devtools
 installer_error	--arch-snapshot is not a real calendar date
 installer_error	--arch-snapshot must be YYYY/MM/DD
 installer_error	--auto-snapshots must be yes or no

@@ -141,7 +141,7 @@ kibaos_valid_apps() {
   [[ -n $list && $list != *, && $list != ,* && $list != *,,* ]] || return 1
   IFS=, read -r -a apps <<<"$list"
   for app in "${apps[@]}"; do
-    case $app in firefox|vscode|flatpak|waydroid|devtools) ;; *) return 1 ;; esac
+    case $app in firefox|vscode|waydroid|devtools) ;; *) return 1 ;; esac
   done
 }
 

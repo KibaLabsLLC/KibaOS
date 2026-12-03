@@ -157,6 +157,10 @@ BASE_PACKAGES=(
   gptfdisk efibootmgr sbsigntools networkmanager sudo pipewire pipewire-alsa
   pipewire-pulse wireplumber alsa-utils upower brightnessctl udisks2
   xdg-utils polkit openssh bluez bluez-utils vim
+  # Every install has Flatpak, so an app that is not in the KibaOS repository
+  # is still one command away. Flatpak with no remote is a program with
+  # nothing to install, which is why Flathub is added on every install too.
+  flatpak
 )
 
 ROOT_PART=
@@ -325,7 +329,7 @@ The desktop:
   --wallpaper NAME             auto (default), or a wallpaper the installed
                                system has, such as quiet-rainleaves
   --apps LIST                  none (default), or a comma list of firefox,
-                               vscode, flatpak, waydroid and devtools
+                               vscode, waydroid and devtools
   --telemetry-consent-file FILE
                                Consent record written by the installer's
                                privacy page. Omit when nobody was asked.
@@ -1256,18 +1260,17 @@ case $AUTO_SNAPSHOTS in yes|no) ;; *) die '--auto-snapshots must be yes or no' ;
 declare -A APP_PACKAGES=(
   [firefox]='firefox'
   [vscode]='code'
-  [flatpak]='flatpak'
   [waydroid]='waydroid'
   [devtools]='base-devel git'
 )
 APP_LIST=()
 if [[ $APPS != none ]]; then
   IFS=, read -r -a _apps <<<"$APPS"
-  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of firefox, vscode, flatpak, waydroid and devtools'
+  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of firefox, vscode, waydroid and devtools'
   for _app in "${_apps[@]}"; do
     # An empty name, from `,` or `a,,b`, is checked first: as a subscript it
     # is not a missing app, it is a fatal error.
-    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of firefox, vscode, flatpak, waydroid and devtools'
+    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of firefox, vscode, waydroid and devtools'
     [[ " ${APP_LIST[*]} " == *" $_app "* ]] || APP_LIST+=("$_app")
   done
 fi
@@ -2202,19 +2205,17 @@ if [[ $DISPLAY_SCALE != auto ]]; then
   run arch-chroot "$MOUNTPOINT" chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/.config"
   log "display size: ${DISPLAY_SCALE}%"
 fi
-# Flathub, for somebody who asked for Flatpak: Flatpak with no remote is a
-# program with nothing to install. It needs the network, and the install goes
-# on without it, because the remote can be added later and an install that
-# stops over it cannot be.
-if [[ " ${APP_LIST[*]} " == *' flatpak '* ]]; then
-  if [[ $MODE == execute ]]; then
-    arch-chroot "$MOUNTPOINT" flatpak remote-add --system --if-not-exists flathub \
-      https://dl.flathub.org/repo/flathub.flatpakrepo ||
-      log 'flatpak: Flathub could not be added now. Add it later with flatpak remote-add flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
-  else
-    print_command arch-chroot "$MOUNTPOINT" flatpak remote-add --system --if-not-exists flathub \
-      https://dl.flathub.org/repo/flathub.flatpakrepo
-  fi
+# Flathub, on every install: Flatpak with no remote is a program with nothing
+# to install. It needs the network, and the install goes on without it,
+# because the remote can be added later and an install that stops over it
+# cannot be.
+if [[ $MODE == execute ]]; then
+  arch-chroot "$MOUNTPOINT" flatpak remote-add --system --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo ||
+    log 'flatpak: Flathub could not be added now. Add it later with flatpak remote-add flathub https://dl.flathub.org/repo/flathub.flatpakrepo'
+else
+  print_command arch-chroot "$MOUNTPOINT" flatpak remote-add --system --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
 fi
 if [[ " ${APP_LIST[*]} " == *' waydroid '* ]]; then
   run arch-chroot "$MOUNTPOINT" systemctl enable waydroid-container.service
