@@ -53,7 +53,7 @@ There are many ways to help, and not all of them involve writing code.
 
 ### Code Contributions
 - Bug fixes, packaging improvements, build script enhancements, and new features that fit the project’s vision.
-- Changes to the core build process (`build.sh`) require extra care and discussion.
+- Changes to the core build process (`build-kibaos.sh`) require extra care and discussion.
 
 ## Getting Started
 
@@ -76,14 +76,16 @@ There are many ways to help, and not all of them involve writing code.
 git clone https://github.com/KibaLabsLLC/KibaOS.git
 cd KibaOS
 
-docker run --rm --privileged \
-  -v "$PWD:/w" \
-  -e RUN_NUM=local \
-  archlinux:latest \
-  /w/build.sh
+ci/build-in-docker.sh
 ```
 
-The `build.sh` script sets up the Arch Linux base, configures the desktop, applies KibaOS customizations, builds related components, and produces a bootable ISO.
+The script builds `ci/builder.Dockerfile` into a local image, tagged with a
+digest of the Dockerfile, `ci/host-packages.txt` and the pinned Arch base, and
+reuses that image until one of them changes. Only the first build pays for the
+whole toolchain; later ones start from a container that already has it.
+Anything after the script name is passed to `build-kibaos.sh` (for example
+`--plan`), which sets up the Arch Linux base, configures the desktop, applies
+KibaOS customizations, builds related components, and produces a bootable ISO.
 
 Official builds are produced via GitHub Actions when changes are merged.
 

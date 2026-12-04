@@ -46,13 +46,15 @@
 Docker-based local build (from `CONTRIBUTING.md`):
 
 ```bash
-docker run --rm --privileged -v "$PWD:/w" -e RUN_NUM=local \
-  archlinux:latest /w/build.sh
+ci/build-in-docker.sh
 ```
 
-Note: CONTRIBUTING refers to `build.sh`; in the current tree the entry point
-is `build-kibaos.sh` (plus `build-chromeos-ash.sh` for the Ash compile step).
-Full builds need Docker, ~15 GB free space, and Linux.
+The script builds `ci/builder.Dockerfile` — the pinned Arch base plus
+`ci/host-packages.txt` — once, tags the image with a digest of the Dockerfile,
+the package list and the base image, and reuses that tag until one of them
+changes, then runs `build-kibaos.sh` inside it (plus `build-chromeos-ash.sh`
+for the Ash compile step). Full builds need Docker, ~15 GB free space, and
+Linux.
 
 ## The Patch Series
 
