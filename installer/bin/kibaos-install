@@ -328,7 +328,7 @@ The desktop:
   --display-scale PERCENT      auto (default), 100, 125, 150, 175 or 200
   --wallpaper NAME             auto (default), or a wallpaper the installed
                                system has, such as quiet-rainleaves
-  --apps LIST                  none (default), or a comma list of firefox,
+  --apps LIST                  none (default), or a comma list of falkon,
                                vscode, waydroid and devtools
   --telemetry-consent-file FILE
                                Consent record written by the installer's
@@ -1258,7 +1258,7 @@ case $AUTO_SNAPSHOTS in yes|no) ;; *) die '--auto-snapshots must be yes or no' ;
 # for is exactly what is written here, from the same pinned snapshot as
 # everything else.
 declare -A APP_PACKAGES=(
-  [firefox]='firefox'
+  [falkon]='falkon'
   [vscode]='code'
   [waydroid]='waydroid'
   [devtools]='base-devel git'
@@ -1266,11 +1266,11 @@ declare -A APP_PACKAGES=(
 APP_LIST=()
 if [[ $APPS != none ]]; then
   IFS=, read -r -a _apps <<<"$APPS"
-  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of firefox, vscode, waydroid and devtools'
+  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of falkon, vscode, waydroid and devtools'
   for _app in "${_apps[@]}"; do
     # An empty name, from `,` or `a,,b`, is checked first: as a subscript it
     # is not a missing app, it is a fatal error.
-    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of firefox, vscode, waydroid and devtools'
+    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of falkon, vscode, waydroid and devtools'
     [[ " ${APP_LIST[*]} " == *" $_app "* ]] || APP_LIST+=("$_app")
   done
 fi

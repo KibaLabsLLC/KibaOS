@@ -1284,7 +1284,7 @@ intel-ucode
 mkinitcpio
 mkinitcpio-archiso
 archlinux-keyring
-firefox
+falkon
 dosfstools
 mtools
 sudo

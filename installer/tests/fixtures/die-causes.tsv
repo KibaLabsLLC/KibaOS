@@ -1,5 +1,5 @@
 capacity_error	installer staging capacity is too small for the pinned package set. Set KIBAOS_INSTALL_WORK_DIR to a disk with more free space.
-installer_error	--apps must be none or a list of firefox, vscode, waydroid and devtools
+installer_error	--apps must be none or a list of falkon, vscode, waydroid and devtools
 installer_error	--auto-snapshots must be yes or no
 installer_error	--braille must be yes or no
 installer_error	--contrast must be normal or high

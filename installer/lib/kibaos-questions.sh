@@ -288,11 +288,11 @@ _q display_scale \
 _q apps \
   label 'Extra apps' \
   short 'Extra apps' \
-  help 'Installed with everything else, from the same packages. Any of firefox, vscode, waydroid (Android apps) and devtools (compilers and git), separated by commas, or none. Flatpak with Flathub is always there.' \
+  help 'Installed with everything else, from the same packages. Any of falkon, vscode, waydroid (Android apps) and devtools (compilers and git), separated by commas, or none. Flatpak with Flathub is always there.' \
   type text \
   default none \
   validator kibaos_valid_apps \
-  error 'Use none, or names from firefox, vscode, waydroid and devtools, separated by commas.' \
+  error 'Use none, or names from falkon, vscode, waydroid and devtools, separated by commas.' \
   advanced yes \
   flag --apps \
   secret no

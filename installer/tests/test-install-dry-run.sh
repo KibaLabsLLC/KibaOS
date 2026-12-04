@@ -497,15 +497,15 @@ refute grep -Fq -- 'vmtoolsd' "$TMP/plain.out"
 # The desktop as it was asked for: the feature set, the display size, the
 # extra apps from the same snapshot, and a snapshot before every update.
 plan desktop --feature-profile plus --display-scale 125 \
-  --apps firefox,vscode,waydroid,devtools --auto-snapshots yes
+  --apps falkon,vscode,waydroid,devtools --auto-snapshots yes
 # The apps are packages on the image this install copies, so what the engine
 # has to get right is the mapping from an app name to the packages it needs.
 app_packages=$(sed -n '/^declare -A APP_PACKAGES=(/,/^)/p' "$ROOT/installer/bin/kibaos-install")
-grep -Fq -- "[firefox]='firefox'" <<<"$app_packages"
+grep -Fq -- "[falkon]='falkon'" <<<"$app_packages"
 grep -Fq -- "[vscode]='code'" <<<"$app_packages"
 grep -Fq -- "[waydroid]='waydroid'" <<<"$app_packages"
 grep -Fq -- "[devtools]='base-devel git'" <<<"$app_packages"
-grep -Fq -- 'apps: firefox vscode waydroid devtools' "$TMP/desktop.out"
+grep -Fq -- 'apps: falkon vscode waydroid devtools' "$TMP/desktop.out"
 grep -Fq -- 'set KIBAOS_FEATURE_PROFILE=plus' "$TMP/desktop.out"
 grep -Fq -- '/home/audit/.config/kibaos/display.conf' "$TMP/desktop.out"
 grep -Fq -- 'display size: 125%' "$TMP/desktop.out"
@@ -524,9 +524,9 @@ for percent in 100:1 125:1.25 150:1.5 175:1.75 200:2; do
   [[ $_scale == "${percent#*:}" ]] || { echo "display size $DISPLAY_SCALE was written as $_scale" >&2; exit 1; }
 done
 # A duplicated app is installed once.
-plan twice --apps firefox,firefox
-grep -Fq -- 'apps: firefox' "$TMP/twice.out"
-refute grep -Fq -- 'apps: firefox firefox' "$TMP/twice.out"
+plan twice --apps falkon,falkon
+grep -Fq -- 'apps: falkon' "$TMP/twice.out"
+refute grep -Fq -- 'apps: falkon falkon' "$TMP/twice.out"
 
 plan wallpaper --wallpaper quiet-rainleaves
 grep -Fq -- 'set the default wallpaper to /usr/share/kibaos/wallpapers/quiet-rainleaves.png' "$TMP/wallpaper.out"
@@ -542,8 +542,8 @@ refuses '--wallpaper must be auto or the name' --wallpaper 'x;reboot'
 
 refuses '--feature-profile must be' --feature-profile everything
 refuses '--display-scale must be' --display-scale 130
-refuses '--apps must be none or a list' --apps firefox,steam
-refuses '--apps must be none or a list' --apps 'firefox;reboot'
+refuses '--apps must be none or a list' --apps falkon,steam
+refuses '--apps must be none or a list' --apps 'falkon;reboot'
 refuses '--apps must be none or a list' --apps ,
 refuses '--auto-snapshots must be yes or no' --auto-snapshots maybe
 refuses 'automatic snapshots need btrfs' --filesystem ext4 --auto-snapshots yes
