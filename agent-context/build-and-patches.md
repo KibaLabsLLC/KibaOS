@@ -62,9 +62,14 @@ Linux.
   listed; CI verifies the series applies cleanly against the pinned Lumen
   revision.
 - Naming is sentence-style and describes the behavior the patch produces
-  (e.g. `0071-files-a-cut-file-stays-dimmed.patch`). Match the tone and
+  (e.g. `0131-the-power-menu-offers-sleep.patch`). Match the tone and
   numbering when adding patches.
-- The `00xx-files-*` range builds the KibaOS Files app port inside Ash;
+- Nothing patches `ui/file_manager` any more: the Lumen tree no longer carries
+  it. The KibaOS Files window is a page built from `files-app/` by
+  `ci/build-files-page.sh` and placed into `resources.pak` by
+  `ci/build-files-pak.sh`, so the patches from `0039` to `0088` (the old
+  in-tree port and the upstream app patches under it) and `0154` were removed
+  from the series, with the fixtures that only asserted their text.
   `0162`–`0172` reconcile the build after the `chrome/` cut (GN parse fixes,
   dropped chrome dependency edges, restored buildflags and imports); `0900`
   is the GN evaluation convergence step that runs last. `0166`, `0167`,
