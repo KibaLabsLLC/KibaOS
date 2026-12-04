@@ -88,7 +88,9 @@ changed input pays for the whole toolchain; a new machine or a pruned daemon
 downloads it, and later builds start from a container that already has it.
 A build publishes the image it makes under that tag, and the workflow
 publishes the one it builds the same way, so the restore has something to
-find. A push the machine is not logged in for is a warning, not a failed
+find. The workflow keeps the build cache for each tag beside it, as a
+`<digest>-cache` tag it reads and writes, so it builds on every run and
+still starts from the layers that tag describes. A push the machine is not logged in for is a warning, not a failed
 build. The GHCR package starts private: make it public for a restore without
 a login, or log in with a token that can pull it.
 Anything after the script name is passed to `build-kibaos.sh` (for example
