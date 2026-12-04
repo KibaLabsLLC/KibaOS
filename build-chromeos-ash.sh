@@ -175,7 +175,7 @@ build_chrome() {
         use_goma = false
         use_sysroot = true
         use_ozone = true
-        ozone_platform_wayland = true
+        ozone_platform_wayland = false
         use_system_minigbm = true
         enable_rust = true
         use_real_dbus_clients = true
