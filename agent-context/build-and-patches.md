@@ -67,7 +67,11 @@ Full builds need Docker, ~15 GB free space, and Linux.
   dropped chrome dependency edges, restored buildflags and imports); `0900`
   is the GN evaluation convergence step that runs last. `0166`, `0167`,
   `0173`–`0178` and `0180`–`0188` stopped applying to the Lumen tree and were
-  removed from the series.
+  removed from the series. `0102`, `0110`, `0111`, `0117`, `0146` and `0157`
+  patched `components/exo` and the ARC compat-mode manager, neither of which
+  the Lumen tree carries any more, and left the series for the same reason;
+  `0016` lost only its two `components/exo/wayland/wl_compositor` hunks and
+  keeps the DRM, GPU and Linux-on-ChromeOS build fixes it was written for.
 - A header whose whole body was one `#include` does not survive the import as
   a stripped file, it survives as an empty one. Two of those are in the
   production graph, `testing/gtest/include/gtest/gtest_prod.h` (the

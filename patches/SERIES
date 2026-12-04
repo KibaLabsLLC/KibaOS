@@ -54,11 +54,7 @@
 0087-files-the-contract-runs-on-the-machine.patch
 0088-files-the-redesign-becomes-the-window.patch
 0091-a-gpu-that-keeps-failing-ends-in-software.patch
-0102-exo-outputs-have-names-so-x11-apps-stay-up.patch
 0106-shared-memory-bgrx-reads-as-bgrx.patch
-0110-linux-apps-open-at-a-usable-size.patch
-0111-linux-app-windows-take-focus-when-they-open.patch
-0117-linux-apps-use-the-desktop-cursors.patch
 0119-display-size-survives-a-scale-ash-does-not-list.patch
 0122-every-monitor-is-its-own-display-at-its-own-scale.patch
 0124-sharp-subpixel-text-on-standard-resolution-monitors.patch
@@ -67,10 +63,8 @@
 0131-the-power-menu-offers-sleep.patch
 0134-tooltips-stay-on-the-screen.patch
 0138-release-builds-log-dump-will-be-checks.patch
-0146-android-windows-get-the-desktop-caption.patch
 0154-files-rows-can-be-dragged-to-other-windows.patch
 0156-android-window-modes-are-named-phone-and-tablet.patch
-0157-android-windows-stay-on-the-screen-when-they-grow.patch
 0159-system-disks-are-not-new-drives-in-files.patch
 0161-kiba-start-menu-icon.patch
 0162-the-build-loads-gn-without-the-chrome-directory.patch
