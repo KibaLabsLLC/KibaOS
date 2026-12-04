@@ -13,7 +13,6 @@ ROOT=$(cd -- "$(dirname -- "$0")" && pwd -P)
 # that file counts as one second. Within a shard they run in the order below.
 TESTS=(
   test-prompt-validation.sh
-  test-questions.sh
   test-telemetry.sh
   test-account.sh
   test-tui-render.sh

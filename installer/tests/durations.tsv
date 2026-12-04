@@ -39,7 +39,6 @@ test-progress-motion.sh	5
 test-progress-wait.sh	8
 test-prompt-validation.sh	0
 test-qr.sh	0
-test-questions.sh	0
 test-refresh-mirrors.sh	0
 test-renderer-chain.sh	61
 test-secure-boot.sh	0

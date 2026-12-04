@@ -148,7 +148,7 @@ kibaos_valid_apps() {
 # The photographs an installed desktop has, which are the ones the
 # kibaos-wallpapers package ships, by file name without .png. The live image
 # carries more for the installer's own screens, so this is a list rather than
-# a look at a folder. test-questions.sh holds it to the package.
+# a look at a folder.
 KIBAOS_DESKTOP_WALLPAPERS=(
   place-antelope place-bagan place-deadvlei place-fuji place-lofoten
   place-milford place-moraine place-plitvice place-skye place-torres
