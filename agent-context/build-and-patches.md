@@ -58,8 +58,9 @@ so a new machine or a pruned daemon downloads the image instead of installing
 the toolchain again; only a changed input builds one. Both the workflow and a
 local build push that tag to the same repository (a push without a login only
 warns, since the image is already local), and `ci/build-in-docker.sh
---print-tag` prints it, so the workflow names its image from the script's
-hash instead of a second copy. The workflow also keeps a build cache beside
+--print-tag` prints the published reference, so the workflow names its image
+and the cache beside it from the script's hash instead of a second copy; it
+refuses to print when no registry is set. The workflow also keeps a build cache beside
 each tag (`<digest>-cache`) and restores it before building, so it never
 skips the build and still starts from the layers that tag describes. The
 GHCR package starts private; a public package restores without a login. It then runs `build-kibaos.sh` inside it

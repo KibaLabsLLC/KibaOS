@@ -107,8 +107,8 @@ jobs:
           rmz_version: "3.1.1"
       - name: Set up the Docker builder
         uses: docker/setup-buildx-action@v3
-      # The digest tag comes from the script instead of a second copy of the
-      # hash in this file, so the name pushed here is the one a local
+      # The published tag comes from the script instead of a second copy of
+      # the hash in this file, so the name pushed here is the one a local
       # ci/build-in-docker.sh restores by, and a changed input gives the same
       # new tag in both places.
       - name: Name the builder image
@@ -117,6 +117,13 @@ jobs:
           tag=$(KIBAOS_ARCH_IMAGE="$ARCH_IMAGE" \
             KIBAOS_BUILDER_REGISTRY="$BUILDER_REGISTRY" \
             ci/build-in-docker.sh --print-tag)
+          # A tag without the registry resolves to Docker Hub, where this
+          # token has no scope: that is where the first run went, asking
+          # library/kibaos-builder for access it did not have.
+          [[ $tag == "$BUILDER_REGISTRY":* ]] || {
+            printf '::error::%s is not a %s reference\n' "$tag" "$BUILDER_REGISTRY"
+            exit 1
+          }
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       # Logged in before the build, because the cache below is read from and
       # written to the same private registry as the image.

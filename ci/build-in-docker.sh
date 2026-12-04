@@ -26,11 +26,15 @@
 #
 #   ci/build-in-docker.sh
 #   ci/build-in-docker.sh --plan
-#   ci/build-in-docker.sh --print-tag   print the digest tag for the current
-#                                       inputs and nothing else, which is how
-#                                       the workflow names the image it pushes
+#   ci/build-in-docker.sh --print-tag   print the published tag for the
+#                                       current inputs, the registry
+#                                       reference the image and its cache live
+#                                       under, and nothing else. That is how
+#                                       the workflow names what it pushes
 #                                       without keeping a second copy of the
-#                                       hash. No engine is needed for it.
+#                                       hash. No engine is needed for it, but
+#                                       a registry is: the flag is refused
+#                                       without one.
 #
 # The run matches the workflow's: privileged, the repository at /w, the
 # caller's uid as the build user, and the ccache directory at .build/ccache.
@@ -79,8 +83,13 @@ image="${IMAGE_NAME}:${digest}"
 
 # The tag is printed before the engine is looked for, so the workflow can name
 # the image it pushes on a machine that has the script but not an engine yet.
+# It is the registry reference, not the local name: the image the workflow
+# pushes, the cache beside it and a restore here are all addressed that way,
+# and the bare local name would resolve to Docker Hub instead.
 if [[ ${1:-} == --print-tag ]]; then
-    printf '%s\n' "$image"
+    [[ -n $REGISTRY ]] ||
+        die '--print-tag prints the published tag; set KIBAOS_BUILDER_REGISTRY or drop the flag'
+    printf '%s\n' "${REGISTRY}:${digest}"
     exit 0
 fi
 
