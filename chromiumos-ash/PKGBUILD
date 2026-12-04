@@ -103,6 +103,7 @@ makedepends=(
     'llvm'
     'lld'
     'gn'
+    'ccache'
     'python-pip'
     'weston'
 )
@@ -262,6 +263,28 @@ build() {
         fi
     }
 
+    # ccache keeps every object it compiles in one directory that outlives the
+    # build, so a build that fails leaves what it already compiled behind and
+    # the next attempt reuses it instead of starting over. That directory is
+    # the cache itself and has a size limit, which ccache enforces by evicting
+    # its own oldest entries.
+    local ccache_helper="${ci_dir}/ccache-cache.sh"
+    local ccache_gn_args=
+    if [ -r "${ccache_helper}" ] && command -v ccache >/dev/null 2>&1; then
+        local ccache_dir="${KIBAOS_CCACHE_DIR:-}"
+        if [ -z "${ccache_dir}" ]; then
+            ccache_dir="${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}/kibaos-ccache"
+            if [ -n "${BUILDDIR:-}" ]; then
+                ccache_dir="${BUILDDIR}/ccache"
+            fi
+        fi
+        export KIBAOS_CCACHE_DIR="${ccache_dir}"
+        eval "$(bash "${ccache_helper}" env)"
+        ccache_gn_args='cc_wrapper = "ccache"'
+    else
+        echo '==> ccache is not available, so this build compiles from scratch'
+    fi
+
     # Generate GN args without Google credentials. KibaOS uses local accounts
     # for the public release, while the runtime config remains an optional
     # user-owned hook for a future private build.
@@ -327,6 +350,11 @@ build() {
         # was consumed as a module instead of being preprocessed. This tree is
         # pruned and patched, so compile textually as the pre-modules tree did.
         use_clang_modules = false
+
+        # Objects come from ccache when it is installed: a translation unit
+        # that did not change since the last attempt is a cache hit instead of
+        # a compile.
+        ${ccache_gn_args}
 
         $(_system_tool_gn_args)
     "

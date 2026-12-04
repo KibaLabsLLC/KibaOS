@@ -13,6 +13,7 @@
 #   DEPOT_TOOLS_DIR  depot_tools checkout     (default: $PWD/depot_tools)
 #   OUTPUT_DIR       gn/ninja output dir      (default: $CHROMIUMOS_DIR/out/Ash)
 #   JOBS             ninja -j                 (default: $(nproc))
+#   KIBAOS_CCACHE_DIR  ccache directory      (default: $CHROMIUMOS_DIR/ccache)
 #
 # This script is designed for CI/CD (GitHub Actions, Jenkins, etc.) but also
 # works locally. Requires ~50 GB free disk and 2-4 hours build time.
@@ -29,6 +30,7 @@ export CHROMIUMOS_DIR="${CHROMIUMOS_DIR:-${PWD}/chromiumos}"
 export DEPOT_TOOLS_DIR="${DEPOT_TOOLS_DIR:-${PWD}/depot_tools}"
 export OUTPUT_DIR="${OUTPUT_DIR:-${CHROMIUMOS_DIR}/src/out/Ash}"
 JOBS="${JOBS:-$(nproc)}"
+export KIBAOS_CCACHE_DIR="${KIBAOS_CCACHE_DIR:-${CHROMIUMOS_DIR}/ccache}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_DIR="${SCRIPT_DIR}/patches"
@@ -146,6 +148,19 @@ build_chrome() {
 
     cd "${src_dir}"
 
+    # ccache keeps every object it compiles in one directory that outlives the
+    # build, so a build that fails leaves what it already compiled behind and
+    # the next attempt reuses it instead of compiling from the first file
+    # again.
+    local ccache_helper="${SCRIPT_DIR}/ci/ccache-cache.sh"
+    local ccache_gn_args=
+    if [ -r "${ccache_helper}" ] && command -v ccache >/dev/null 2>&1; then
+        eval "$(bash "${ccache_helper}" env)"
+        ccache_gn_args='cc_wrapper = "ccache"'
+    else
+        warn "ccache is not available, so this build compiles from scratch"
+    fi
+
     # Configure GN
     info "Configuring GN (linux-chromeos: target_os=\"chromeos\", Ozone X11/Wayland/DRM)..."
     gn gen "${OUTPUT_DIR}" --args="
@@ -169,6 +184,11 @@ build_chrome() {
         # Chromium's experimental Clang modules build fails on the pruned
         # abseil target graph, so compile textually.
         use_clang_modules = false
+
+        # Objects come from ccache when it is installed: a translation unit
+        # that did not change since the last attempt is a cache hit instead of
+        # a compile.
+        ${ccache_gn_args}
 
         # GN arguments that go with the tools taken from pacman by
         # ci/system-tools.sh; empty while only gn and ninja are substituted.

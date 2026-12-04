@@ -18,6 +18,7 @@ pkgbase = chromiumos-ash
 	makedepends = llvm
 	makedepends = lld
 	makedepends = gn
+	makedepends = ccache
 	makedepends = python-pip
 	depends = shill-nm-adapter
 	depends = bash

@@ -126,12 +126,33 @@ jobs:
           key: depot-tools-x86_64-${{ github.run_id }}
           restore-keys: depot-tools-x86_64-
           path: .build/depot_tools
+      # The objects the Ash compile put in ccache, which is what stops a fresh
+      # container from compiling from the first file again. The key carries the
+      # run id because a saved entry cannot be overwritten, and the prefix in
+      # restore-keys picks the newest one. When there is nothing to restore yet
+      # (the first run, or an entry GitHub has evicted under the 10 GB
+      # repository-wide limit) the restore misses without failing, and the
+      # build starts in the empty directory the step below creates; ccache
+      # fills it as it compiles.
+      - name: Restore the ccache directory
+        uses: actions/cache/restore@v4
+        with:
+          key: ccache-x86_64-${{ github.run_id }}
+          restore-keys: ccache-x86_64-
+          path: .build/ccache
       - name: Hand the build directories to the runner user
         run: |
-          mkdir -p .build/chromium-bootstrap .build/depot_tools
-          sudo chown "$(id -u):$(id -g)" .build .build/chromium-bootstrap .build/depot_tools
+          mkdir -p .build/chromium-bootstrap .build/depot_tools .build/ccache
+          sudo chown "$(id -u):$(id -g)" .build \
+            .build/chromium-bootstrap .build/depot_tools .build/ccache
       # The build user takes the runner's uid, so what it writes to the cached
       # directories stays owned by the same uid from run to run.
+      # The ccache directory is the repository mount at .build/ccache, which is
+      # the path the cache steps above and below keep, and it is capped at 4G so
+      # it cannot push the bootstrap checkout out of the repository-wide cache.
+      # Both values reach the package build: runuser keeps the caller's
+      # environment, so the source stage a non-root build user re-runs sees
+      # them.
       - name: Run build in Docker
         run: |
           docker run --rm --privileged \
@@ -139,6 +160,8 @@ jobs:
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
             -e HOST_UID="$(id -u)" \
+            -e KIBAOS_CCACHE_DIR=/w/.build/ccache \
+            -e KIBAOS_CCACHE_MAX_SIZE=4G \
             "$BUILDER_IMAGE" \
             /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
       # Save the caches as soon as the build step is over, before the steps
@@ -155,11 +178,19 @@ jobs:
         with:
           key: depot-tools-x86_64-${{ github.run_id }}
           path: .build/depot_tools
+      - name: Save the ccache directory
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_id }}
+          path: .build/ccache
       - name: Collect ISO
         run: |
           # The cached directories are already the runner's; walking the
           # Chromium tree to chown it again would only cost time.
-          sudo find . \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \) -prune \
+          sudo find . \
+            \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \
+               -o -path ./.build/ccache \) -prune \
             -o -exec chown "$(id -u):$(id -g)" {} +
           mkdir -p dist
           mv ./*.iso ./*.iso.sha256 dist/

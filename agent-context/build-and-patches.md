@@ -31,7 +31,14 @@
 4. **Source packages** — `kibaosfs` and `chromiumos-ash`
    (`ci/build-kibaosfs-package.sh`, `ci/build-current-chromiumos-ash-package.sh`).
    The Ash package compiles the Lumen tree via `build-chromeos-ash.sh` /
-   GN into the desktop binary and resources.
+   GN into the desktop binary and resources. That compile runs under
+   `ccache` (`ci/ccache-cache.sh`): every object it compiles is kept in one
+   directory that outlives the build, so a failed build leaves what it already
+   compiled for the next attempt, and that directory has a size limit. GN gets
+   `cc_wrapper = "ccache"` only when ccache is installed, so a machine without
+   it builds exactly as before, and the clean-tree gate
+   (`ci/build-clean-arch-chromium-package.sh`) still compiles from scratch on
+   purpose.
 5. **Candidate repo + ISO** — built packages go into a pacman repo
    (`ci/build-private-repo.sh`, release variants), then ISO assembly,
    verification (`ci/verify-iso-*.sh`), SBOM, and checksums.
