@@ -49,11 +49,19 @@ Docker-based local build (from `CONTRIBUTING.md`):
 ci/build-in-docker.sh
 ```
 
-The script builds `ci/builder.Dockerfile` — the pinned Arch base plus
-`ci/host-packages.txt` — once, tags the image with a digest of the Dockerfile,
-the package list and the base image, and reuses that tag until one of them
-changes, then runs `build-kibaos.sh` inside it (plus `build-chromeos-ash.sh`
-for the Ash compile step). Full builds need Docker, ~15 GB free space, and
+The script tags the image built from `ci/builder.Dockerfile` — the pinned Arch
+base plus `ci/host-packages.txt` — with a digest of the Dockerfile, the package
+list and the base image, and reuses that tag until one of them changes. A tag
+this machine does not have is first restored from the published repository
+(`KIBAOS_BUILDER_REGISTRY`, by default `ghcr.io/kibalabsllc/kibaos-builder`),
+so a new machine or a pruned daemon downloads the image instead of installing
+the toolchain again; only a changed input builds one. Both the workflow and a
+local build push that tag to the same repository (a push without a login only
+warns, since the image is already local), and `ci/build-in-docker.sh
+--print-tag` prints it, so the workflow names its image from the script's
+hash instead of a second copy. The GHCR package starts private; a public
+package restores without a login. It then runs `build-kibaos.sh` inside it
+(plus `build-chromeos-ash.sh` for the Ash compile step). Full builds need Docker, ~15 GB free space, and
 Linux.
 
 ## The Patch Series

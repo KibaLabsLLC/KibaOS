@@ -11,7 +11,8 @@ name: "Build KibaOS"
 #                      fingerprint is in pins/kibaos-release.gpg. The build
 #                      container never receives it: a separate step signs the
 #                      finished ISO and the kibaos-core package repository.
-#   GITHUB_TOKEN       provided by Actions; contents: write for the screenshots
+#   GITHUB_TOKEN       provided by Actions; contents: write for the screenshots,
+#                      packages: write for the published builder image
 #
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
 # nothing. `skip_build` reuses the newest earlier artifact instead of building,
@@ -64,6 +65,11 @@ jobs:
     if: ${{ !inputs.skip_build }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    # The builder image is published to GHCR, which needs the job's own
+    # packages: write; nothing else here is written outside the repository.
+    permissions:
+      contents: read
+      packages: write
     # A newer dispatch on the same branch supersedes a build still running.
     # Only the build is cancelled: an older run's publish jobs are never cut
     # off halfway through an upload.
@@ -75,6 +81,12 @@ jobs:
       ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
       # ARCH_IMAGE with ci/host-packages.txt preinstalled (ci/builder.Dockerfile).
       BUILDER_IMAGE: kibaos-builder:ci
+      # Where that image is published under its digest tag, so a local
+      # ci/build-in-docker.sh restores it instead of rebuilding the toolchain.
+      # ci/build-in-docker.sh defaults to the same name; GHCR needs the
+      # lowercase owner. The package starts private: make it public for a
+      # restore without a login to hit.
+      BUILDER_REGISTRY: ghcr.io/kibalabsllc/kibaos-builder
       # The release key every artifact is signed with and checked against.
       RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
     steps:
@@ -95,18 +107,42 @@ jobs:
           rmz_version: "3.1.1"
       - name: Set up the Docker builder
         uses: docker/setup-buildx-action@v3
+      # The digest tag comes from the script instead of a second copy of the
+      # hash in this file, so the name pushed here is the one a local
+      # ci/build-in-docker.sh restores by, and a changed input gives the same
+      # new tag in both places.
+      - name: Name the builder image
+        id: builder
+        run: |
+          tag=$(KIBAOS_ARCH_IMAGE="$ARCH_IMAGE" \
+            KIBAOS_BUILDER_REGISTRY="$BUILDER_REGISTRY" \
+            ci/build-in-docker.sh --print-tag)
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       # Layer-cached: rebuilt only when ARCH_IMAGE or ci/host-packages.txt
       # changes, so the build container no longer downloads the toolchain.
+      # Both names are attached, so the run below keeps using BUILDER_IMAGE.
       - name: Build the builder image
         uses: docker/build-push-action@v6
         with:
           context: ci
           file: ci/builder.Dockerfile
           build-args: ARCH_IMAGE=${{ env.ARCH_IMAGE }}
-          tags: ${{ env.BUILDER_IMAGE }}
+          tags: |
+            ${{ env.BUILDER_IMAGE }}
+            ${{ steps.builder.outputs.tag }}
           load: true
           cache-from: type=gha,scope=kibaos-builder
           cache-to: type=gha,mode=max,scope=kibaos-builder
+      # Published after the build, so a run whose build failed leaves the
+      # earlier image that tag described alone rather than replacing it.
+      - name: Log in to the container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the builder image
+        run: docker push "${{ steps.builder.outputs.tag }}"
       # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
       # carried between runs through the Actions cache. Restore and save are
       # separate, and the save below runs even when the build fails, so a

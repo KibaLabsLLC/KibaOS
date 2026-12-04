@@ -79,10 +79,18 @@ cd KibaOS
 ci/build-in-docker.sh
 ```
 
-The script builds `ci/builder.Dockerfile` into a local image, tagged with a
-digest of the Dockerfile, `ci/host-packages.txt` and the pinned Arch base, and
-reuses that image until one of them changes. Only the first build pays for the
-whole toolchain; later ones start from a container that already has it.
+The script tags the image built from `ci/builder.Dockerfile` with a digest of
+the Dockerfile, `ci/host-packages.txt` and the pinned Arch base, and reuses
+that image until one of them changes. A tag this machine does not have is
+restored from the published repository (`KIBAOS_BUILDER_REGISTRY`, by default
+`ghcr.io/kibalabsllc/kibaos-builder`) rather than built again, so only a
+changed input pays for the whole toolchain; a new machine or a pruned daemon
+downloads it, and later builds start from a container that already has it.
+A build publishes the image it makes under that tag, and the workflow
+publishes the one it builds the same way, so the restore has something to
+find. A push the machine is not logged in for is a warning, not a failed
+build. The GHCR package starts private: make it public for a restore without
+a login, or log in with a token that can pull it.
 Anything after the script name is passed to `build-kibaos.sh` (for example
 `--plan`), which sets up the Arch Linux base, configures the desktop, applies
 KibaOS customizations, builds related components, and produces a bootable ISO.
