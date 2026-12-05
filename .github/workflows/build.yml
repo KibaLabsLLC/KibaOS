@@ -99,8 +99,13 @@ jobs:
       # How often the running build's ccache is checkpointed, and how many
       # earlier dispatches the restore looks back through for one. Six windows
       # of fifty minutes cover the whole build budget.
+      # The lookback has to stay small: actions/cache accepts at most ten keys
+      # in one restore, the explicit key included, and a restore that names
+      # more fails with "Keys are limited to a maximum of 10" instead of
+      # restoring anything. Five builds back plus this run's own key and the
+      # legacy prefix is seven restore keys, eight with the key itself.
       CCACHE_CHECKPOINT_MINUTES: 50
-      CCACHE_LOOKBACK_BUILDS: 500
+      CCACHE_LOOKBACK_BUILDS: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -196,7 +201,17 @@ jobs:
         id: ccache-keys
         run: |
           set -Eeuo pipefail
-          limit=${CCACHE_LOOKBACK_BUILDS:-500}
+          limit=${CCACHE_LOOKBACK_BUILDS:-5}
+          # Ten keys is the whole restore, the explicit key in this job's
+          # restore step included; the list written below is the rest of it.
+          # A larger CCACHE_LOOKBACK_BUILDS is cut here rather than failing
+          # the restore with the action's key-count error.
+          most=$((10 - 3))
+          if (( limit > most )); then
+            printf 'ccache lookback %s is more than a restore can carry; using %s\n' \
+              "$limit" "$most"
+            limit=$most
+          fi
           {
             printf 'ccache-x86_64-%s-\n' "$GITHUB_RUN_NUMBER"
             for back in $(seq 1 "$limit"); do
