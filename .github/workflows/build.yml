@@ -74,6 +74,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Dropping the superseded ccache checkpoints deletes cache entries;
+      # saving the checkpoints needs no permission at all.
+      actions: write
     # A newer dispatch on the same branch supersedes a build still running.
     # Only the build is cancelled: an older run's publish jobs are never cut
     # off halfway through an upload.
@@ -93,6 +96,11 @@ jobs:
       BUILDER_REGISTRY: ghcr.io/kibalabsllc/kibaos-builder
       # The release key every artifact is signed with and checked against.
       RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
+      # How often the running build's ccache is checkpointed, and how many
+      # earlier dispatches the restore looks back through for one. Six windows
+      # of fifty minutes cover the whole build budget.
+      CCACHE_CHECKPOINT_MINUTES: 50
+      CCACHE_LOOKBACK_BUILDS: 500
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -178,6 +186,31 @@ jobs:
       # refused its own save, losing everything that re-run compiled. With
       # the attempt in the key, each attempt saves beside the last and the
       # prefix in restore-keys still picks the newest one.
+      # The prefixes the ccache restore falls back on, newest first: this run,
+      # then every earlier build back CCACHE_LOOKBACK_BUILDS dispatches. A
+      # saved cache key is immutable, so each entry holds the point its build
+      # reached, and the first prefix that matches is that point. This is
+      # what lets a build that finds no entry of its own pick up where an
+      # earlier one stopped instead of compiling from the first file again.
+      - name: Compose the ccache restore keys
+        id: ccache-keys
+        run: |
+          set -Eeuo pipefail
+          limit=${CCACHE_LOOKBACK_BUILDS:-500}
+          {
+            printf 'ccache-x86_64-%s-\n' "$GITHUB_RUN_NUMBER"
+            for back in $(seq 1 "$limit"); do
+              previous=$((GITHUB_RUN_NUMBER - back))
+              (( previous > 0 )) || break
+              printf 'ccache-x86_64-%s-\n' "$previous"
+            done
+          } >"${RUNNER_TEMP}/ccache-restore-keys.txt"
+          printf 'ccache restore keys: %s\n' "$(wc -l <"${RUNNER_TEMP}/ccache-restore-keys.txt")"
+          {
+            echo 'keys<<CCACHE_RESTORE_KEYS'
+            cat "${RUNNER_TEMP}/ccache-restore-keys.txt"
+            echo 'CCACHE_RESTORE_KEYS'
+          } >>"$GITHUB_OUTPUT"
       - name: Restore the Chromium bootstrap checkout
         uses: actions/cache/restore@v4
         with:
@@ -191,44 +224,50 @@ jobs:
           restore-keys: depot-tools-x86_64-
           path: .build/depot_tools
       # The objects the Ash compile put in ccache, which is what stops a fresh
-      # container from compiling from the first file again. When there is
+      # container from compiling from the first file again. The entries are
+      # addressed by build number rather than by run id so every earlier key
+      # can be named: this restore looks back CCACHE_LOOKBACK_BUILDS dispatches
+      # before it gives up, and a build whose inputs have not changed since
+      # any of them restores that entry instead of compiling. When there is
       # nothing to restore yet (the first run, or an entry GitHub has evicted
       # under the 10 GB repository-wide limit) the restore misses without
       # failing, and the build starts in the empty directory the step below
       # creates; ccache fills it as it compiles.
       - name: Restore the ccache directory
+        id: ccache-restore
         uses: actions/cache/restore@v4
         with:
-          key: ccache-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-x86_64-
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ccache-keys.outputs.keys }}
           path: .build/ccache
+      - name: Report the restored ccache
+        run: |
+          printf 'ccache entry: %s\n' '${{ steps.ccache-restore.outputs.cache-primary-key }}'
+          printf 'cache hit: %s\n' '${{ steps.ccache-restore.outputs.cache-hit }}'
       - name: Hand the build directories to the runner user
         run: |
-          mkdir -p .build/chromium-bootstrap .build/depot_tools .build/ccache
+          mkdir -p .build/chromium-bootstrap .build/depot_tools .build/ccache \
+            .build/ccache-tmp
           sudo chown "$(id -u):$(id -g)" .build \
-            .build/chromium-bootstrap .build/depot_tools .build/ccache
+            .build/chromium-bootstrap .build/depot_tools .build/ccache \
+            .build/ccache-tmp
       # The build user takes the runner's uid, so what it writes to the cached
       # directories stays owned by the same uid from run to run.
       # The ccache directory is the repository mount at .build/ccache, which is
       # the path the cache steps above and below keep, and it is capped at 4G so
       # it cannot push the bootstrap checkout out of the repository-wide cache.
+      # Its temporary directory is beside it: ccache writes each object under a
+      # temporary name there and renames it into the cache, so the directory a
+      # checkpoint saves holds finished objects only, even while the build is
+      # still compiling into it.
       # Both values reach the package build: runuser keeps the caller's
       # environment, so the source stage a non-root build user re-runs sees
       # them.
-      #
-      # The step is bounded under the job's six hours because a job that
-      # reaches its own timeout ends cancelled, and the runner then has five
-      # minutes to finish what it was running: the saves below start, the
-      # upload of a multi-gigabyte cache is killed partway, nothing is
-      # committed, and the next run restores an older entry and compiles from
-      # there again. A step timeout ends only the step, so the job carries on
-      # to those saves with the time it has left, and the next run starts
-      # from the ccache this one left.
-      - name: Run build in Docker
-        timeout-minutes: 300
+      - name: Start the build in Docker
         run: |
-          docker run --rm --privileged \
+          docker run --detach \
             --name kibaos-build \
+            --privileged \
             -v "$PWD:/w" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
@@ -237,24 +276,161 @@ jobs:
             -e KIBAOS_CCACHE_MAX_SIZE=4G \
             "$BUILDER_IMAGE" \
             /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
-      # A timed-out or cancelled step kills the docker client, not the build
-      # inside it, so the container can still be compiling into .build/ccache
-      # while it is packed. ccache writes each object under a temporary name
-      # and renames it, so stopping it first is what keeps the saved cache a
-      # consistent point in the compile rather than a mix of both.
+          docker ps --filter 'name=^kibaos-build$' \
+            --format 'build container: {{.ID}} {{.Status}}'
+      # A foreground step would hold the job for the whole compile, and a job
+      # cancelled or forced to stop there takes the compile with it. Detached,
+      # the build keeps compiling while the job waits in windows, and each
+      # window ends with the ccache saved under its own key, so a forced stop
+      # throws away at most CCACHE_CHECKPOINT_MINUTES of compiling. A saved
+      # entry cannot be overwritten, hence the numbered keys.
+      #
+      # The steps are bounded under the job's six hours: a job that reaches
+      # its own timeout is cancelled, and only five minutes are left to run
+      # steps with if: always(). Once the container has stopped, every later
+      # wait is skipped and the build goes straight to the saves below.
+      - name: Wait for the build (checkpoint 1)
+        id: build-wait-1
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 1
+        if: ${{ always() && steps.build-wait-1.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-1
+          path: .build/ccache
+      - name: Wait for the build (checkpoint 2)
+        id: build-wait-2
+        if: ${{ !cancelled() && steps.build-wait-1.outputs.running == 'true' }}
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 2
+        if: ${{ always() && steps.build-wait-2.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-2
+          path: .build/ccache
+      - name: Wait for the build (checkpoint 3)
+        id: build-wait-3
+        if: ${{ !cancelled() && steps.build-wait-2.outputs.running == 'true' }}
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 3
+        if: ${{ always() && steps.build-wait-3.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-3
+          path: .build/ccache
+      - name: Wait for the build (checkpoint 4)
+        id: build-wait-4
+        if: ${{ !cancelled() && steps.build-wait-3.outputs.running == 'true' }}
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 4
+        if: ${{ always() && steps.build-wait-4.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-4
+          path: .build/ccache
+      - name: Wait for the build (checkpoint 5)
+        id: build-wait-5
+        if: ${{ !cancelled() && steps.build-wait-4.outputs.running == 'true' }}
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 5
+        if: ${{ always() && steps.build-wait-5.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-5
+          path: .build/ccache
+      - name: Wait for the build (checkpoint 6)
+        id: build-wait-6
+        if: ${{ !cancelled() && steps.build-wait-5.outputs.running == 'true' }}
+        timeout-minutes: 55
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/wait-for-build.sh kibaos-build "$CCACHE_CHECKPOINT_MINUTES"
+          bash ci/prune-ccache-checkpoints.sh 1
+      - name: Save the ccache checkpoint 6
+        if: ${{ always() && steps.build-wait-6.outputs.running == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}-ckpt-6
+          path: .build/ccache
+      # A timed-out or cancelled step kills the job's docker client, not the
+      # build inside the container, so it is stopped before it is packed.
       - name: Stop the build container
         if: ${{ always() }}
         run: docker stop --time 60 kibaos-build >/dev/null 2>&1 || true
-      # Save the caches as soon as the build step is over, before the steps
-      # below can fail, so the compile work is kept either way, and the
-      # ccache goes first: it is the compile itself, so a save that runs out
-      # of time must not be the one that drops it.
+      # The detached start never carried the build's own exit code, so the job
+      # fails here instead, before the saves below keep the work either way.
+      - name: Check the build result
+        if: ${{ !cancelled() }}
+        run: |
+          state=$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' \
+            kibaos-build 2>/dev/null || echo 'false ?')
+          read -r running code <<<"$state"
+          if [[ $running == true || $code != 0 ]]; then
+            printf '::error::the build container did not finish: running=%s exit-code=%s\n' \
+              "$running" "$code"
+            docker logs --tail 100 kibaos-build 2>/dev/null || true
+            exit 1
+          fi
+      - name: Remove the build container
+        if: ${{ always() }}
+        run: docker rm -f kibaos-build >/dev/null 2>&1 || true
+      # Save the caches as soon as the build is over, before the steps below
+      # can fail, so the compile work is kept either way. The ccache entry is
+      # the one the next run's exact key finds, and the checkpoints that are
+      # the same point in the compile are dropped when it lands.
       - name: Save the ccache directory
+        id: save-ccache
         if: ${{ always() }}
         uses: actions/cache/save@v4
         with:
-          key: ccache-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-x86_64-${{ github.run_number }}-${{ github.run_attempt }}
           path: .build/ccache
+      # Holding both would push the bootstrap checkout out of the
+      # repository-wide cache limit. A save that ran out of time leaves the
+      # checkpoints alone, because they are then the only entry there is.
+      - name: Drop the ccache checkpoints the full save replaced
+        if: ${{ always() && steps.save-ccache.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/prune-ccache-checkpoints.sh 0
       - name: Save the Chromium bootstrap checkout
         if: ${{ always() }}
         uses: actions/cache/save@v4

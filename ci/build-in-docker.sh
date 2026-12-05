@@ -129,6 +129,11 @@ else
     fi
 fi
 
+# ccache writes each object under a temporary name beside the cache directory
+# and renames it in, and creating that directory here keeps the first compile
+# in a fresh clone from having to.
+mkdir -p "${ROOT}/.build/ccache-tmp"
+
 # The build user takes the caller's uid so what lands in the mounted
 # repository and the ccache directory is owned by whoever ran this, exactly as
 # in the workflow. runuser keeps the caller's environment, so the source stage

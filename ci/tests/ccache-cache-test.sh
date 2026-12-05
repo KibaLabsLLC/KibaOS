@@ -27,6 +27,10 @@ grep -q '^export CCACHE_SLOPPINESS=' <<<"${default_output}" ||
   fail "env did not set the sloppiness"
 grep -Fxq 'export CCACHE_COMPRESS=true' <<<"${default_output}" ||
   fail "env did not turn compression on"
+grep -Fxq 'export CCACHE_TEMPDIR=/mnt/build/ccache-tmp' <<<"${default_output}" ||
+  fail "env did not put the objects being written beside the cache"
+grep -Fxq 'export CCACHE_COMPILERCHECK=content' <<<"${default_output}" ||
+  fail "env did not identify the compiler by its content"
 
 # 2: the directory and the limit move without editing the script
 moved="$(KIBAOS_CCACHE_DIR="${cache_dir}" KIBAOS_CCACHE_MAX_SIZE=2G \
@@ -35,6 +39,10 @@ grep -Fqx "export CCACHE_DIR=${cache_dir}" <<<"${moved}" ||
   fail "env ignored KIBAOS_CCACHE_DIR"
 grep -Fxq 'export CCACHE_MAXSIZE=2G' <<<"${moved}" ||
   fail "env ignored KIBAOS_CCACHE_MAX_SIZE"
+grep -Fqx "export CCACHE_TEMPDIR=${cache_dir}-tmp" <<<"${moved}" ||
+  fail "env did not move the temporary directory with the cache"
+grep -Fxq "export CCACHE_COMPILERCHECK=content" <<<"${moved}" ||
+  fail "env dropped the compiler check when the directory moved"
 
 # 3: eval'ing the output is what the build does, and it touches nothing:
 # ccache itself writes into the directory on the first compile

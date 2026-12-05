@@ -38,7 +38,17 @@
    `cc_wrapper = "ccache"` only when ccache is installed, so a machine without
    it builds exactly as before, and the clean-tree gate
    (`ci/build-clean-arch-chromium-package.sh`) still compiles from scratch on
-   purpose.
+   purpose. ccache identifies the compiler by its content instead of by the
+   timestamp the builder image gave it, and writes each object beside the
+   cache directory before renaming it in, so the directory holds finished
+   objects only even while a build is writing to it. CI uses that: the build
+   runs in a container the job starts detached and waits on in windows
+   (`ci/wait-for-build.sh`), and every window ends with the ccache saved under
+   its own key. Checkpoints are pruned to one (`ci/prune-ccache-checkpoints.sh`)
+   so they cannot push the bootstrap checkout out of the repository-wide cache
+   limit, and the restore looks back `CCACHE_LOOKBACK_BUILDS` dispatches for an
+   entry before it compiles from the first file again, so a cancelled or
+   timed-out build costs at most one window of compiling.
 5. **Candidate repo + ISO** — built packages go into a pacman repo
    (`ci/build-private-repo.sh`, release variants), then ISO assembly,
    verification (`ci/verify-iso-*.sh`), SBOM, and checksums.
