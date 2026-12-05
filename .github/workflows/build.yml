@@ -204,6 +204,10 @@ jobs:
               (( previous > 0 )) || break
               printf 'ccache-x86_64-%s-\n' "$previous"
             done
+            # Last, the entries saved while the keys named the run id: they
+            # are still the compile the last build reached, and a build that
+            # finds nothing newer has to restore rather than start over.
+            printf 'ccache-x86_64-\n'
           } >"${RUNNER_TEMP}/ccache-restore-keys.txt"
           printf 'ccache restore keys: %s\n' "$(wc -l <"${RUNNER_TEMP}/ccache-restore-keys.txt")"
           {
