@@ -64,6 +64,10 @@ jobs:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
     runs-on: ubuntu-latest
+    # Six hours is also the longest a GitHub-hosted runner allows a job, so
+    # this is the whole budget rather than a limit to raise: the build step
+    # below is bounded under it, so the save steps after it keep the time
+    # they need instead of being cut off.
     timeout-minutes: 360
     # The builder image is published to GHCR, which needs the job's own
     # packages: write; nothing else here is written outside the repository.
@@ -162,35 +166,40 @@ jobs:
         run: docker push "${{ steps.builder.outputs.tag }}"
       # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
       # carried between runs through the Actions cache. Restore and save are
-      # separate, and the save below runs even when the build fails, so a
-      # failed or timed-out compile still keeps its progress. The bootstrap
-      # fetches the latest Lumen HEAD over the restored checkout and ninja
-      # rebuilds only what changed. Note the repository-wide cache limit is
-      # 10 GB; anything over that is evicted, oldest first.
+      # separate, and the saves below run even when the build fails, so a
+      # failed compile still keeps its progress. The bootstrap fetches the
+      # latest Lumen HEAD over the restored checkout and ninja rebuilds only
+      # what changed. Note the repository-wide cache limit is 10 GB; anything
+      # over that is evicted, oldest first.
+      #
+      # Every key ends with the run id and the attempt. A saved entry cannot
+      # be overwritten, so a re-run of a failed job (which keeps the run id)
+      # would restore the entry the attempt before it saved and then be
+      # refused its own save, losing everything that re-run compiled. With
+      # the attempt in the key, each attempt saves beside the last and the
+      # prefix in restore-keys still picks the newest one.
       - name: Restore the Chromium bootstrap checkout
         uses: actions/cache/restore@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ github.run_id }}
+          key: chromium-bootstrap-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: chromium-bootstrap-x86_64-
           path: .build/chromium-bootstrap
       - name: Restore depot_tools
         uses: actions/cache/restore@v4
         with:
-          key: depot-tools-x86_64-${{ github.run_id }}
+          key: depot-tools-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: depot-tools-x86_64-
           path: .build/depot_tools
       # The objects the Ash compile put in ccache, which is what stops a fresh
-      # container from compiling from the first file again. The key carries the
-      # run id because a saved entry cannot be overwritten, and the prefix in
-      # restore-keys picks the newest one. When there is nothing to restore yet
-      # (the first run, or an entry GitHub has evicted under the 10 GB
-      # repository-wide limit) the restore misses without failing, and the
-      # build starts in the empty directory the step below creates; ccache
-      # fills it as it compiles.
+      # container from compiling from the first file again. When there is
+      # nothing to restore yet (the first run, or an entry GitHub has evicted
+      # under the 10 GB repository-wide limit) the restore misses without
+      # failing, and the build starts in the empty directory the step below
+      # creates; ccache fills it as it compiles.
       - name: Restore the ccache directory
         uses: actions/cache/restore@v4
         with:
-          key: ccache-x86_64-${{ github.run_id }}
+          key: ccache-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ccache-x86_64-
           path: .build/ccache
       - name: Hand the build directories to the runner user
@@ -206,9 +215,20 @@ jobs:
       # Both values reach the package build: runuser keeps the caller's
       # environment, so the source stage a non-root build user re-runs sees
       # them.
+      #
+      # The step is bounded under the job's six hours because a job that
+      # reaches its own timeout ends cancelled, and the runner then has five
+      # minutes to finish what it was running: the saves below start, the
+      # upload of a multi-gigabyte cache is killed partway, nothing is
+      # committed, and the next run restores an older entry and compiles from
+      # there again. A step timeout ends only the step, so the job carries on
+      # to those saves with the time it has left, and the next run starts
+      # from the ccache this one left.
       - name: Run build in Docker
+        timeout-minutes: 300
         run: |
           docker run --rm --privileged \
+            --name kibaos-build \
             -v "$PWD:/w" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
@@ -217,26 +237,36 @@ jobs:
             -e KIBAOS_CCACHE_MAX_SIZE=4G \
             "$BUILDER_IMAGE" \
             /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
+      # A timed-out or cancelled step kills the docker client, not the build
+      # inside it, so the container can still be compiling into .build/ccache
+      # while it is packed. ccache writes each object under a temporary name
+      # and renames it, so stopping it first is what keeps the saved cache a
+      # consistent point in the compile rather than a mix of both.
+      - name: Stop the build container
+        if: ${{ always() }}
+        run: docker stop --time 60 kibaos-build >/dev/null 2>&1 || true
       # Save the caches as soon as the build step is over, before the steps
-      # below can fail, so the compile work is kept either way.
+      # below can fail, so the compile work is kept either way, and the
+      # ccache goes first: it is the compile itself, so a save that runs out
+      # of time must not be the one that drops it.
+      - name: Save the ccache directory
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          key: ccache-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .build/ccache
       - name: Save the Chromium bootstrap checkout
         if: ${{ always() }}
         uses: actions/cache/save@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ github.run_id }}
+          key: chromium-bootstrap-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           path: .build/chromium-bootstrap
       - name: Save depot_tools
         if: ${{ always() }}
         uses: actions/cache/save@v4
         with:
-          key: depot-tools-x86_64-${{ github.run_id }}
+          key: depot-tools-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
           path: .build/depot_tools
-      - name: Save the ccache directory
-        if: ${{ always() }}
-        uses: actions/cache/save@v4
-        with:
-          key: ccache-x86_64-${{ github.run_id }}
-          path: .build/ccache
       - name: Collect ISO
         run: |
           # The cached directories are already the runner's; walking the
