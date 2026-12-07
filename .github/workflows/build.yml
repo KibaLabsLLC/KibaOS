@@ -264,13 +264,13 @@ jobs:
       # and the build starts in the empty directory the step below creates;
       # ccache fills it as it compiles.
       #
-      # The three caches share one repository-wide limit. The checkout is about
-      # 8.8 GB, depot_tools about 0.6 GB and the ccache is capped at 4 GB, so
-      # they only all survive once the limit is raised above the 10 GB default
-      # (repository Settings -> Actions -> General -> cache size eviction
-      # limit). At 10 GB the policy drops the least recently used entry, which
-      # is the ccache, and the build that follows compiles from the first file
-      # again.
+      # The three caches share the repository's 10 GB limit, so the ccache is
+      # capped to what is left of it rather than set to the size a Chromium
+      # compile would like. The checkout is 8.8 GB and depot_tools 0.6 GB,
+      # which leaves 0.6 GB; the ccache is on disk as two entries at most (the
+      # window's checkpoint and the full save that replaces it), so 256M each
+      # puts them all at 9.9 GB. A 4 GB ccache would instead take its room from
+      # the checkout, and the build after that would sync Chromium from scratch.
       - name: Restore the ccache directory
         id: ccache-restore
         uses: actions/cache/restore@v4
@@ -292,8 +292,9 @@ jobs:
       # The build user takes the runner's uid, so what it writes to the cached
       # directories stays owned by the same uid from run to run.
       # The ccache directory is the repository mount at .build/ccache, which is
-      # the path the cache steps above and below keep, and it is capped at 4G so
-      # it cannot push the bootstrap checkout out of the repository-wide cache.
+      # the path the cache steps above and below keep, and it is capped at 256M
+      # so it fits the repository cache limit beside the checkout and
+      # depot_tools instead of evicting them.
       # Its temporary directory is beside it: ccache writes each object under a
       # temporary name there and renames it into the cache, so the directory a
       # checkpoint saves holds finished objects only, even while the build is
@@ -311,7 +312,7 @@ jobs:
             -e KIBA_ARCH="x86_64" \
             -e HOST_UID="$(id -u)" \
             -e KIBAOS_CCACHE_DIR=/w/.build/ccache \
-            -e KIBAOS_CCACHE_MAX_SIZE=4G \
+            -e KIBAOS_CCACHE_MAX_SIZE=256M \
             "$BUILDER_IMAGE" \
             /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
           docker ps --filter 'name=^kibaos-build$' \

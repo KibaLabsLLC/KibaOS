@@ -52,9 +52,12 @@
    instead of writing a fresh 8.8 GB checkout entry that evicted it. The
    restore looks back `CCACHE_LOOKBACK_BUILDS` dispatches for an entry before
    it compiles from the first file again, so a cancelled or timed-out build
-   costs at most one window of compiling. All of that assumes the repository's
-   cache size eviction limit is above the 10 GB default: the checkout, the
-   ccache and depot_tools together are about 13 GB.
+   costs at most one window of compiling. The ccache is capped at 256M because
+   it shares the repository's 10 GB cache limit with the 8.8 GB checkout and
+   the 0.6 GB depot_tools entry: two ccache entries at once (a window's
+   checkpoint and the full save that replaces it) still leave the checkout in
+   place, where a multi-gigabyte ccache would evict it and the build after that
+   would sync Chromium from scratch.
 5. **Candidate repo + ISO** — built packages go into a pacman repo
    (`ci/build-private-repo.sh`, release variants), then ISO assembly,
    verification (`ci/verify-iso-*.sh`), SBOM, and checksums.
