@@ -46,9 +46,15 @@
    (`ci/wait-for-build.sh`), and every window ends with the ccache saved under
    its own key. Checkpoints are pruned to one (`ci/prune-ccache-checkpoints.sh`)
    so they cannot push the bootstrap checkout out of the repository-wide cache
-   limit, and the restore looks back `CCACHE_LOOKBACK_BUILDS` dispatches for an
-   entry before it compiles from the first file again, so a cancelled or
-   timed-out build costs at most one window of compiling.
+   limit; the prune deletes through the API and therefore needs `actions:
+   write`, which the workflow grants. The Chromium checkout and depot_tools are
+   keyed on the pin rather than on the run, so a dispatch adds only the ccache
+   instead of writing a fresh 8.8 GB checkout entry that evicted it. The
+   restore looks back `CCACHE_LOOKBACK_BUILDS` dispatches for an entry before
+   it compiles from the first file again, so a cancelled or timed-out build
+   costs at most one window of compiling. All of that assumes the repository's
+   cache size eviction limit is above the 10 GB default: the checkout, the
+   ccache and depot_tools together are about 13 GB.
 5. **Candidate repo + ISO** — built packages go into a pacman repo
    (`ci/build-private-repo.sh`, release variants), then ISO assembly,
    verification (`ci/verify-iso-*.sh`), SBOM, and checksums.

@@ -52,8 +52,13 @@ on:
         type: boolean
         default: false
 
+# actions: write is what lets the ccache prune delete an entry. With the
+# read-only default every DELETE is refused, the checkpoints and the entries a
+# save replaced stay in the repository cache, and the 10 GB limit eventually
+# evicts the ccache entry the next build would have restored.
 permissions:
   contents: read
+  actions: write
 
 defaults:
   run:
@@ -230,16 +235,27 @@ jobs:
             cat "${RUNNER_TEMP}/ccache-restore-keys.txt"
             echo 'CCACHE_RESTORE_KEYS'
           } >>"$GITHUB_OUTPUT"
+      # The key names the pin, not the run. A key per run wrote a new 8.8 GB
+      # entry on every dispatch, and the space for it came from the cache the
+      # next build needed: the eviction policy drops the least recently used
+      # entry, and by the time a ccache is saved the run's own bootstrap entry
+      # is the oldest one there. Tied to the pin, the entry is written once per
+      # pinned tree and restored from then on, so a run adds only the ccache.
       - name: Restore the Chromium bootstrap checkout
+        id: restore-bootstrap
         uses: actions/cache/restore@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
           restore-keys: chromium-bootstrap-x86_64-
           path: .build/chromium-bootstrap
+      # depot_tools moves on its own, so its entry is keyed on its name alone
+      # and rewritten only when a run finds none: whatever it holds is a
+      # checkout the build fast-forwards anyway.
       - name: Restore depot_tools
+        id: restore-depot-tools
         uses: actions/cache/restore@v4
         with:
-          key: depot-tools-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: depot-tools-x86_64-v1
           restore-keys: depot-tools-x86_64-
           path: .build/depot_tools
       # The objects the Ash compile put in ccache, which is what stops a fresh
@@ -249,9 +265,17 @@ jobs:
       # before it gives up, and a build whose inputs have not changed since
       # any of them restores that entry instead of compiling. When there is
       # nothing to restore yet (the first run, or an entry GitHub has evicted
-      # under the 10 GB repository-wide limit) the restore misses without
-      # failing, and the build starts in the empty directory the step below
-      # creates; ccache fills it as it compiles.
+      # under the repository cache limit) the restore misses without failing,
+      # and the build starts in the empty directory the step below creates;
+      # ccache fills it as it compiles.
+      #
+      # The three caches share one repository-wide limit. The checkout is about
+      # 8.8 GB, depot_tools about 0.6 GB and the ccache is capped at 4 GB, so
+      # they only all survive once the limit is raised above the 10 GB default
+      # (repository Settings -> Actions -> General -> cache size eviction
+      # limit). At 10 GB the policy drops the least recently used entry, which
+      # is the ccache, and the build that follows compiles from the first file
+      # again.
       - name: Restore the ccache directory
         id: ccache-restore
         uses: actions/cache/restore@v4
@@ -450,17 +474,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash ci/prune-ccache-checkpoints.sh 0
+      # Saved only when the run did not already have the entry it would write:
+      # a save that lands beside an unchanged one is another 8.8 GB the cache
+      # limit has to find room for, at the expense of the ccache.
       - name: Save the Chromium bootstrap checkout
-        if: ${{ always() }}
+        if: ${{ always() && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
           path: .build/chromium-bootstrap
       - name: Save depot_tools
-        if: ${{ always() }}
+        if: ${{ always() && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          key: depot-tools-x86_64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: depot-tools-x86_64-v1
           path: .build/depot_tools
       - name: Collect ISO
         run: |
