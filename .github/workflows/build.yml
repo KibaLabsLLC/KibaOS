@@ -52,13 +52,8 @@ on:
         type: boolean
         default: false
 
-# actions: write is what lets the ccache prune delete an entry. With the
-# read-only default every DELETE is refused, the checkpoints and the entries a
-# save replaced stay in the repository cache, and the 10 GB limit eventually
-# evicts the ccache entry the next build would have restored.
 permissions:
   contents: read
-  actions: write
 
 defaults:
   run:
