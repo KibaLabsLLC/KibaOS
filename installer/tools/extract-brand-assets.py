@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
-"""Cut the installer's artwork out of the KibaOS logo.
+"""Cut the installer's artwork out of the brand pictures in this repository.
 
-`assets/kibaos-logo.png` is the product's logo: a periwinkle plate carrying a
-ribbon `A`, with the wordmark below it, both sitting on a near-white page with
-a soft drop shadow. None of that composites onto an installer window, so two
-derived assets are cut from it here rather than redrawn by hand, because a
-redrawn logo is a second logo and the two diverge the first time either is
-touched.
+The mark and the logotype the installer draws are not files of their own
+anywhere, so they are cut from the brand art this repository owns rather than
+redrawn, because a redrawn logo is a second logo and the two diverge the first
+time either is touched.
 
-  `kibaos-mark.png` is the plate alone, found by its own violet cast rather
-  than by a luminance threshold that would take the neutral shadow with it,
-  with the rounded corners re-cut as alpha so it sits on any surface.
+  `kibaos-mark.png` is the ribbon `A` from `assets/system/IMG_1068.png`, the
+  picture that carries the mark on its own. The page it was drawn on is keyed
+  out to alpha and the edge pixels are de-matted against it, so the mark sits
+  on the installer's aurora instead of on a white square.
 
-  `kibaos-wordmark.png` is the logotype as an ink mask: white, with alpha
-  carrying the stroke coverage. The installer paints it in whichever theme
-  colour the surface behind it calls for, which a flat-coloured copy could not
-  do. The page it was cut from is a vertical gradient, so the ground is
-  estimated per row; a single threshold leaves a faint rectangle behind the
-  word, and two percent of white across a 600-pixel box is invisible as a
-  pixel and plainly visible as a block.
+  `kibaos-wordmark.png` is the `KibaOS` logotype from the lockup at the left
+  of `assets/system/2EC1F865-D3F0-462C-AEB5-4C9961BCE227.png`, the wide brand
+  banner. It is carried as an ink mask: white, with alpha carrying the stroke
+  coverage. The installer paints it in whichever theme colour the surface
+  behind it calls for, which a flat-coloured copy could not do. The banner's
+  ground is a pale gradient, so it is estimated per row; a single threshold
+  leaves a faint rectangle behind the word, and two percent of white across a
+  500-pixel box is invisible as a pixel and plainly visible as a block.
 
-Run it to regenerate. `installer/tests/test-gui-theme.sh` fails if the
-committed assets and a fresh extraction disagree, so the artwork in the tree
-is always the artwork this file produces from the logo in the tree.
+Neither picture is a design file: no plate-and-wordmark logo exists in this
+repository or in any of the Kiba Labs repositories. These two cuts are the
+brand art as it is published, and the artwork in the tree is always exactly
+what this file produces from it.
+
+Run it to regenerate.
 """
 
 from __future__ import annotations
@@ -34,17 +37,29 @@ import os
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
-LOGO = os.path.join(ROOT, "assets", "kibaos-logo.png")
+#: The mark on its own: the ribbon `A` on a white page.
+MARK_SOURCE = os.path.join(ROOT, "assets", "system", "IMG_1068.png")
+#: The wide brand banner. Its left side carries the lockup: the mark, then the
+#: logotype.
+LOCKUP_SOURCE = os.path.join(ROOT, "assets", "system",
+                             "2EC1F865-D3F0-462C-AEB5-4C9961BCE227.png")
 OUT_DIR = os.path.join(ROOT, "installer", "assets")
 
 MARK_SIZE = 512
-#: Fraction of the plate's side taken by its corner radius, measured off the
-#: source artwork.
-CORNER = 0.225
 #: Everything below this share of the ramp is the page, not the logotype.
 INK_FLOOR = 0.16
 #: The least contrast a row must hold before it is treated as containing ink.
 MIN_ROW_SPAN = 0.06
+#: The logotype is the darkest ink in the banner. Nothing else there is navy:
+#: the mark is periwinkle, the tagline and the pills are lighter still.
+LOGOTYPE_INK = 0.26
+#: The part of the banner the logotype can be in. The card's own wave and the
+#: mark are left of the first fifth, the mascot is right of the middle, and
+#: the wordmark is the only navy thing between them.
+LOGOTYPE_BAND = (0.20, 0.50)
+#: A row belongs to the logotype when it holds at least this many navy
+#: samples: enough to skip the antialiased fringe of the tagline below it.
+LOGOTYPE_ROW = 20
 
 
 def luminance(colour) -> float:
@@ -53,77 +68,123 @@ def luminance(colour) -> float:
 
 
 def extract_mark(source):
-    """The plate, cut at its own edge rather than at its shadow.
+    """The ribbon `A`, with the page it was drawn on taken away.
 
-    The plate fill is violet-leaning and the drop shadow around it is neutral
-    grey, so the two are told apart by hue. A luminance threshold cannot do
-    it: the darkest part of the shadow and the plate itself overlap.
+    The picture is white page and one flat periwinkle fill, so the page can be
+    keyed by luminance: coverage is how far a pixel has come down from the
+    page towards the fill, measured against the darkest pixel of the fill
+    itself rather than against black, which would make every solid pixel of
+    the mark half transparent.
     """
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
     px = source.load()
     width, height = source.size
 
-    def is_plate(colour) -> bool:
-        return colour[2] - colour[0] > 20 and sum(colour[:3]) / 3 < 215
-
-    # Rows are classified by how much of them the plate covers, not by walking
-    # a contiguous run and not by taking the outermost match. A run stops at
-    # the ribbon `A`, which is too bright to be plate; the outermost match
-    # reaches the wordmark, which is the same lilac family as the plate. Only
-    # the plate covers most of a row.
-    plate_rows = [
-        y for y in range(height)
-        if sum(1 for x in range(0, width, 2) if is_plate(px[x, y])) > (width // 2) * 0.6
+    inked = [
+        (x, y) for y in range(height) for x in range(width)
+        if px[x, y][3] > 8 and luminance(px[x, y]) < 0.90
     ]
-    if not plate_rows:
-        raise SystemExit("extract-brand-assets: no plate found in the logo")
-    top, bottom = plate_rows[0], plate_rows[-1]
-    edges = [
-        [x for x in range(width) if is_plate(px[x, y])]
-        for y in range(top, bottom + 1, 4)
+    if not inked:
+        raise SystemExit("extract-brand-assets: the mark picture holds no ink")
+
+    xs = [point[0] for point in inked]
+    ys = [point[1] for point in inked]
+    left, top = min(xs), min(ys)
+    right, bottom = max(xs) + 1, max(ys) + 1
+    page = luminance(px[left, top]) if luminance(px[left, top]) > 0.90 else 1.0
+    deepest = min(luminance(px[x, y]) for x, y in inked)
+
+    crop = Image.new("RGBA", (right - left, bottom - top), (0, 0, 0, 0))
+    out = crop.load()
+    span = page - deepest
+    for y in range(top, bottom):
+        for x in range(left, right):
+            colour = px[x, y]
+            coverage = (page - luminance(colour)) / span
+            if coverage <= 0.0:
+                continue
+            coverage = min(1.0, coverage)
+            # De-matted against the page: what is left of the pixel is the
+            # fill colour at full strength, so a half-covered edge pixel does
+            # not carry a white fringe onto a dark surface.
+            ink = tuple(
+                max(0, min(255, int(round((colour[i] - (1.0 - coverage) * 255) / coverage))))
+                for i in range(3)
+            )
+            out[x - left, y - top] = (*ink, int(round(coverage * 255)))
+
+    # Squared by padding, never by stretching. The shape is wider than it is
+    # tall, and the code that draws it treats the asset as a square box.
+    edge = max(crop.size)
+    square = Image.new("RGBA", (edge, edge), (0, 0, 0, 0))
+    square.paste(crop, ((edge - crop.width) // 2, (edge - crop.height) // 2))
+    return square.resize((MARK_SIZE, MARK_SIZE), Image.LANCZOS)
+
+
+def locate_logotype(source):
+    """The box the `KibaOS` logotype occupies in the banner.
+
+    Found rather than typed, because a fixed box measured against today's
+    picture cuts the wrong thing the first time the banner is redrawn. The
+    logotype is lettering, so it is the one tall band of rows in the lockup's
+    part of the banner that is dense with navy: a tagline row is thin, a pill
+    row is thinner, and the mark is not navy at all.
+    """
+    px = source.load()
+    width, height = source.size
+    left_limit = int(width * LOGOTYPE_BAND[0])
+    right_limit = int(width * LOGOTYPE_BAND[1])
+
+    density = [
+        sum(1 for x in range(left_limit, right_limit)
+            if luminance(px[x, y]) < LOGOTYPE_INK)
+        for y in range(height)
     ]
-    left = min(row[0] for row in edges if row)
-    right = max(row[-1] for row in edges if row)
+    runs = []
+    start = None
+    for y, count in enumerate(density):
+        if count >= LOGOTYPE_ROW and start is None:
+            start = y
+        elif count < LOGOTYPE_ROW and start is not None:
+            runs.append((start, y))
+            start = None
+    if start is not None:
+        runs.append((start, height))
 
-    # Squared by resampling, not by extending the crop. The plate is 808x827
-    # in the source and sits flush against the left edge, so growing the box
-    # to a square runs off the artwork and fills the difference with black.
-    plate = source.crop((left, top, right + 1, bottom + 1)).convert("RGBA")
-    edge = max(plate.size)
-    plate = plate.resize((edge, edge), Image.LANCZOS)
+    tall = [run for run in runs if run[1] - run[0] >= height * 0.05]
+    if not tall:
+        raise SystemExit("extract-brand-assets: no logotype found in the banner")
+    top, bottom = max(tall, key=lambda run: run[1] - run[0])
+    # Back out to where the ink actually stops. The density bar skips the
+    # last rows of the round letters, and a crop that stops there shaves the
+    # bottom off the `O` and the `S`.
+    while top > 0 and density[top - 1] > 0:
+        top -= 1
+    while bottom < height and density[bottom] > 0:
+        bottom += 1
 
-    # Drawn at four times the size and scaled down, because Pillow's rounded
-    # rectangle is not antialiased and a hard corner on a 512px mark is
-    # visible against any surface.
-    mask = Image.new("L", (edge * 4, edge * 4), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [0, 0, edge * 4 - 1, edge * 4 - 1], radius=int(edge * 4 * CORNER), fill=255)
-    plate.putalpha(mask.resize((edge, edge), Image.LANCZOS))
-    return plate.resize((MARK_SIZE, MARK_SIZE), Image.LANCZOS)
+    columns = [
+        x for x in range(left_limit, right_limit)
+        if any(luminance(px[x, y]) < LOGOTYPE_INK for y in range(top, bottom, 2))
+    ]
+    if not columns:
+        raise SystemExit("extract-brand-assets: the logotype band holds no ink")
+    wide = columns[-1] - columns[0] + 1
+    aspect = wide / (bottom - top)
+    if not 2.0 <= aspect <= 8.0:
+        raise SystemExit(
+            "extract-brand-assets: the logotype band is shaped wrong "
+            f"({wide}x{bottom - top}); the banner has changed")
+    return columns[0], top, columns[-1] + 1, bottom
 
 
 def extract_wordmark(source):
     """The logotype, as coverage rather than as colour."""
     from PIL import Image
 
-    px = source.load()
-    width, height = source.size
-
-    # The wordmark sits below the plate, separated by a band of bare page.
-    #
-    # The plate spans essentially the whole width; the logotype's widest row
-    # covers about half. So the plate is found by requiring most of the row to
-    # be covered, not merely some of it - a lower bar picks the bottom of the
-    # wordmark instead and the crop lands below everything.
-    samples = len(range(0, width, 2))
-    coverage = [
-        sum(1 for x in range(0, width, 2) if luminance(px[x, y]) < 0.89)
-        for y in range(height)
-    ]
-    plate_end = max(y for y in range(height) if coverage[y] > samples * 0.6)
-    gap = next((y for y in range(plate_end, height) if coverage[y] == 0), plate_end)
-    band = source.crop((0, gap, width, height))
+    left, top, right, bottom = locate_logotype(source)
+    band = source.crop((left, top, right, bottom))
     bw, bh = band.size
     bp = band.load()
 
@@ -134,7 +195,7 @@ def extract_wordmark(source):
     # One ink level across the whole logotype, so stroke weight stays even.
     inked = [row[1] for row in rows if row[0] - row[1] >= MIN_ROW_SPAN]
     if not inked:
-        raise SystemExit("extract-brand-assets: found no logotype below the plate")
+        raise SystemExit("extract-brand-assets: the logotype keyed out to nothing")
     ink = sorted(inked)[len(inked) // 2]
 
     out = Image.new("RGBA", (bw, bh), (255, 255, 255, 0))
@@ -180,14 +241,15 @@ def main() -> int:
         print("extract-brand-assets: Pillow is required to cut the artwork",
               file=sys.stderr)
         return 0 if args.check else 1
-    if not os.path.exists(LOGO):
-        print(f"extract-brand-assets: {LOGO} is missing", file=sys.stderr)
-        return 1
+    for source in (MARK_SOURCE, LOCKUP_SOURCE):
+        if not os.path.exists(source):
+            print(f"extract-brand-assets: {source} is missing", file=sys.stderr)
+            return 1
 
-    source = Image.open(LOGO).convert("RGB")
     targets = {
-        "kibaos-mark.png": encode(extract_mark(source)),
-        "kibaos-wordmark.png": encode(extract_wordmark(source)),
+        "kibaos-mark.png": encode(extract_mark(Image.open(MARK_SOURCE).convert("RGBA"))),
+        "kibaos-wordmark.png": encode(
+            extract_wordmark(Image.open(LOCKUP_SOURCE).convert("RGB"))),
     }
 
     os.makedirs(OUT_DIR, exist_ok=True)
