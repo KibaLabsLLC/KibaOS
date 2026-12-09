@@ -1,0 +1,71 @@
+# Packages the KibaOS installer image carries.
+#
+# One name per line, no comments after a name: build-iso.sh removes GUI
+# packages with a line-at-a-time `sed`, and a line it edits is a line that has
+# to say exactly one thing. Everything KibaOS itself ships arrives as local
+# package files, not from here.
+
+base
+linux
+linux-firmware
+amd-ucode
+intel-ucode
+mkinitcpio
+mkinitcpio-archiso
+archlinux-keyring
+pacman
+
+# The pinned Arch archive, which the image reads through pacman.conf.
+reflector
+
+# The boot screen.
+plymouth
+
+# The seat a compositor opens before it looks for a graphics device. Without
+# it the graphical installer cannot start at all.
+seatd
+
+# The graphical front end's runtime, so the payload can draw.
+cage
+gtk4
+libadwaita
+python
+python-gobject
+python-cairo
+ttf-jetbrains-mono
+
+# The faces the text installer offers. Both are in the pinned snapshot, which
+# is what makes offering them safe.
+ttf-atkinson-hyperlegible
+otf-opendyslexic-nerd
+
+# The keyboard and the console font, so a layout and a text size can be
+# chosen on a machine that has no desktop yet.
+kbd
+terminus-font
+
+# The speech boot entry. espeakup is the reader, brltty is the braille
+# display, and brltty is also what makes the text installer draw plainly.
+espeakup
+brltty
+
+# Filesystems the installer offers to make.
+btrfs-progs
+e2fsprogs
+xfsprogs
+dosfstools
+mtools
+cryptsetup
+util-linux
+gptfdisk
+
+# The network, which the installer needs to fetch anything.
+networkmanager
+iwd
+wireless-regdb
+curl
+openssl
+gnupg
+
+sudo
+tzdata

@@ -1,0 +1,7 @@
+# The mirrors the live system uses.
+#
+# One archive at a fixed date, so what the installer sees does not move while
+# it runs. build-iso.sh replaces the placeholder with the snapshot the build
+# was given, and kibaos-refresh-mirrors can replace this list at boot when the
+# archive is out of reach.
+Server = https://archive.archlinux.org/repos/__KIBAOS_ARCH_SNAPSHOT__/$repo/os/$arch

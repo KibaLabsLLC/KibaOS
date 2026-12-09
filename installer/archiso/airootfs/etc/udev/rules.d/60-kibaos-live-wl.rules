@@ -1,0 +1,6 @@
+# The chips wl is the working driver for, on the live image.
+#
+# A blacklist stops wl from being loaded by its alias, not from being asked
+# for by name, so this rule names it. The list is the same one the guard uses,
+# and installer/tests/test-live-wl-guard.sh compares the two.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTR{device}=="0x4331|0x4358|0x4359|0x4365|0x43a0|0x43b1", RUN+="/usr/bin/modprobe wl"

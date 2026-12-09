@@ -1,0 +1,25 @@
+[Unit]
+Description=Start the KibaOS installer chosen at the boot menu
+# plymouth holds the display until it is told to go, and nothing that needs
+# the display can start before it does.
+After=plymouth-quit.service
+After=seatd.service
+Before=getty@tty1.service
+# The serial entry runs the other unit. Exactly one of the two claims a
+# console, whichever the boot menu asked for.
+ConditionKernelCommandLine=!kibaos.installer=serial
+Conflicts=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-installer-autostart
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+# The install takes as long as it takes, and a unit that gives up halfway is a
+# screen that goes back to a shell prompt with the disk half written.
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

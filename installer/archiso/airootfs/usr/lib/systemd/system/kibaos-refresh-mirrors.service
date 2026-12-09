@@ -1,0 +1,16 @@
+[Unit]
+Description=Replace the pinned Arch mirror with one that answers
+# It changes a list and nothing else, and a boot that waits for it is a boot
+# that waits for a network the installer is about to need anyway.
+After=NetworkManager.service
+Wants=NetworkManager.service
+Before=kibaos-installer-autostart.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-refresh-mirrors
+RemainAfterExit=yes
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

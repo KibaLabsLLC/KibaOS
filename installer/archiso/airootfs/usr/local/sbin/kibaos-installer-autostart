@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Start the installer this boot entry asked for, once per console.
+#
+# The boot menu is where the choice is made, and the kernel command line is the
+# only thing that crosses from the menu into the booted system: each entry
+# carries kibaos.installer= and this is what reads it. Turning the menu into an
+# argument list here, rather than teaching each front end to read the command
+# line, keeps one reader for one file.
+#
+# It replaces the getty on tty1, so there is no session and no terminal of its
+# own to pass on. Everything it starts is a program that draws on the console
+# itself.
+set -Eeuo pipefail
+
+CMDLINE_FILE=${KIBAOS_CMDLINE_FILE:-/proc/cmdline}
+START=${KIBAOS_INSTALLER_START:-kibaos-installer-start}
+STAMP=${KIBAOS_AUTOSTART_STAMP:-/run/kibaos-installer-autostart}
+ANSWERS_DEVICE=${KIBAOS_ANSWERS_DEVICE:-}
+ANSWERS_FILE=${KIBAOS_ANSWERS_FILE:-/run/kibaos-installer-answers}
+EXPRESS_HASH_FILE=${KIBAOS_EXPRESS_HASH_FILE:-/run/kibaos-installer-password-hash}
+
+say() { printf 'kibaos-installer-autostart: %s\n' "$*" >&2; }
+
+# A finished installer must not start again.
+#
+# The console is an autologin getty: when the installer exits, the login shell
+# ends, agetty starts another one, and this runs again. Without a mark the
+# installer would start itself on every login, which is an installer somebody
+# cannot leave.
+if [[ -e $STAMP ]]; then
+  say 'the installer has already run on this console'
+  exit 0
+fi
+
+# The last request wins, because the kernel takes the last occurrence of a
+# repeated parameter and the menu is written by people, not by a program.
+request=
+if [[ -r $CMDLINE_FILE ]]; then
+  for word in $(<"$CMDLINE_FILE"); do
+    case $word in
+      kibaos.installer=*) request=${word#kibaos.installer=} ;;
+    esac
+  done
+fi
+
+# Answers the virtual machine tool left on a small disk.
+#
+# They are copied off the disk and closed to everybody else, because the disk
+# is readable and the copy holds the account the install is about to create.
+ANSWERS_ARGS=()
+EXPRESS_ARGS=()
+if [[ -n $ANSWERS_DEVICE && -r $ANSWERS_DEVICE/answers.txt ]]; then
+  install -d -m 0755 -- "$(dirname -- "$ANSWERS_FILE")" 2>/dev/null || true
+  cp -- "$ANSWERS_DEVICE/answers.txt" "$ANSWERS_FILE"
+  chmod 600 -- "$ANSWERS_FILE"
+  ANSWERS_ARGS=(--answers "$ANSWERS_FILE")
+
+  # Express is the text installer's alone: nobody is watching an unattended
+  # install, so there is nobody to answer a window that will not draw.
+  if [[ -e $ANSWERS_DEVICE/express && -r $ANSWERS_DEVICE/password.hash ]]; then
+    cp -- "$ANSWERS_DEVICE/password.hash" "$EXPRESS_HASH_FILE"
+    chmod 600 -- "$EXPRESS_HASH_FILE"
+    EXPRESS_ARGS=(--express --password-hash-file "$EXPRESS_HASH_FILE")
+    # An unattended install is text, whatever the entry asked for.
+    request=text
+  fi
+fi
+
+# The boot screen holds the graphics device, and a compositor cannot take it
+# while that is true. Retire it first, and wait until it has really gone.
+#
+# Ping first, because a wait for a daemon that was never started never returns,
+# and three of the six entries carry no splash on purpose. The ping is what
+# makes the wait safe rather than a deadline.
+retire_boot_screen() {
+  command -v plymouth >/dev/null 2>&1 || return 0
+  plymouth --ping >/dev/null 2>&1 || return 0
+  plymouth quit >/dev/null 2>&1 || true
+  plymouth --wait >/dev/null 2>&1 || true
+}
+
+install -d -m 0755 -- "$(dirname -- "$STAMP")" 2>/dev/null || true
+: >"$STAMP" 2>/dev/null || true
+
+retire_boot_screen
+
+# What every entry passes on: the answers, if any, and the unattended flags.
+COMMON=()
+if (( ${#ANSWERS_ARGS[@]} )); then COMMON+=("${ANSWERS_ARGS[@]}"); fi
+if (( ${#EXPRESS_ARGS[@]} )); then COMMON+=("${EXPRESS_ARGS[@]}"); fi
+
+case $request in
+  gui)    "$START" --graphical "${COMMON[@]}" ;;
+  safe)
+    # A window that skips acceleration: the point of the entry is still the
+    # window, and the only question is how hard the machine may try to draw it.
+    "$START" --graphical --safe-graphics "${COMMON[@]}"
+    ;;
+  text)   "$START" --text "${COMMON[@]}" ;;
+  speech)
+    # The menu started a talking installer. Recording it makes the menu's
+    # choice an answer like any other, so the installed system talks after the
+    # reboot instead of falling silent the moment the live medium is gone.
+    KIBAOS_ACCESS_SCREEN_READER=yes "$START" --text "${COMMON[@]}"
+    ;;
+  none)
+    # The recovery console. Somebody chose it to run commands, and an
+    # installer on top of that is in the way.
+    exit 0
+    ;;
+  '')
+    # A hand typed boot line, or an older entry with no request on it. Guessing
+    # at an installer nobody asked for is the same mistake in the other
+    # direction, so this leaves the console alone.
+    exit 0
+    ;;
+  *)
+    # A typo in an entry is a typo, not an instruction. Say which word was not
+    # understood, and leave a way forward on the same screen.
+    say "'${request}' is not one of the installers"
+    say 'Run kibaos-installer-start to choose one for this boot'
+    exit 0
+    ;;
+esac

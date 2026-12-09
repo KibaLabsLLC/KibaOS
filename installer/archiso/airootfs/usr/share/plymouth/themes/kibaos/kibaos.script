@@ -1,0 +1,131 @@
+# KibaOS boot animation for Plymouth.
+# Ported from kibaos-boot-animation.html. Design space is 1280x720, centered
+# and scaled to fit the screen. Spring curves match the HTML (M3 Expressive
+# tokens: spatial springs may overshoot, effects springs never do).
+#
+# Only functions present in Plymouth's script engine are used here:
+# Math.Sqrt/Sin/Cos/Int/Clamp, Image.Scale, Sprite.SetImage/SetPosition/
+# SetOpacity, Window.GetWidth/GetHeight, Plymouth.Set*Function.
+# The engine has no clock, so time is counted in refresh callbacks (assumed ~60 Hz).
+# exp() is built from a short Taylor series because the engine has no Math.Exp/Pow.
+
+global.frame = 0;
+global.progress = 0;
+global.last_key = -1;
+
+Window.SetBackgroundTopColor(0.796, 0.859, 0.957);     # #CBDBF4
+Window.SetBackgroundBottomColor(0.867, 0.902, 0.969);  # #DDE6F7
+
+global.s = Window.GetWidth() / 1280;
+if (Window.GetHeight() / 720 < global.s) {
+    global.s = Window.GetHeight() / 720;
+}
+global.ox = (Window.GetWidth() - 1280 * global.s) / 2;
+global.oy = (Window.GetHeight() - 720 * global.s) / 2;
+
+global.big_src = Image("big.png");
+global.tri_src = Image("tri.png");
+global.big_spr = Sprite();
+global.tri_spr = Sprite();
+global.bar_spr = Sprite();
+
+fun clamp(x, a, b) {
+    if (x < a) {
+        return a;
+    }
+    if (x > b) {
+        return b;
+    }
+    return x;
+}
+
+# e^(-x) for x >= 0: Taylor series on x/32, then squared 5 times.
+fun expneg(x) {
+    y = x / 32;
+    r = 1 - y + y * y / 2 - y * y * y / 6 + y * y * y * y / 24;
+    r = r * r;
+    r = r * r;
+    r = r * r;
+    r = r * r;
+    r = r * r;
+    return r;
+}
+
+# Spatial spring: may overshoot.
+fun spatial(t, k, z) {
+    if (t <= 0) {
+        return 0;
+    }
+    if (t > 2.5) {
+        return 1;
+    }
+    w = Math.Sqrt(k);
+    wd = w * Math.Sqrt(1 - z * z);
+    return 1 - expneg(z * w * t) * (Math.Cos(wd * t) + (z * w / wd) * Math.Sin(wd * t));
+}
+
+# Effects spring: never overshoots.
+fun effects(t, k) {
+    if (t <= 0) {
+        return 0;
+    }
+    if (t > 2.5) {
+        return 1;
+    }
+    w = Math.Sqrt(k);
+    return 1 - expneg(w * t) * (1 + w * t);
+}
+
+fun boot_progress_callback(duration, progress) {
+    global.progress = progress;
+}
+
+fun refresh_callback() {
+    global.frame = global.frame + 1;
+    s = global.s;
+    ox = global.ox;
+    oy = global.oy;
+    t = global.frame / 60;
+
+    # Logo mark: spring in from lower-left, scale .5 -> 1
+    p = spatial(t - 0.15, 520, 0.55);
+    e = effects(t - 0.15, 1500);
+    sc = clamp(0.5 + 0.5 * p, 0.01, 2);
+    w = 180 * s * sc;
+    h = 127 * s * sc;
+    cx = ox + 640 * s + (-70 * (1 - p)) * s;
+    cy = oy + 299.5 * s + (70 * (1 - p)) * s;
+    big_spr.SetImage(global.big_src.Scale(w, h));
+    big_spr.SetPosition(cx - w / 2, cy - h / 2, 10);
+    big_spr.SetOpacity(e );
+
+    # Triangle: pops up from its bottom point, scale 0 -> 1
+    p2 = spatial(t - 0.4, 620, 0.5);
+    e2 = effects(t - 0.4, 1500);
+    sc2 = clamp(p2, 0.01, 2);
+    w2 = 180 * s * sc2;
+    h2 = 127 * s * sc2;
+    ax = ox + 676 * s;
+    ay = oy + (363 + 30 * (1 - p2)) * s;
+    tri_spr.SetImage(global.tri_src.Scale(w2, h2));
+    tri_spr.SetPosition(ax - 0.7 * w2, ay - h2, 11);
+    tri_spr.SetOpacity(e2 );
+
+    # Wavy progress bar: 101 progress steps x 8 wave phases, pre-rendered.
+    pe = effects(t - 0.8, 1200);
+    pr = clamp(global.progress, 0, 1);
+    step = Math.Int(pr * 100 + 0.5);
+    x = t * 7 * 8 / (2 * 3.14159265);
+    phase = Math.Int(x - 8 * Math.Int(x / 8));
+    key = step * 8 + phase;
+    if (key != global.last_key) {
+        global.last_key = key;
+        bar_img = Image("bar_" + step + "_" + phase + ".png");
+        bar_spr.SetImage(bar_img.Scale(290 * s, 40 * s));
+    }
+    bar_spr.SetPosition(ox + 495 * s, oy + 420 * s, 12);
+    bar_spr.SetOpacity(pe );
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetBootProgressFunction(boot_progress_callback);

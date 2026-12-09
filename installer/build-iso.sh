@@ -187,19 +187,12 @@ fi
 for _asset in kibaos-mark.png kibaos-wordmark.png; do
   install -Dm0644 "$ROOT/assets/${_asset}" \
     "$STAGE/airootfs/usr/local/share/kibaos/${_asset}"
-  # The boot screen gets the same two files rather than a copy kept beside its
-  # script. Plymouth's script plugin reads images out of its own theme
-  # directory and nowhere else, so they have to be there; committing a second
-  # pair of PNGs to sit there would be committing a logo that drifts from the
-  # logo the moment either is touched. Copied at build time instead, from the
-  # same place the installer window gets its own.
-  install -Dm0644 "$ROOT/assets/${_asset}" \
-    "$STAGE/airootfs/usr/share/plymouth/themes/kibaos/${_asset}"
 done
 # These files arrive through the profile copy above. Install them again
 # so a checkout with group-write bits cannot change the mode of a root-owned
-# boot theme in the image.
-for _theme_asset in kibaos.plymouth kibaos.script field-0.png field-1.png field-2.png; do
+# boot theme in the image. The 808 progress-bar frames beside them are copied
+# whole by that copy and need no second pass.
+for _theme_asset in kibaos.plymouth kibaos.script big.png tri.png; do
   install -Dm0644 \
     "$ROOT/archiso/airootfs/usr/share/plymouth/themes/kibaos/${_theme_asset}" \
     "$STAGE/airootfs/usr/share/plymouth/themes/kibaos/${_theme_asset}"
