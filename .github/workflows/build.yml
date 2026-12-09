@@ -250,9 +250,15 @@ jobs:
         run: |
           # The cached directories are already the runner's; walking the
           # Chromium tree to chown it again would only cost time.
+          #
+          # -h, because makepkg puts each local source into its build tree as
+          # a symlink to the path it had inside the container (/w/...). On the
+          # runner those targets do not exist, and a chown that dereferences
+          # them fails on every one with "cannot dereference". The link itself
+          # is what has to change hands here.
           sudo find . \
             \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \) \
-            -prune -o -exec chown "$(id -u):$(id -g)" {} +
+            -prune -o -exec chown -h "$(id -u):$(id -g)" {} +
           mkdir -p dist
           mv ./*.iso ./*.iso.sha256 dist/
           ls -lh dist
