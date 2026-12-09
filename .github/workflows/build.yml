@@ -221,21 +221,14 @@ jobs:
       # printed as it goes.
       #
       # The window is bounded under the job's six hours, which leaves the
-      # steps with if: always() five minutes to run: a build still running
-      # when the window ends is stopped below, and a stopped build has no ISO
-      # to collect.
+      # steps with if: always() five minutes to run. The build is never
+      # stopped from here: one still compiling when the window ends has no
+      # ISO to collect on this run, and the container it runs in goes away
+      # with the runner.
       - name: Wait for the build
         id: build-wait
         timeout-minutes: 350
         run: bash ci/wait-for-build.sh kibaos-build 340
-      # A timed-out or cancelled step kills the job's docker client, not the
-      # build inside the container, so it is stopped before it is packed.
-      - name: Stop the build container
-        if: ${{ always() }}
-        run: docker stop --time 60 kibaos-build >/dev/null 2>&1 || true
-      - name: Remove the build container
-        if: ${{ always() }}
-        run: docker rm -f kibaos-build >/dev/null 2>&1 || true
       # Saved only when the run did not already have the entry it would write:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.
