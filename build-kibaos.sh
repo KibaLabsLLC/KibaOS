@@ -1237,6 +1237,20 @@ rm -rf /var/cache/pacman/pkg/*
 CLEANUP
 }
 
+# mkarchiso installs packages.x86_64 from the repositories the profile's
+# pacman.conf names. A name no repository has stops the build there, hours in,
+# as a pacman transaction error inside a log. Ask first, so the answer is the
+# package name and why it is not there.
+require_iso_packages() {
+    local list=$1 package missing=()
+
+    while IFS= read -r package; do
+        pacman -Si -- "$package" >/dev/null 2>&1 || missing+=("$package")
+    done <"$list"
+    ((${#missing[@]} == 0)) ||
+        die "No configured repository has ${missing[*]}, which the ISO package list names. An AUR package has to be built into a repository the image installs from before it can be listed here."
+}
+
 stage_iso_profile() {
     local arch_pkgs="${ISO_PROFILE}/packages.x86_64"
 
@@ -1284,7 +1298,6 @@ intel-ucode
 mkinitcpio
 mkinitcpio-archiso
 archlinux-keyring
-falkon
 dosfstools
 mtools
 sudo
@@ -1337,6 +1350,7 @@ MINIMALPKGS
     # here: they are installed from local files in the 05-install-packages stage.
     grep -vE '^[[:space:]]*(#|$)' "$arch_pkgs" | LC_ALL=C sort -u >"${arch_pkgs}.tmp"
     mv "${arch_pkgs}.tmp" "$arch_pkgs"
+    require_iso_packages "$arch_pkgs"
 
     collect_kibaos_packages "${ISO_AIROOTFS}/root/kibaos-packages"
 

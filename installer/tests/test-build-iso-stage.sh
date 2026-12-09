@@ -10,6 +10,15 @@ trap 'case $- in *e*) printf "%s: line %s gave up: %s\n" "${0##*/}" "$LINENO" "$
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# This test makes fixture packages and then lets build-iso stage them. Staging
+# reads every package through tools/generate-package-lock.sh, which needs
+# bsdtar, so a host without it cannot run the path at all. Say that and stop:
+# a skip with a reason, not a red run that looks like a broken staging path.
+if ! command -v bsdtar >/dev/null 2>&1; then
+  echo 'installer ISO staging test: SKIP (bsdtar is not installed, and build-iso needs it to read the package archives)'
+  exit 0
+fi
+
 install -d -m 0755 "$TMP/repo" "$TMP/package"
 
 while IFS= read -r name; do

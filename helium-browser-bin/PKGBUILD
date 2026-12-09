@@ -1,0 +1,88 @@
+# Maintainer: KibaOS Contributors
+#
+# Helium is packaged the way its own Linux build ships: a compiled tarball,
+# repacked here. The version and the SHA-256 below are the pair that decides
+# what an installed system runs, so moving either is a deliberate act, the
+# same as moving a commit in kibaos-atlas.
+#
+# Upstream also publishes a signature beside each release
+# (helium-<version>-x86_64_linux.tar.xz.asc, key
+# BE677C1989D35EAB2C5F26C9351601AD01D6378E). makepkg checks the digest on
+# every build, so the build needs no keyring of its own.
+pkgname=helium-browser-bin
+pkgver=0.22.7.1
+pkgrel=1
+pkgdesc="Private web browser built from Chromium (Helium)"
+# Upstream also builds aarch64. KibaOS images are x86_64 only, so a second
+# architecture would be a promise nothing here keeps.
+arch=('x86_64')
+url="https://github.com/imputnet/helium-linux"
+license=('GPL-3.0-only AND BSD-3-Clause')
+depends=(
+  'alsa-lib'
+  'dbus'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libcups'
+  'libpulse'
+  'libva'
+  'libxss'
+  'nss'
+  'ttf-liberation'
+  'udev'
+  'xdg-utils'
+)
+optdepends=(
+  'org.freedesktop.secrets: saved passwords on GNOME and Xfce'
+  'pipewire: screen sharing in calls'
+  'upower: battery status in web pages'
+)
+conflicts=('helium-browser-beta-bin')
+# The browser arrives compiled and stripped, and stripping it again is minutes
+# spent to change nothing.
+options=('!strip')
+_asset="helium-${pkgver}-x86_64_linux"
+source=(
+  "${_asset}.tar.xz::https://github.com/imputnet/helium-linux/releases/download/${pkgver}/${_asset}.tar.xz"
+  "LICENSE.ungoogled_chromium::https://raw.githubusercontent.com/imputnet/helium-linux/${pkgver}/LICENSE.ungoogled_chromium"
+)
+sha256sums=(
+  '793ccefe1c1890230adcd8da7f7b2dc993ebb3ad60cd175921cdc5778207dccd'
+  '9539b394e4179952698894bd62ef6566b6804ab0ff360dcf3a511cfaf7f78c4d'
+)
+
+prepare() {
+  cd "${srcdir}/${_asset}"
+  # The wrapper names the build a bug report carries. "custom" would make
+  # every report from KibaOS look like any other Linux tarball, so it says
+  # KibaOS instead.
+  sed -i 's/^export CHROME_VERSION_EXTRA="custom"$/export CHROME_VERSION_EXTRA="KibaOS"/' \
+    helium-wrapper
+  # This package installs the wrapper as helium-browser, so the menu entry and
+  # its icon have to carry that name. Chromium ships them as "helium", which
+  # is a program nothing here installs.
+  sed -i -e 's/^Name=Helium$/Name=Helium Browser/' \
+    -e 's/^Exec=helium %U$/Exec=helium-browser %U/' \
+    -e 's/^Exec=helium$/Exec=helium-browser/' \
+    -e 's/^Exec=helium --incognito$/Exec=helium-browser --incognito/' \
+    -e 's/^Icon=helium$/Icon=helium-browser/' \
+    helium.desktop
+}
+
+package() {
+  cd "${srcdir}/${_asset}"
+  install -dm755 "${pkgdir}/opt/${pkgname}"
+  cp -a ./* "${pkgdir}/opt/${pkgname}/"
+  # The wrapper is the program. It sets up the library path the bundled
+  # objects need, and running the inner binary directly skips that.
+  install -dm755 "${pkgdir}/usr/bin"
+  ln -sf "/opt/${pkgname}/helium-wrapper" "${pkgdir}/usr/bin/helium-browser"
+  # helium.desktop is the name chromiumos-ash's default browser list names, so
+  # links open here when Helium is installed.
+  install -Dm644 helium.desktop "${pkgdir}/usr/share/applications/helium.desktop"
+  install -Dm644 product_logo_256.png "${pkgdir}/usr/share/pixmaps/helium-browser.png"
+  install -Dm644 product_logo_256.png \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/helium-browser.png"
+  install -Dm644 "${srcdir}/LICENSE.ungoogled_chromium" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.ungoogled_chromium"
+}

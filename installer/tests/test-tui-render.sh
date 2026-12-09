@@ -580,11 +580,10 @@ rounded_bar=$(env KIBAOS_TUI_COLOR=none KIBAOS_TUI_FRAME=rounded TERM=xterm-256c
 [[ $rounded_bar == *⣿* ]] ||
   fail 'the rounded tier lost the braille progress bar'
 
-# --- the frame runs lilac to aqua where a terminal can draw it --------------
+# --- the frame runs the brand blue to its accent where a terminal can draw it
 #
-# The same two colours the mark's stroke runs between and the same two the
-# graphical front end draws its hairline with, so the two installers are one
-# product rather than two that share a name.
+# The same two colours the graphical front end draws its hairline with, so the
+# two installers are one product rather than two that share a name.
 #
 # Only at the truecolor tier. In 256 colours the ramp between these tones is
 # four or five steps, which reads as banding, and banding looks like a fault.
@@ -596,10 +595,10 @@ top_rule() {
 }
 
 colours=$(top_rule true | grep -o '38;2;[0-9;]*' || true)
-[[ $(head -1 <<<"$colours") == '38;2;209;188;255' ]] ||
-  fail "the frame does not start at the mark's lilac"
-[[ $(tail -1 <<<"$colours") == '38;2;135;208;239' ]] ||
-  fail "the frame does not end at the mark's aqua"
+[[ $(head -1 <<<"$colours") == '38;2;170;199;255' ]] ||
+  fail "the frame does not start at the mark's blue"
+[[ $(tail -1 <<<"$colours") == '38;2;126;213;208' ]] ||
+  fail "the frame does not end at the accent one step off it"
 # A gradient, not two ends and a flat middle.
 steps=$(sort -u <<<"$colours" | wc -l)
 (( steps > 20 )) || fail "the frame changes colour $steps times, which is banding not a gradient"

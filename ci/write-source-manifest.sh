@@ -72,6 +72,7 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
     kibaos-ai
     kibaos-android
     kibaos-atlas
+    helium-browser-bin
     kibaos-webapp-shortcuts
     kibad
     kibaos

@@ -328,7 +328,7 @@ The desktop:
   --display-scale PERCENT      auto (default), 100, 125, 150, 175 or 200
   --wallpaper NAME             auto (default), or a wallpaper the installed
                                system has, such as quiet-rainleaves
-  --apps LIST                  none (default), or a comma list of falkon,
+  --apps LIST                  none (default), or a comma list of helium,
                                vscode, waydroid and devtools
   --telemetry-consent-file FILE
                                Consent record written by the installer's
@@ -769,6 +769,19 @@ Server = file://${ARCH_CACHE}
 EOF
 }
 
+# The app that asked for a package, for a message that names the answer
+# somebody gave rather than a package name they never typed.
+app_for_package() {
+  local wanted=$1 app package
+  for app in "${APP_LIST[@]}"; do
+    # shellcheck disable=SC2206  # the table holds plain package names
+    for package in ${APP_PACKAGES[$app]}; do
+      [[ $package == "$wanted" ]] && { printf '%s' "$app"; return 0; }
+    done
+  done
+  return 1
+}
+
 plan_arch_package_set() {
   command -v pacman >/dev/null || die 'pacman is required to install Arch packages'
   command -v timeout >/dev/null || die 'timeout is required to check the pinned package list'
@@ -790,6 +803,19 @@ plan_arch_package_set() {
         pacman --config "$ARCH_PACMAN_CONF" --cachedir "$ARCH_CACHE" \
         --disable-sandbox -Sp --print-format '%s %l' --needed --noconfirm \
         "${BASE_PACKAGES[@]}" 2>>"$attempt_log"); then
+      # A package the snapshot does not have is not a slow archive. Three
+      # attempts cannot find it, and the retries turn the one answer somebody
+      # can act on into "the archive could not be reached". Name the package,
+      # and the --apps answer that asked for it, before giving up.
+      missing=$(sed -n 's/.*target not found: //p' "$attempt_log" | head -n 1)
+      if [[ -n $missing ]]; then
+        if app=$(app_for_package "$missing"); then
+          log "the pinned package snapshot has no ${missing}, which --apps ${app} needs"
+        else
+          log "the pinned package snapshot has no ${missing}"
+        fi
+        die 'the pinned package snapshot does not have a package this install asked for'
+      fi
       (( attempt < 3 )) && log 'the pinned package set could not be resolved. Trying once more.'
       continue
     fi
@@ -1256,9 +1282,12 @@ case $AUTO_SNAPSHOTS in yes|no) ;; *) die '--auto-snapshots must be yes or no' ;
 # Each app by the name somebody would recognise, and the packages it is. A
 # closed list, so the answers file can never name a package: what it can ask
 # for is exactly what is written here, from the same pinned snapshot as
-# everything else.
+# everything else. helium is the exception, because helium-browser-bin is an
+# AUR package and no Arch snapshot carries it. It is in the list because the
+# KibaOS repository can carry it; plan_arch_package_set says so by name when
+# it is not there.
 declare -A APP_PACKAGES=(
-  [falkon]='falkon'
+  [helium]='helium-browser-bin'
   [vscode]='code'
   [waydroid]='waydroid'
   [devtools]='base-devel git'
@@ -1266,11 +1295,11 @@ declare -A APP_PACKAGES=(
 APP_LIST=()
 if [[ $APPS != none ]]; then
   IFS=, read -r -a _apps <<<"$APPS"
-  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of falkon, vscode, waydroid and devtools'
+  (( ${#_apps[@]} > 0 )) || die '--apps must be none or a list of helium, vscode, waydroid and devtools'
   for _app in "${_apps[@]}"; do
     # An empty name, from `,` or `a,,b`, is checked first: as a subscript it
     # is not a missing app, it is a fatal error.
-    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of falkon, vscode, waydroid and devtools'
+    [[ -n $_app && -n ${APP_PACKAGES[$_app]:-} ]] || die '--apps must be none or a list of helium, vscode, waydroid and devtools'
     [[ " ${APP_LIST[*]} " == *" $_app "* ]] || APP_LIST+=("$_app")
   done
 fi

@@ -139,7 +139,7 @@ that line before you answer.
   one folder. If you forget the long password, the files cannot be recovered.
 - **Choose Hibernate only if you want it.** A file for sleep can be added later,
   so you can decide this after the install.
-- **Add extra apps now.** You can ask for a web browser (Falkon), a code editor
+- **Add extra apps now.** You can ask for a web browser (Helium), a code editor
   (VS Code), Android apps (Waydroid), and tools for programmers.
 
 ### After the first start

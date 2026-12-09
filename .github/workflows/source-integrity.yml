@@ -1,0 +1,76 @@
+name: "Source integrity"
+
+# ---------------------------------------------------------------------------
+# Push gate for the source tree itself.
+#
+# `installer/archiso` was never committed, and nothing noticed: `installer/
+# build-iso.sh` copies that profile into every image, and this repository's
+# own tests read it, but the only workflow here was the hand-run release
+# build. A whole directory could be missing from `main` and every run stayed
+# green, because no run ever looked at it.
+#
+# So this workflow runs on every push to `main` and does the two things that
+# would have caught it:
+#
+#   integrity  ci/source-integrity-gate.sh -- every package in
+#              installer/expected-packages.txt has its directory, PKGBUILD and
+#              .SRCINFO, and the patch series is complete. Cheap and needs no
+#              Arch root.
+#   installer  installer/tests/run.sh -- the installer suite, which reads the
+#              archiso profile, the boot entries and the programs in
+#              usr/local/sbin, and fails when one of them is absent.
+#
+# The two are separate jobs so a broken test does not hide a broken package
+# list, and the fast one reports in seconds.
+# ---------------------------------------------------------------------------
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# A newer push on main supersedes a run still going: what matters is whether
+# the tip of the branch is sound, not whether every intermediate commit was.
+concurrency:
+  group: source-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrity:
+    name: Source integrity gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      # Reads the tree and nothing else: no Arch root, no network, no build.
+      - name: Check the package list and the patch series
+        run: bash ci/source-integrity-gate.sh
+
+  installer:
+    name: Installer suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      # The suite unpacks packages with bsdtar, reads the squashfs the image
+      # is made of, and imports the GTK widgets, so it wants the same
+      # distribution packages the release build's jobs get.
+      - name: Install the packages the suite needs
+        run: ci/run.sh setup-ubuntu
+      # The dry-run test plans a real install, and the plan checks that the
+      # tools it would call are present before it prints them. btrfs-progs is
+      # first: a Btrfs swap file is planned with `btrfs filesystem mkswapfile`.
+      - name: Install the filesystem tools the dry run names
+        run: sudo apt-get install -y -q --no-install-recommends btrfs-progs gdisk cryptsetup-bin mdadm
+      # Through ci/run.sh, so a local run and a run here do the same work with
+      # the same environment.
+      - name: Run the installer suite
+        run: ci/run.sh installer
