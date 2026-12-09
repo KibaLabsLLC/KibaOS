@@ -21,9 +21,6 @@ llvm
 lld
 gn
 ninja
-# ccache keeps the objects the Chromium/Ash compile already built, so a build
-# that fails late resumes instead of starting over (ci/ccache-cache.sh).
-ccache
 curl
 wget
 rsync

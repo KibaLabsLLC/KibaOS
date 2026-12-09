@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ci/wait-for-build.sh waits on the detached build container and reports the
-# state the checkpoint save is gated on. This checks that it returns as soon as
-# the container stops, that it returns when its window ends while the container
-# still runs, and that both reach the step outputs.
+# state of it. This checks that it returns as soon as the container stops, that
+# it returns when its window ends while the container still runs, and that both
+# reach the step outputs.
 set -euo pipefail
 
 HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,7 +58,7 @@ run_helper() {
 }
 
 # 1: the container stops during the window, so the wait returns at once with
-# the exit code the result check reads, and the build's log is printed
+# the exit code, and the build's log is printed
 : >"${tmp}/counter"
 export FAKE_DOCKER_STOP_AFTER=1
 export FAKE_DOCKER_AFTER='false 7'

@@ -5,8 +5,7 @@
 # The build does not run in a foreground step: a foreground step holds the job
 # until the build ends, and a job that is cancelled or reaches its timeout
 # there takes the whole compile with it. Started detached, the build keeps
-# compiling while the job waits in windows, and each window gives the job a
-# point to save the ccache it has so far at.
+# compiling while the job waits here, for at most the minutes it is given.
 #
 # The log lines the build printed since the last window are printed here, so
 # the compile is followed in the Actions logs instead of only when the build

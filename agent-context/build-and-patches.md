@@ -31,33 +31,14 @@
 4. **Source packages** — `kibaosfs` and `chromiumos-ash`
    (`ci/build-kibaosfs-package.sh`, `ci/build-current-chromiumos-ash-package.sh`).
    The Ash package compiles the Lumen tree via `build-chromeos-ash.sh` /
-   GN into the desktop binary and resources. That compile runs under
-   `ccache` (`ci/ccache-cache.sh`): every object it compiles is kept in one
-   directory that outlives the build, so a failed build leaves what it already
-   compiled for the next attempt, and that directory has a size limit. GN gets
-   `cc_wrapper = "ccache"` only when ccache is installed, so a machine without
-   it builds exactly as before, and the clean-tree gate
-   (`ci/build-clean-arch-chromium-package.sh`) still compiles from scratch on
-   purpose. ccache identifies the compiler by its content instead of by the
-   timestamp the builder image gave it, and writes each object beside the
-   cache directory before renaming it in, so the directory holds finished
-   objects only even while a build is writing to it. CI uses that: the build
-   runs in a container the job starts detached and waits on in windows
-   (`ci/wait-for-build.sh`), and every window ends with the ccache saved under
-   its own key. Checkpoints are pruned to one (`ci/prune-ccache-checkpoints.sh`)
-   so they cannot push the bootstrap checkout out of the repository-wide cache
-   limit; the prune deletes through the API and therefore needs `actions:
-   write`, which the workflow grants. The Chromium checkout and depot_tools are
-   keyed on the pin rather than on the run, so a dispatch adds only the ccache
-   instead of writing a fresh 8.8 GB checkout entry that evicted it. The
-   restore looks back `CCACHE_LOOKBACK_BUILDS` dispatches for an entry before
-   it compiles from the first file again, so a cancelled or timed-out build
-   costs at most one window of compiling. The ccache is capped at 256M because
-   it shares the repository's 10 GB cache limit with the 8.8 GB checkout and
-   the 0.6 GB depot_tools entry: two ccache entries at once (a window's
-   checkpoint and the full save that replaces it) still leave the checkout in
-   place, where a multi-gigabyte ccache would evict it and the build after that
-   would sync Chromium from scratch.
+   GN into the desktop binary and resources. The compile is not cached: GN gets
+   no `cc_wrapper`, so every object is compiled in the build that needs it.
+   What CI carries between runs is the Chromium checkout and depot_tools, both
+   keyed on the pin rather than on the run, so a dispatch adds no new entry and
+   the 10 GB repository cache limit holds them. The build runs in a container
+   the job starts detached and waits on (`ci/wait-for-build.sh`), so a job that
+   is cancelled does not take the compile with it, but nothing of the compile
+   survives the run.
 5. **Candidate repo + ISO** — built packages go into a pacman repo
    (`ci/build-private-repo.sh`, release variants), then ISO assembly,
    verification (`ci/verify-iso-*.sh`), SBOM, and checksums.

@@ -36,8 +36,8 @@
 #                                       a registry is: the flag is refused
 #                                       without one.
 #
-# The run matches the workflow's: privileged, the repository at /w, the
-# caller's uid as the build user, and the ccache directory at .build/ccache.
+# The run matches the workflow's: privileged, the repository at /w, and the
+# caller's uid as the build user.
 #
 # Environment:
 #   KIBAOS_ARCH_IMAGE     base image (default: the digest CI pins)
@@ -129,22 +129,13 @@ else
     fi
 fi
 
-# ccache writes each object under a temporary name beside the cache directory
-# and renames it in, and creating that directory here keeps the first compile
-# in a fresh clone from having to.
-mkdir -p "${ROOT}/.build/ccache-tmp"
-
 # The build user takes the caller's uid so what lands in the mounted
-# repository and the ccache directory is owned by whoever ran this, exactly as
-# in the workflow. runuser keeps the caller's environment, so the source stage
-# a non-root build user re-runs still sees KIBAOS_CCACHE_DIR and the rest.
+# repository is owned by whoever ran this, exactly as in the workflow.
 exec "$ENGINE" run --rm --privileged \
     -v "${ROOT}:/w" \
     -e RUN_NUM="${RUN_NUM:-local}" \
     -e KIBA_ARCH="${KIBA_ARCH:-$(uname -m)}" \
     -e HOST_UID="$(id -u)" \
-    -e KIBAOS_CCACHE_DIR=/w/.build/ccache \
-    -e KIBAOS_CCACHE_MAX_SIZE="${KIBAOS_CCACHE_MAX_SIZE:-4G}" \
     "$image" \
     /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh "$@"' \
     kibaos-build "$@"
