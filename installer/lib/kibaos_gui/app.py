@@ -455,19 +455,6 @@ class Swoop(Gtk.DrawingArea):
         brand.draw_swoop(cr, width, height, self.window.dark, self.phase)
 
 
-class RibbonRule(Gtk.DrawingArea):
-    """The gradient across the `A`, reduced to a hairline."""
-
-    def __init__(self, window: "InstallerWindow") -> None:
-        super().__init__()
-        self.window = window
-        self.set_content_height(2)
-        self.set_draw_func(
-            lambda _a, cr, w, h: brand.draw_ribbon_rule(cr, w, h, self.window.dark))
-        self.set_can_target(False)
-        A.decorative(self)
-
-
 class ProgressRibbon(Gtk.DrawingArea):
     """The install, drawn as the mark's stroke instead of as a stock bar.
 
@@ -716,6 +703,11 @@ class InstallerWindow(Adw.ApplicationWindow):
         #: Whether the true black ground is wanted. Only meaningful in the dark
         #: scheme, which is the only place a ground can be switched off.
         self.oled = False
+        #: Light unless somebody says otherwise. The installation image has no
+        #: desktop preference to inherit, and a first run is usually a daylight
+        #: room; the appearance menu still offers all four answers.
+        self._scheme_choice = "Light"
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         #: The overlay that carries line and letter spacing, or None.
         self._spacing_provider = None
         #: Set by a page that will not let the flow past it. Read once, in
@@ -1007,10 +999,11 @@ class InstallerWindow(Adw.ApplicationWindow):
         # controls, because this is the only thing running and a close button
         # on an installer means something different at every step.
         top = row(12)
-        top.set_margin_top(14)
-        top.set_margin_bottom(12)
-        top.set_margin_start(20)
-        top.set_margin_end(20)
+        top.add_css_class("kibaos-topbar")
+        top.set_margin_top(12)
+        top.set_margin_bottom(10)
+        top.set_margin_start(16)
+        top.set_margin_end(16)
         top.append(Mark(32))
         wordmark = Wordmark(self, 18)
         wordmark.set_valign(Gtk.Align.CENTER)
@@ -1033,10 +1026,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._status_source = GLib.timeout_add(STATUS_INTERVAL_MS,
                                                self._refresh_status)
         frame.append(top)
-
-        rule = RibbonRule(self)
-        self.widgets["rule"] = rule
-        frame.append(rule)
 
         self.banner = Adw.Banner()
         self.banner.set_revealed(False)
@@ -1687,6 +1676,9 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.scheme_choices.append((button, tip))
         popover.set_child(box)
         menu.set_popover(popover)
+        for button, name in self.scheme_choices:
+            if name == self._scheme_choice:
+                button.add_css_class("suggested-action")
         self.widgets["chrome.appearance"] = menu
         return menu
 
@@ -1694,6 +1686,7 @@ class InstallerWindow(Adw.ApplicationWindow):
         # The fourth choice is the dark scheme with the ground off, so it asks
         # for the same colour scheme and a different sheet underneath it.
         self.oled = tip == "Black"
+        self._scheme_choice = tip
         Adw.StyleManager.get_default().set_color_scheme(scheme)
         for choice, name in getattr(self, "scheme_choices", ()):
             if name == tip:
@@ -1983,7 +1976,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         scroller.set_focusable(True)
         content = column(10)
         content.set_margin_end(12)
-        content.append(label(str(reply.get("intro", "")), "m3-body-medium"))
+        # The intro is the page's subtitle, printed above the sheet. Repeating
+        # it here made the first thing a reader scrolled past the sentence they
+        # had just read, so the disclosure starts with what is actually sent.
         content.append(label(str(reply.get("sent_heading", "")), "m3-title-small"))
         content.append(label(str(reply.get("sent", "")), "m3-body-medium"))
         content.append(label(str(reply.get("never_heading", "")), "m3-title-small"))
