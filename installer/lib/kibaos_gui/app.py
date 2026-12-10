@@ -206,11 +206,10 @@ def page_shell(child: Gtk.Widget, width: int = PROSE_WIDTH,
     box.append(child)
     # The sheet the page stands on.
     #
-    # Transparent, marginless and invisible until the window says there is a
-    # photograph behind it, at which point this becomes the opaque ground
-    # under every word on the page. One extra box either way, and with no
-    # wallpaper the CSS gives it nothing at all, so the layout is exactly the
-    # layout there was before there were any pictures.
+    # The opaque ground under every word on the page, in every scheme. It
+    # floats with a margin when a photograph is behind it and sits flush on
+    # the window when there is not, which is what the black and high contrast
+    # schemes and an image with no wallpapers staged all look like.
     #
     # It is here rather than on `box` because the 44 and 24 pixel margins are
     # the page's own breathing room and have to end up inside the ground, not
@@ -405,6 +404,12 @@ class Aurora(Gtk.DrawingArea):
         self.bloom = self.BLOOM_FRAMES
 
     def _draw(self, _area, cr, width: int, height: int) -> None:
+        # Black exists so an OLED panel can leave its pixels unlit, and a
+        # painted gradient lights every one of them. The window under this
+        # layer is already the scheme's own surface, so there is nothing to
+        # draw once the light is gone.
+        if self.window.oled and self.window.dark:
+            return
         # Over a photograph the aurora stops being the ground and becomes a
         # cast of the brand's own light across somebody else's picture, which
         # is a different job and a quieter one.

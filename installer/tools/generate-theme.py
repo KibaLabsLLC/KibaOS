@@ -823,9 +823,9 @@ COMPONENT_CSS = r"""
 
    `.kibaos-grounded` is set on the window, and only when a wallpaper is
    actually being drawn. Every rule that exists because of one is scoped under
-   it, so an image with no wallpapers staged, a window in high contrast and a
-   window with the black ground on are all byte for byte the interface they
-   were before any of this existed.
+   it. An image with no wallpapers staged, a window in high contrast and a
+   window with the black ground on get the same sheet without the margins:
+   the page is still one card, it just sits flush on the window.
 
    The sheet is opaque, and that is the whole safety argument rather than a
    detail of it. Every foreground and background pair the theme test measures
@@ -843,13 +843,23 @@ COMPONENT_CSS = r"""
    corner on purpose, and an installer with one rounded rectangle on every
    surface is the flattest possible version of that idea. */
 
-.kibaos-grounded .kibaos-sheet {
+.kibaos-sheet {
   /* One flat surface, one radius, one hairline. The corporate reading is
      deliberate: nothing on this page is glass, and a card that sits on a
-     single tone is the surface the rest of the design can be quiet against. */
+     single tone is the surface the rest of the design can be quiet against.
+
+     Present in every scheme, not only over a photograph. Black and high
+     contrast both turn the wallpaper off, so a sheet that only existed under
+     a picture left the page with no container at all and its cards floating
+     on the backdrop in one flat tone. */
   background: @m3_surface;
   border-radius: 20px;
   border: 1px solid @m3_outline_variant;
+}
+
+/* A floating sheet needs room above and below it, and a sheet that stands on
+   the window does not. Only the margin is conditional now. */
+.kibaos-grounded .kibaos-sheet {
   margin-top: 16px;
   margin-bottom: 8px;
 }

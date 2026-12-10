@@ -223,6 +223,10 @@ def main() -> int:
                         help="directory for the PNGs")
     parser.add_argument("--dark", action="store_true",
                         help="render in the dark scheme")
+    parser.add_argument("--black", action="store_true",
+                        help="render in the black scheme, which needs --dark")
+    parser.add_argument("--contrast", action="store_true",
+                        help="render with high contrast rules added")
     parser.add_argument("--size", default="1440x900",
                         help="window size, when the compositor allows one")
     parser.add_argument("--playing", nargs="?", const="snake", default="",
@@ -270,14 +274,31 @@ def main() -> int:
 
     def activate(application: Adw.Application) -> None:
         window = InstallerWindow(application, model, plan_only=True)
+        # Set the scheme again here: the window starts light on its own, so a
+        # request made before it exists does not survive its constructor.
+        Adw.StyleManager.get_default().set_color_scheme(
+            Adw.ColorScheme.FORCE_DARK if args.dark else Adw.ColorScheme.FORCE_LIGHT)
         try:
             width, _, height = args.size.partition("x")
             window.set_default_size(int(width), int(height))
         except ValueError:
             pass
+        # The appearance choices are window state as well as a scheme, so they
+        # are set here and the sheet is loaded again under them, which is what
+        # the appearance menu does when somebody picks one.
+        if args.black:
+            window.oled = True
+        if args.contrast:
+            window.high_contrast = True
+        if args.black or args.contrast:
+            window._load_stylesheet()
         window.present()
         pump(60)
         suffix = "-dark" if args.dark else ""
+        if args.black:
+            suffix = "-black"
+        if args.contrast:
+            suffix += "-hc"
         for name in names:
             # `--playing all` turns one progress render into one per game,
             # which is the only way to look at thirteen boards without
