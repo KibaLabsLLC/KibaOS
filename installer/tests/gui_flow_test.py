@@ -66,11 +66,10 @@ equal(
 )
 check(F.page_for_question("nonexistent") is None, "an unknown question found a page")
 
-# The advanced page is the only optional one, and it must stay optional: the
-# whole reason advanced questions may be skipped is that every one of them has
-# a working default.
+# No page is optional any more. The advanced page is gone, and every question
+# it asked has a default that works.
 optional = [page.name for page in F.PAGES if page.optional]
-equal(optional, ["advanced"], "the set of optional pages changed")
+equal(optional, [], "a page is still marked optional")
 
 # The privacy decision is the last step before the review, and it is not a
 # manifest question: the record the engine receives is the file the page
@@ -83,7 +82,7 @@ equal(F.PAGES[-1].questions, (), "the privacy page claims to ask a manifest ques
 
 full = F.Flow(plan_only=False)
 reachable_full = full.reachable()
-for state in (F.GATE, F.PROGRESS, F.DONE):
+for state in (F.LOADING, F.PROGRESS, F.DONE):
     check(state in reachable_full, f"a normal session cannot reach {state}")
 
 planning = F.Flow(plan_only=True)
@@ -98,7 +97,7 @@ equal(planning.transitions(F.PLANNED), (), "the planned state has an exit")
 
 # The same property stated the other way: the one call that starts an erase
 # refuses outright in a plan-only session, wherever it is called from.
-planning.state = F.GATE
+planning.state = F.LOADING
 try:
     planning.confirmed()
 except RuntimeError:
@@ -106,7 +105,7 @@ except RuntimeError:
 else:
     FAILURES.append("a plan-only session confirmed an erase")
 
-# And in a normal session it refuses from anywhere except the gate.
+# And in a normal session it refuses from anywhere except the loading screen.
 walk = F.Flow(plan_only=False)
 walk.state = F.REVIEW
 try:
@@ -114,7 +113,7 @@ try:
 except RuntimeError:
     pass
 else:
-    FAILURES.append("an erase was confirmed from the review screen")
+    FAILURES.append("an install was started from the review screen")
 
 
 # -- navigation truthfulness -------------------------------------------------
@@ -149,11 +148,14 @@ nav.back()
 equal(nav.state, "pages", "back from review left the pages")
 equal(nav.current_page, F.PAGES[-1].name, "back from review did not reopen the last page")
 
-nav.state = F.GATE
-equal(nav.back_action(), "back", "the erase gate does not offer a way back")
-equal(nav.forward_label(), "Erase and install", "the gate's button is mislabelled")
-nav.back()
-equal(nav.state, F.REVIEW, "back from the erase gate did not return to review")
+nav.state = F.LOADING
+equal(nav.back_action(), "", "the loading screen offers a back control")
+equal(nav.forward_label(), "", "the loading screen offers a forward control")
+equal(
+    nav.transitions(F.LOADING),
+    (F.PROGRESS,),
+    "the loading screen leads somewhere other than the install",
+)
 
 # The progress screen offers nothing, because nothing is read there. A cancel
 # control after the erase gate would advertise an exit that does not exist.
@@ -200,24 +202,12 @@ for terminal in sorted(F.TERMINAL):
     equal(end.cancel(), terminal, f"the {terminal} screen could be cancelled")
 
 
-# -- the advanced page -------------------------------------------------------
-
+# -- no advanced page --------------------------------------------------------
+#
+# The technical page is gone, so there is nothing to reveal and nothing that
+# can strand the flow past the end of the list.
 adv = F.Flow(plan_only=False)
-check("advanced" not in adv.pages, "the advanced page is shown before it is asked for")
-adv.begin()
-adv.page_index = adv.pages.index("encryption")
-adv.set_show_advanced(True)
-check("advanced" in adv.pages, "opening advanced options did not add the page")
-equal(
-    adv.current_page,
-    "encryption",
-    "opening advanced options moved the user off the page they were on",
-)
-
-# Turning it back off must not strand the flow past the end of the list.
-adv.page_index = adv.pages.index("advanced")
-adv.set_show_advanced(False)
-check(adv.current_page in adv.pages, "hiding the advanced page left an invalid page")
+check("advanced" not in adv.pages, "the advanced page came back")
 
 
 # -- jumping straight to an answer from the review screen --------------------
@@ -232,15 +222,6 @@ jump.state = F.REVIEW
 equal(jump.jump_to_page("account"), "pages", "a review row did not open a page")
 equal(jump.current_page, "account", "a review row opened the wrong page")
 equal(jump.back_action(), "back", "a jumped-to page offers no way back")
-
-# An advanced row is reachable even though the advanced page is not in the
-# walk until it has been asked for.
-jump.state = F.REVIEW
-jump.set_show_advanced(False)
-check("advanced" not in jump.pages, "the advanced page is shown unasked")
-jump.jump_to_page("advanced")
-equal(jump.current_page, "advanced", "an advanced review row could not be opened")
-check("advanced" in jump.pages, "jumping to advanced did not reveal the page")
 
 jump.state = F.REVIEW
 equal(jump.jump_to_page("nonexistent"), F.REVIEW, "an unknown page was opened")
@@ -277,7 +258,7 @@ check("export" in keys, "the failure screen cannot save a diagnostic report")
 # user on a console one keypress in with three untried candidates left.
 check(not F.engages(F.WELCOME),
       "leaving the welcome screen is treated as a commitment, and nothing has been answered on it")
-for _state in ("pages", F.REVIEW, F.GATE, F.PROGRESS):
+for _state in ("pages", F.REVIEW, F.LOADING, F.PROGRESS):
     check(F.engages(_state),
           f"leaving {_state} is not treated as a commitment, and a restart there would discard answers")
 

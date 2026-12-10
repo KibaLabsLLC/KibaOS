@@ -180,10 +180,10 @@ while IFS= read -r line; do
     # Asking the engine how far along it is, on the one screen with no
     # decision on it to expire.
     *_progress_source*) ;;
-    # The clock, the battery and the network reading in the top bar. It reads
-    # three files and writes three labels. It cannot reach a page or a dialog,
-    # which is asserted below along with everything else here.
-    *_status_source*) ;;
+    # The loading screen between the review and the install. It is the one
+    # screen that ends on a clock, and it was asked for that way: three
+    # seconds, then the install starts. Nothing on it is a decision.
+    *_loading_source*) ;;
     *)
       echo "an unaccounted graphical timer, which may be a screen that expires: $line" >&2
       exit 1 ;;

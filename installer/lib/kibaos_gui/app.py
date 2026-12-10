@@ -52,6 +52,10 @@ WINDOW_TITLE = "KibaOS Installer"
 #: account of what happened; this is a view of it and keeps no tally.
 PROGRESS_INTERVAL_MS = 400
 
+#: How long the loading screen stays up. Three seconds: long enough to read the
+#: line on it, short enough that nobody waits on it.
+LOADING_MS = 3000
+
 #: Aurora frame interval. Slow on purpose: this is atmosphere behind text
 #: someone is reading, not an animation anyone should watch.
 AURORA_INTERVAL_MS = 90
@@ -141,6 +145,28 @@ THEME_DARK_HC_CSS = os.path.join(_LIB, "theme-dark-hc.css")
 #: pixel that is on and pretending, and it is most of the screen for ten
 #: minutes.
 THEME_OLED_CSS = os.path.join(_LIB, "theme-oled.css")
+
+#: The black ground and the white pages, laid over the generated palette.
+#:
+#: A skin, not a palette. The tonal system in the stylesheets is measured and
+#: tested, and these rules only change which of its roles a surface wears: the
+#: window is black, every panel is white, and the ink stays the light scheme's
+#: dark ink so that text on white is readable.
+SKIN_CSS = b"""
+window.kibaos { background-color: #000000; color: #1a1b20; }
+window.kibaos .kibaos-sheet {
+  background: #ffffff;
+  border: 1px solid #d6d6d6;
+  border-radius: 24px;
+}
+window.kibaos .kibaos-pane,
+window.kibaos .kibaos-pane-flat,
+window.kibaos .kibaos-live-step,
+window.kibaos .kibaos-waiting,
+window.kibaos .kibaos-disclosure,
+window.kibaos .kibaos-danger-pane { background: #ffffff; }
+window.kibaos .kibaos-hero { background: #000000; }
+"""
 
 
 # --------------------------------------------------------------------------
@@ -725,6 +751,8 @@ class InstallerWindow(Adw.ApplicationWindow):
         #: GTK's main loop so the page can say that work has started.
         self._execute_pending = False
         self._execute_thread: threading.Thread | None = None
+        #: The loading screen's clock, or 0. Only one runs at a time.
+        self._loading_source = 0
         # The waiting card. `tips` is read once, from the same file the text
         # installer reads; a game is built the first time somebody picks one
         # and never before, because most installs will not pick any.
@@ -749,7 +777,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         #: `KIBAOS_WALLPAPER` pins one by name, or turns them off with `none`.
         #: The preview tool and the tests both need to say which picture they
         #: are looking at, and so does anybody comparing two of them.
-        self.wallpaper = brand.choose_wallpaper(os.environ.get("KIBAOS_WALLPAPER", ""))
+        # No photograph. The ground is black, so there is nothing under the
+        # pages to look at and nothing to credit.
+        self.wallpaper = None
         #: The mark animation plays once. Coming back to the welcome screen
         #: and leaving it again is not a new arrival.
         self._swooped = False
@@ -796,8 +826,11 @@ class InstallerWindow(Adw.ApplicationWindow):
         light-coloured cards, on a dark window, in text that could not be read.
         """
         manager = Adw.StyleManager.get_default()
-        self.dark = manager.get_dark()
-        manager.connect("notify::dark", self._on_scheme_changed)
+        # Light, always. The window is black and the panels are white, so the
+        # ink has to be the light scheme's dark ink. Following the desktop's
+        # dark setting would put pale text on a white panel.
+        manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        self.dark = False
         display = Gdk.Display.get_default()
         if display is None:
             return
@@ -839,6 +872,14 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
             display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        skin = Gtk.CssProvider()
+        try:
+            skin.load_from_data(SKIN_CSS)
+        except GLib.Error:
+            skin = None
+        if skin is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, skin, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._load_stylesheet()
 
     def _load_stylesheet(self) -> None:
@@ -981,14 +1022,12 @@ class InstallerWindow(Adw.ApplicationWindow):
 
         backdrop = Gtk.Overlay()
         self.toast_overlay.set_child(backdrop)
-        # Three layers, bottom first: the photograph, the brand's light over
-        # it, then the interface.
-        wallpaper = Wallpaper(self)
-        self.widgets["wallpaper"] = wallpaper
-        backdrop.set_child(wallpaper)
-        aurora = Aurora(self)
-        self.widgets["aurora"] = aurora
-        backdrop.add_overlay(aurora)
+        # Nothing behind the pages. The ground is black, and there is no
+        # photograph and no drawn light over it.
+        ground = Gtk.Box()
+        A.decorative(ground)
+        self.widgets["ground"] = ground
+        backdrop.set_child(ground)
 
         frame = column(0)
         self.widgets["frame"] = frame
@@ -998,40 +1037,11 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.widgets["swoop"] = swoop
         backdrop.add_overlay(swoop)
 
-        # Top bar: the mark, the wordmark, and where the user is. No window
-        # controls, because this is the only thing running and a close button
-        # on an installer means something different at every step.
-        top = row(12)
-        top.set_margin_top(14)
-        top.set_margin_bottom(12)
-        top.set_margin_start(20)
-        top.set_margin_end(20)
-        top.append(Mark(32))
-        wordmark = Wordmark(self, 18)
-        wordmark.set_valign(Gtk.Align.CENTER)
-        self.widgets["wordmark"] = wordmark
-        top.append(wordmark)
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        top.append(spacer)
-        top.append(self._build_advanced_toggle())
-        top.append(self._build_access_button())
-        top.append(self._build_scheme_toggle())
-        self.step_label = label("", "m3-label-medium", wrap=False, css="kibaos-metric")
-        self.step_label.set_valign(Gtk.Align.CENTER)
-        top.append(self.step_label)
-        # Furthest right, which is where a status area lives on every desktop
-        # anybody using this has seen. After the step count rather than before
-        # it, so the wizard's own position keeps the place it already had.
-        top.append(self._build_status())
-        self._refresh_status()
-        self._status_source = GLib.timeout_add(STATUS_INTERVAL_MS,
-                                               self._refresh_status)
-        frame.append(top)
-
-        rule = RibbonRule(self)
-        self.widgets["rule"] = rule
-        frame.append(rule)
+        # No top panel. The page starts at the top of the window: no mark, no
+        # wordmark, no step count, no clock, no settings. Everything the top
+        # bar carried was either decoration or a question the installer should
+        # not be asking.
+        self.step_label = None
 
         self.banner = Adw.Banner()
         self.banner.set_revealed(False)
@@ -1357,18 +1367,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         dialog.set_title("Accessibility")
         dialog.add(page)
         dialog.present(self)
-
-    @staticmethod
-    def _spell(text: str) -> str:
-        """Say a device path so it can be heard rather than guessed at.
-
-        `/dev/nvme0n1` read at speaking speed is a run of sounds. Naming the
-        punctuation and separating the characters is the difference between
-        hearing it and hearing something like it.
-        """
-        spoken = {"/": "slash", ":": "colon", "-": "dash",
-                  "_": "underscore", ".": "dot"}
-        return " ".join(spoken.get(c, c) for c in text)
 
     @staticmethod
     def _access_value_label(key: str, value: str) -> str:
@@ -1800,7 +1798,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         giving each its own timer would mean two wakeups a frame on a machine
         that is busy installing an operating system.
         """
-        self.widgets["aurora"].advance()
+        aurora = self.widgets.get("aurora")
+        if aurora is not None:
+            aurora.advance()
         ribbon = self.widgets.get("progress.bar")
         if ribbon is not None and ribbon.get_mapped():
             ribbon.phase += PROGRESS_SHEEN_PER_SECOND * AURORA_INTERVAL_MS / 1000
@@ -1816,11 +1816,16 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def _build_pages(self) -> None:
         self.manifest = self.model.manifest()
+        # The encryption page is gone, so nothing on this screen asks for a
+        # passphrase. The manifest default is "yes", which needs one, so the
+        # answer is set explicitly: an install without the page must not fail
+        # at the engine for a file the flow can no longer make.
+        self.model.set("encrypt", "no")
         self.stack.add_named(self._build_welcome(), F.WELCOME)
         for page in F.PAGES:
             self.stack.add_named(self._build_page(page), f"page:{page.name}")
         self.stack.add_named(self._build_review(), F.REVIEW)
-        self.stack.add_named(self._build_gate(), F.GATE)
+        self.stack.add_named(self._build_loading(), F.LOADING)
         self.stack.add_named(self._build_progress(), F.PROGRESS)
         self.stack.add_named(self._build_outcome(
             F.DONE, F.DONE_TITLE, F.DONE_BODY, "object-select-symbolic"), F.DONE)
@@ -2025,7 +2030,6 @@ class InstallerWindow(Adw.ApplicationWindow):
             self._build_network(box)
         elif page.name == "disk":
             box.append(self._build_disk_list())
-            box.append(self._build_storage_options(page))
         else:
             for question in page.questions:
                 spec = self.manifest["questions"].get(question)
@@ -2540,25 +2544,14 @@ class InstallerWindow(Adw.ApplicationWindow):
         # find it, and the page above stays one sentence long.
         #
         # A check that does not pass gets the page to itself.
+        #
+        # The details disclosure is gone. It opened into firmware modes, DRM
+        # node names and renderer strings: everything this page was written to
+        # stop showing, one click away.
         group = Adw.PreferencesGroup()
         self.widgets["ready.checks"] = group
         self.readiness_rows = []
-        box.append(group)
-
-        group = Adw.PreferencesGroup()
-        details = Adw.ExpanderRow(title=F.READINESS_DETAILS)
-        details.add_prefix(icon_tile("document-properties-symbolic"))
-        self.widgets["ready.detail.group"] = details
         self.detail_rows = []
-        detail_row = Adw.ActionRow()
-        detail_row.set_subtitle_lines(0)
-        detail_row.add_css_class("kibaos-mono")
-        self.widgets["ready.details"] = detail_row
-        details.add_row(detail_row)
-        details.connect(
-            "notify::expanded",
-            lambda item, _p: reveal(item) if item.get_expanded() else None)
-        group.add(details)
         box.append(group)
 
     def _check_row(self, check: dict) -> Adw.ActionRow:
@@ -2626,38 +2619,20 @@ class InstallerWindow(Adw.ApplicationWindow):
         for existing in self.readiness_rows:
             group.remove(existing)
         self.readiness_rows = []
-        details = self.widgets["ready.detail.group"]
-        for existing in self.detail_rows:
-            details.remove(existing)
-        self.detail_rows = []
+        # Only what does not pass, and only the sentence saying what to do
+        # about it. A passing check is not news, and its technical detail is
+        # not something anybody standing in front of this computer asked for.
         for check in checks:
-            item = self._check_row(check)
             if check.get("state", "ok") == "ok":
-                # AdwExpanderRow takes rows, not children: `add` is the
-                # AdwPreferencesGroup call and does not exist here.
-                details.add_row(item)
-                self.detail_rows.append(item)
-            else:
-                group.add(item)
-                self.readiness_rows.append(item)
-
-        # The raw strings go under the findings they belong to, not above
-        # them. Rows are appended in the order they are added, and the mono
-        # block was built first because it is part of the page rather than
-        # part of a check.
-        raw = self.widgets["ready.details"]
-        details.remove(raw)
-        details.add_row(raw)
-
-        detail_lines = [
-            f"{check.get('title', '')}: {check.get('detail')}"
-            for check in checks if check.get("detail")
-        ]
-        detail_lines.append(f"Installer: {self.probe.get('renderer') or 'not reported'}"
-                            f" ({self.probe.get('reason', '')})")
-        if self.probe.get("advice"):
-            detail_lines.append(self.probe["advice"])
-        self.widgets["ready.details"].set_subtitle("\n".join(detail_lines))
+                continue
+            item = self._check_row({
+                "id": check.get("id", ""),
+                "state": check.get("state", "warn"),
+                "title": check.get("title", ""),
+                "finding": check.get("action") or check.get("finding", ""),
+            })
+            group.add(item)
+            self.readiness_rows.append(item)
 
         # A blocked verdict is the one case where the page cannot be walked
         # past. The engine would refuse later anyway; refusing here saves the
@@ -2982,9 +2957,6 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def _on_enum_changed(self, _row, _param, question: str) -> None:
         self._sync_enum_caption(question)
-        if question in ("filesystem", "layout", "swap", "swap_size"):
-            self._refresh_storage()
-            return
         if question != "keymap":
             return
         # Applying the layout as it is chosen is the whole point of the test
@@ -3069,54 +3041,24 @@ class InstallerWindow(Adw.ApplicationWindow):
         # not in the list".
         largest = max((brand.parse_size(item.get("size") or "")
                        for item in disks), default=0.0)
-        for disk in disks:
-            item = Adw.ActionRow(title=disk["path"])
-            item.add_css_class("kibaos-mono")
-            # Two of them, and they are not the same thing. `transport` is the
-            # code `lsblk` reports and is what the removable check below
-            # compares against. `connection` is that code in words, and it is
-            # the only one that goes on screen: the code for a VMware disk is
-            # `spi`, so this row read `VMware Virtual S   64G   SPI` under a
-            # disk somebody was about to erase.
+        for index, disk in enumerate(disks, start=1):
+            # No device path, no model number, no serial number, no wear
+            # figure. Nobody choosing where to put an operating system needs
+            # any of them, and a row full of them reads as a hardware report.
+            # The size and what is already on it are the two facts that decide
+            # the answer.
             transport = (disk.get("transport") or "").upper()
-            connection = disk.get("connection") or ""
-            # Never "unknown". A drive that does not report its model has not
-            # been misread by the installer, and the other wording says which
-            # of the two actually happened. Named here, because on this row,
-            # unlike the labelled rows of the erase gate, nothing else says
-            # which fact the drive did not report.
-            facts = [disk.get("model") or "Model not reported by this drive",
-                     disk.get("size") or ""]
-            if connection:
-                facts.append(connection)
-            subtitle = "   ".join(f for f in facts if f)
+            item = Adw.ActionRow(title=f"This computer's drive {index}"
+                                 if len(disks) > 1 else "This computer's drive")
+            subtitle = disk.get("size") or ""
             # What is already on it, which is the line that stops somebody
-            # picking the wrong one of two identical looking drives. The erase
-            # gate is the last line of defence against that, not the first.
+            # picking the wrong one of two identical looking drives.
             holds = disk.get("holds") or ""
             if disk.get("booted"):
-                holds = ("You started this installer from this one"
+                holds = ("You started the installer from this one"
                          + (f", {holds}" if holds else ""))
             if holds:
-                # Capitalised here rather than at the source, because the
-                # source is a fragment meant to sit inside the sentence above
-                # and a capital in the middle of it would read as two sentences
-                # run together. On its own line it started lower case: `files
-                # this installer does not recognise`, under the disk somebody
-                # is choosing to erase.
                 subtitle += f"\n{holds[:1].upper()}{holds[1:]}"
-            # How much of its write life the drive says it has spent. Its own
-            # line, because what is on a disk and how much life it has left are
-            # two different questions and running them together reads as
-            # neither. Present only for a drive worn enough to be worth saying
-            # something about, decided once in the text installer so both front
-            # ends agree about which those are.
-            wear = disk.get("wear") or ""
-            if wear:
-                subtitle += f"\n{wear[:1].upper()}{wear[1:]}"
-            serial = disk.get("serial") or ""
-            if serial:
-                subtitle += f"\nSerial {serial}"
             item.set_subtitle(subtitle)
             item.set_subtitle_lines(0)
             item.disk_path = disk["path"]
@@ -3168,19 +3110,16 @@ class InstallerWindow(Adw.ApplicationWindow):
         assurance.append(label(F.REVIEW_ASSURANCE, "m3-label-large", wrap=False))
         assurance.add_css_class("kibaos-stage-done")
         box.append(assurance)
-        # The way through to the advanced page from here. It is a row rather
-        # than a bare button because a line of bold text under a card reads as
-        # a heading for something missing, which is what it looked like.
-        more = Adw.PreferencesGroup()
-        entry = Adw.ActionRow(title="Advanced options")
-        entry.set_subtitle("Package snapshot and where updates come from")
-        entry.add_prefix(icon_tile("document-properties-symbolic"))
-        entry.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-        entry.set_activatable(True)
-        entry.connect("activated", lambda *_: self._on_review_row(None, "advanced"))
-        more.add(entry)
-        box.append(more)
         return page_shell(box)
+
+    #: Answers the review screen does not repeat. Every one of them is either
+    #: a device name, a storage setting or a package setting: true, needed by
+    #: the engine, and not a thing to make somebody read back to themselves.
+    REVIEW_SKIP = frozenset({
+        "target", "layout", "filesystem", "swap", "swap_size", "hostname",
+        "snapshot", "repo_url", "profile", "display_scale", "wallpaper",
+        "apps", "auto_snapshots", "encrypt", "luks_passphrase", "password",
+    })
 
     def _refresh_review(self) -> None:
         group = self.widgets["review.group"]
@@ -3189,16 +3128,12 @@ class InstallerWindow(Adw.ApplicationWindow):
         # one, so this screen cannot show a password even by mistake.
         answers = self.model.answers()
         for question, entry in answers.items():
-            # A size for swap that is not there is a question nobody asked.
-            if (question == "swap_size"
-                    and answers.get("swap", {}).get("value") == "none"):
+            if question in self.REVIEW_SKIP:
                 continue
             item = Adw.ActionRow(title=entry["short"],
                                  subtitle=self._review_value(question,
                                                              entry["value"]))
             item.set_subtitle_lines(0)
-            if question in ("target", "snapshot", "repo_url"):
-                item.add_css_class("kibaos-mono-value")
             page = F.page_for_question(question)
             if page is not None:
                 item.set_activatable(True)
@@ -3243,105 +3178,58 @@ class InstallerWindow(Adw.ApplicationWindow):
         group.add(item)
         self.group_rows.setdefault(key, []).append(item)
 
-    # -- the erase gate ----------------------------------------------------
+    # -- the loading screen ------------------------------------------------
 
-    def _build_gate(self):
-        box = column(20)
-        headline = label("", "m3-headline-small")
-        self.widgets["gate.headline"] = headline
-        box.append(headline)
+    def _build_loading(self):
+        """A Material 3 loading screen: a spinner, a heading and one line.
 
-        facts = Adw.PreferencesGroup()
-        for key, title in (("model", "Model"), ("serial", "Serial"),
-                           ("size", "Size"), ("connection", "Connection")):
-            item = Adw.ActionRow(title=title)
-            item.set_subtitle("")
-            item.add_css_class("kibaos-mono")
-            self.widgets[f"gate.{key}"] = item
-            facts.add(item)
-        box.append(pane(facts, "kibaos-danger-pane"))
-        box.append(label(F.GATE_BODY, "m3-body-medium"))
-
-        # What to type comes before the place to type it, the way the text
-        # installer has always had it. Underneath the field, it is the one
-        # thing on the page you cannot see while you are using the page.
-        hint = label("", "m3-body-medium", css="kibaos-mono")
-        # Selectable, so the token can be copied and pasted rather than
-        # retyped. Typing it exactly is a real motor and cognitive load and it
-        # is the one thing here that must not be made easier to get *wrong*;
-        # copying it is not easier to get wrong, it is harder.
-        hint.set_selectable(True)
-        self.widgets["gate.hint"] = hint
-        box.append(hint)
-
-        prompt = Adw.PreferencesGroup()
-        entry = Adw.EntryRow(title="Confirmation")
-        entry.add_css_class("kibaos-token-field")
-        entry.connect("changed", self._on_gate_typed)
-        self.widgets["gate.entry"] = entry
-        prompt.add(entry)
-        box.append(prompt)
+        It replaces the erase confirmation and the disk encryption page, so it
+        has no questions and no buttons. It is shown for LOADING_MS and then
+        moves to the install by itself.
+        """
+        box = column(0)
+        box.set_valign(Gtk.Align.CENTER)
+        box.set_vexpand(True)
+        spinner = Gtk.Spinner()
+        spinner.set_size_request(56, 56)
+        spinner.set_halign(Gtk.Align.CENTER)
+        spinner.set_margin_bottom(24)
+        self.widgets["loading.spinner"] = spinner
+        box.append(spinner)
+        title = label(F.LOADING_TITLE, "m3-headline-small", center=True)
+        self.widgets["loading.title"] = title
+        box.append(title)
+        body = label(F.LOADING_BODY, "m3-body-medium", center=True, css="dim-label")
+        body.set_margin_top(10)
+        self.widgets["loading.body"] = body
+        box.append(body)
         return page_shell(box)
 
-    def _refresh_gate(self) -> None:
-        info = self.model.target()
-        if not info.get("ok"):
-            self._toast(info.get("error", "No disk has been chosen."))
-            self.flow.back()
-            self.refresh()
-            return
-        self._gate_token = info["token"]
-        self.widgets["gate.headline"].set_label(
-            f"This erases {info['path']} completely.")
-        # Said out loud on arrival, spelled out, because this is the one screen
-        # where hearing "dev nvme zero n one" as a run of characters is not
-        # good enough. A sighted user proofreads the token against the disk
-        # facts beside it; this is the equivalent.
-        A.announce(self,
-                   f"Erase gate. This erases {self._spell(info['path'])} "
-                   f"completely. Type {self._spell(info['token'])} to continue.",
-                   urgent=True)
-        # `connection` and not `transport`, which is the key the rows above are
-        # built with, and the words rather than the code.
-        #
-        # And never "unknown", which is the wording this screen used and the
-        # one the disk list already knew not to use. "Unknown" reads as though
-        # the installer failed at something. What actually happened is that a
-        # drive did not answer, and on the screen where somebody is checking a
-        # serial number against a sticker, the difference between those two
-        # sentences is whether they trust the four facts beside it.
-        for key in ("model", "serial", "size", "connection"):
-            self.widgets[f"gate.{key}"].set_subtitle(
-                info.get(key) or "not reported by this drive")
-        self.widgets["gate.hint"].set_label(
-            f"Type  {self._gate_token}  to continue")
-        self.widgets["gate.entry"].set_text("")
+    def _refresh_loading(self) -> None:
+        """Start the spinner and the clock, once per arrival."""
+        spinner = self.widgets["loading.spinner"]
+        spinner.set_spinning(True)
+        self._stop_loading()
+        self._loading_source = GLib.timeout_add(LOADING_MS, self._loading_done)
 
-    #: The one string that may be typed into the confirmation field and is
-    #: not the token.
-    #:
-    #: It empties the field and declines, which is stricter than doing
-    #: nothing: whatever was in there has to be typed again. The comparison
-    #: below is untouched, the token is untouched, and there is no path from
-    #: here to the forward button. A gate that can be talked round is not a
-    #: gate, and this one cannot; it just has manners.
-    GATE_GREETING = "HELLO"
+    def _stop_loading(self) -> None:
+        if self._loading_source:
+            GLib.source_remove(self._loading_source)
+            self._loading_source = 0
+        spinner = self.widgets.get("loading.spinner")
+        if spinner is not None:
+            spinner.set_spinning(False)
 
-    def _on_gate_typed(self, entry) -> None:
-        if entry.get_text() == self.GATE_GREETING:
-            # Cleared first, so that the only reachable state after this is a
-            # field holding nothing and a button that is off. Setting the text
-            # runs this handler again with an empty string, which matches
-            # nothing and falls through to the check below.
-            entry.set_text("")
-            self._toast(F.GATE_NOT_TODAY)
-        self.refresh_gate_button()
-
-    def refresh_gate_button(self) -> None:
-        if self.flow.state != F.GATE:
-            return
-        typed = self.widgets["gate.entry"].get_text()
-        self.forward_button.set_sensitive(typed == self._gate_token)
+    def _loading_done(self) -> bool:
+        self._loading_source = 0
+        if self.flow.state != F.LOADING:
+            return GLib.SOURCE_REMOVE
+        # A plan-only session may not reach this state through the flow. The
+        # preview tool sets it directly, and must not start an install.
+        if self.flow.plan_only:
+            return GLib.SOURCE_REMOVE
+        self._start_execute()
+        return GLib.SOURCE_REMOVE
 
     # -- progress ----------------------------------------------------------
 
@@ -4441,7 +4329,7 @@ class InstallerWindow(Adw.ApplicationWindow):
             position = ""
             title = {
                 F.WELCOME: F.WELCOME_TITLE, F.REVIEW: F.REVIEW_TITLE,
-                F.GATE: F.GATE_TITLE, F.PROGRESS: F.PROGRESS_TITLE,
+                F.LOADING: F.LOADING_TITLE, F.PROGRESS: F.PROGRESS_TITLE,
                 F.DONE: F.DONE_TITLE, F.FAILURE: F.FAILURE_TITLE,
                 F.CANCELLED: F.CANCELLED_TITLE, F.STOPPED: F.STOPPED_TITLE,
                 F.PLANNED: F.PLANNED_TITLE,
@@ -4460,7 +4348,8 @@ class InstallerWindow(Adw.ApplicationWindow):
         state = self.flow.state
         name = f"page:{self.flow.current_page}" if state == "pages" else state
         self.stack.set_visible_child_name(name)
-        self.step_label.set_label(self.flow.step_position())
+        if self.step_label is not None:
+            self.step_label.set_label(self.flow.step_position())
         self._announce_page(state, name)
 
         # A page may refuse to be left. Cleared before the page is drawn and
@@ -4500,14 +4389,11 @@ class InstallerWindow(Adw.ApplicationWindow):
             # filling is over. A game left running on a page nobody is looking
             # at is a timer nobody turned off.
             self._leave_arcade()
-        if state == F.GATE:
-            self.forward_button.add_css_class("destructive-action")
-            self.forward_button.remove_css_class("suggested-action")
-            self.refresh_gate_button()
-        else:
-            self.forward_button.remove_css_class("destructive-action")
-            self.forward_button.add_css_class("suggested-action")
-            self.forward_button.set_sensitive(not self.forward_blocked)
+        self.forward_button.remove_css_class("destructive-action")
+        self.forward_button.add_css_class("suggested-action")
+        self.forward_button.set_sensitive(not self.forward_blocked)
+        if state != F.LOADING:
+            self._stop_loading()
 
         # The aurora runs on the pages that are about the product and stops on
         # the ones that are about a decision. Atmosphere behind a disk list is
@@ -4529,9 +4415,6 @@ class InstallerWindow(Adw.ApplicationWindow):
             self._refresh_network()
         elif page.name == "disk":
             self._refresh_disks()
-            self._refresh_storage()
-        elif page.name == "encryption":
-            self._refresh_encryption()
         elif page.name == "account":
             self._refresh_account()
         else:
@@ -4541,13 +4424,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.banner.set_revealed(False)
         if state == F.REVIEW:
             self._refresh_review()
-        elif state == F.GATE:
-            self._refresh_gate()
+        elif state == F.LOADING:
+            self._refresh_loading()
         elif state == F.DONE:
-            encrypted = self.model.get("encrypt") == "yes"
-            extra = self.widgets["done.extra"]
-            extra.set_label(F.DONE_ENCRYPTED if encrypted else "")
-            extra.set_visible(encrypted)
             self._refresh_done_facts()
             self.play_settle()
         elif state == F.FAILURE:
@@ -4588,11 +4467,6 @@ class InstallerWindow(Adw.ApplicationWindow):
             shown = shown or bool(value)
         grid.set_visible(shown)
 
-    def _refresh_encryption(self) -> None:
-        group = self.widgets.get("group.luks_passphrase")
-        if group is not None:
-            group.set_visible("luks_passphrase" in set(self.model.visible()))
-
     def _focus_first(self) -> bool:
         state = self.flow.state
         candidate = None
@@ -4611,8 +4485,6 @@ class InstallerWindow(Adw.ApplicationWindow):
                     if candidate is not None and candidate.is_visible():
                         break
                     candidate = None
-        elif state == F.GATE:
-            candidate = self.widgets.get("gate.entry")
         if candidate is None:
             candidate = self.forward_button
         # A list is not a thing to focus; the first row in it is.
@@ -4750,8 +4622,6 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def _on_bool_changed(self, item, _param, question: str) -> None:
         self.model.set(question, "yes" if item.get_active() else "no")
-        if question == "encrypt":
-            self._refresh_encryption()
 
     def _on_disk_selected(self, _listbox, item) -> None:
         if item is None:
@@ -4799,8 +4669,7 @@ class InstallerWindow(Adw.ApplicationWindow):
             if state == F.REVIEW:
                 self._start_plan()
                 return
-            if state == F.GATE:
-                self._start_execute()
+            if state == F.LOADING:
                 return
             self.flow.forward()
             self.refresh()
@@ -4912,12 +4781,20 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.refresh()
 
     def _start_execute(self) -> None:
-        typed = self.widgets["gate.entry"].get_text()
-        if typed != self._gate_token:
-            self._toast("The confirmation did not match the disk.")
-            return
         if self._execute_pending:
             return
+        # The token is read from the model rather than typed: the screen that
+        # asked for it is gone, and the engine still refuses an execute
+        # without the token for the disk it was planned against.
+        info = self.model.target()
+        typed = str(info.get("token") or "")
+        if not info.get("ok") or not typed:
+            self._toast(info.get("error", "No disk has been chosen."))
+            self.flow.state = F.FAILURE
+            self.failure_cause = ""
+            self.refresh()
+            return
+        self._gate_token = typed
 
         # Move first. The old synchronous call left the erase page painted for
         # the entire startup of the privileged engine. On a low-memory eMMC
@@ -4956,12 +4833,14 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._execute_pending = False
         self._execute_thread = None
         if error:
-            self.flow.state = F.GATE
+            self.flow.state = F.FAILURE
+            self.failure_cause = ""
             self.refresh()
             self._fatal(error)
             return GLib.SOURCE_REMOVE
         if not result or not result.get("ok"):
-            self.flow.state = F.GATE
+            self.flow.state = F.FAILURE
+            self.failure_cause = ""
             self.refresh()
             self._toast((result or {}).get(
                 "error", "The installation could not start."))

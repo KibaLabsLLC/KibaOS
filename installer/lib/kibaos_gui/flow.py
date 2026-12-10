@@ -51,7 +51,7 @@ PAGES: tuple[Page, ...] = (
     Page(
         name="network",
         title="Get online",
-        subtitle="The package list is checked before the disk changes.",
+        subtitle="KibaOS needs the internet to install.",
     ),
     Page(
         name="language",
@@ -62,37 +62,24 @@ PAGES: tuple[Page, ...] = (
     Page(
         name="disk",
         title="Choose a disk",
-        subtitle=(
-            "Everything on the disk you pick is erased. Nothing happens until "
-            "you confirm it by name."
-        ),
-        # The four after `target` are the advanced storage controls. They are
-        # on this page rather than on the advanced page at the end because
-        # they are all answers about the disk in front of you, and a layout
-        # choice made four screens after the disk was picked is a choice made
-        # about a disk you have stopped looking at.
-        questions=("target", "layout", "filesystem", "swap", "swap_size"),
+        subtitle="Everything on the disk you pick is erased.",
+        # Only the disk itself. The storage choices that used to follow it are
+        # gone from this screen: every one of them has a working default, and a
+        # page of six storage settings is a page most people cannot answer.
+        questions=("target",),
     ),
     Page(
         name="account",
         title="Make yourself an account",
         subtitle="This is who you will sign in as.",
-        questions=("hostname", "username", "password"),
+        # The computer's name is not asked. It has a default, and a question
+        # about a hostname is a question most people have never met.
+        questions=("username", "password"),
     ),
-    Page(
-        name="encryption",
-        title="Disk encryption",
-        subtitle="Protects your files if this computer is lost or stolen.",
-        questions=("encrypt", "luks_passphrase"),
-    ),
-    Page(
-        name="advanced",
-        title="Advanced options",
-        subtitle="These already have answers that work.",
-        questions=("wallpaper", "profile", "display_scale", "apps", "auto_snapshots",
-                   "snapshot", "repo_url"),
-        optional=True,
-    ),
+    # The advanced page is gone. It asked for a package snapshot, a download
+    # server and a system profile, and every one of those has an answer that
+    # works. Nobody installing an operating system for the first time should
+    # have to read them.
     # The last decision before the review, and not a manifest question: what
     # the engine receives is the consent record the page produced, not a value
     # it turns into one. The disclosure and the gate that has to be read
@@ -101,8 +88,8 @@ PAGES: tuple[Page, ...] = (
         name="telemetry",
         title="Help improve KibaOS?",
         subtitle=(
-            "KibaOS can send hardware and basic telemetry data. It never sends "
-            "personal data, and nothing is sent unless you choose to share it."
+            "KibaOS can send some information about this computer. Nothing is "
+            "sent unless you agree to share it."
         ),
     ),
 )
@@ -139,7 +126,7 @@ def grouped_questions() -> tuple[str, ...]:
 
 WELCOME = "welcome"
 REVIEW = "review"
-GATE = "gate"
+LOADING = "loading"
 PROGRESS = "progress"
 DONE = "done"
 FAILURE = "failure"
@@ -177,7 +164,7 @@ TERMINAL: frozenset[str] = frozenset({DONE, FAILURE, CANCELLED, STOPPED, PLANNED
 #: the source: the property that matters is unreachability, and a flag tested
 #: in the right place today is one edit away from being tested in the wrong
 #: place tomorrow.
-DESTRUCTIVE: frozenset[str] = frozenset({GATE, PROGRESS, DONE, STOPPED})
+DESTRUCTIVE: frozenset[str] = frozenset({LOADING, PROGRESS, DONE, STOPPED})
 
 
 @dataclass
@@ -245,11 +232,15 @@ class Flow:
         if state == REVIEW:
             if self.plan_only:
                 return ("pages", PLANNED, FAILURE, CANCELLED)
-            return ("pages", GATE, FAILURE, CANCELLED)
-        if state == GATE:
+            return ("pages", LOADING, FAILURE, CANCELLED)
+        if state == LOADING:
             # Only in a session that may erase. In plan-only mode nothing
-            # returns GATE above, so this branch is unreachable there.
-            return (REVIEW, PROGRESS, CANCELLED)
+            # returns LOADING above, so this branch is unreachable there.
+            #
+            # The loading screen has no controls: it ends on its own timer and
+            # there is nothing to go back to from it. That is why its only
+            # exit is the install itself.
+            return (PROGRESS,)
         if state == PROGRESS:
             # Stopping is only reachable while the shared reversibility
             # boundary says nothing has been written, and it lands in its own
@@ -288,7 +279,7 @@ class Flow:
             self.state = REVIEW
             return self.state
         if self.state == REVIEW:
-            self.state = PLANNED if self.plan_only else GATE
+            self.state = PLANNED if self.plan_only else LOADING
             return self.state
         return self.state
 
@@ -304,9 +295,6 @@ class Flow:
             # a summary means the thing just above it.
             self.state = "pages"
             self.page_index = max(0, len(self._visible_pages) - 1)
-            return self.state
-        if self.state == GATE:
-            self.state = REVIEW
             return self.state
         return self.state
 
@@ -329,8 +317,8 @@ class Flow:
         """
         if self.plan_only:
             raise RuntimeError("plan-only sessions cannot reach the erase gate")
-        if self.state != GATE:
-            raise RuntimeError(f"cannot confirm an erase from {self.state}")
+        if self.state != LOADING:
+            raise RuntimeError(f"cannot start an install from {self.state}")
         self.state = PROGRESS
         return self.state
 
@@ -372,7 +360,7 @@ class Flow:
             return "quit"
         if self.state == "pages":
             return "quit" if self.page_index == 0 else "back"
-        if self.state in (REVIEW, GATE):
+        if self.state == REVIEW:
             return "back"
         return ""
 
@@ -387,8 +375,8 @@ class Flow:
             return "Review" if last else "Next"
         if self.state == REVIEW:
             return "Check the plan" if self.plan_only else "Continue"
-        if self.state == GATE:
-            return "Erase and install"
+        if self.state == LOADING:
+            return ""
         if self.state == DONE:
             return "Restart"
         return ""
@@ -405,7 +393,7 @@ class Flow:
 
 WELCOME_TITLE = "Let's set up KibaOS"
 WELCOME_BODY = "A few questions, then KibaOS takes it from here."
-WELCOME_ASSURANCE = "Nothing is written to any disk until you confirm."
+WELCOME_ASSURANCE = "Nothing is written to any disk until the installation starts."
 
 #: What the credit line in the corner offers. Said as an invitation rather
 #: than as an instruction, because nothing depends on anybody taking it up.
@@ -478,13 +466,10 @@ REVIEW_ASSURANCE = "Nothing has been written to any disk yet."
 #: that group is a one-word column heading.
 TELEMETRY_SHORT = "Telemetry"
 
-GATE_TITLE = "Confirm erase"
-GATE_BODY = (
-    "Everything up to here can be undone. Nothing after it can.\n\n"
-    "The package list and archive are checked first. On low memory computers, "
-    "packages download after the new system is formatted. If a download fails, "
-    "the install stops with an incomplete system on the new disk."
-)
+#: The loading screen between the review and the install. It is shown for a
+#: fixed moment and advances by itself, so it carries no buttons.
+LOADING_TITLE = "Getting ready"
+LOADING_BODY = "Preparing the disk for KibaOS."
 
 PROGRESS_TITLE = "Making this computer yours"
 #: Two footers, and which one is showing is the answer to the only question
@@ -533,12 +518,6 @@ def progress_steps(done: int, pending: int) -> str:
 #: `arcade.py` rather than here. A score is not copy about installing KibaOS;
 #: it is a game saying what just happened, and putting fourteen of those in
 #: this file would bury the twenty strings that are about the install.
-#: Typed into the erase gate's confirmation field. It declines and clears the
-#: field, which is stricter than ignoring it, and nothing about the gate is
-#: weakened by it: the token is unchanged, the comparison is unchanged, and
-#: there is no path from here to the button.
-GATE_NOT_TODAY = "Not today."
-
 #: The characters worth typing into the keyboard check, which are the ones
 #: that move between layouts. Letters mostly stay put and punctuation does
 #: not, and punctuation is what a good disk passphrase is full of. Word for
@@ -651,12 +630,6 @@ ACCOUNT_SIGNED_IN = "Signed in as %s."
 #: a machine that has a browser on it somewhere, and the address is the only
 #: thing that makes that useful.
 ACCOUNT_WHERE = "No code? Sign in at %s after installation."
-
-DONE_ENCRYPTED = (
-    "Your disk is encrypted. This computer asks for the disk passphrase "
-    "before the sign-in screen, every time it starts. That is the passphrase "
-    "you set here, not your account password."
-)
 
 STOPPED_TITLE = "Stopped, and nothing was written"
 STOPPED_BODY = (

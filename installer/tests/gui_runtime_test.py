@@ -82,7 +82,7 @@ def run(window: InstallerWindow) -> None:
         except Exception as exc:  # noqa: BLE001 - the point is to catch any
             FAILURES.append(f"page {name} raised on refresh: {exc!r}")
 
-    for state in (F.WELCOME, F.REVIEW, F.GATE, F.PROGRESS, F.DONE, F.FAILURE,
+    for state in (F.WELCOME, F.REVIEW, F.LOADING, F.PROGRESS, F.DONE, F.FAILURE,
                   F.STOPPED, F.CANCELLED, F.PLANNED):
         window.flow.state = state
         try:
@@ -108,9 +108,8 @@ def run(window: InstallerWindow) -> None:
         )
 
     combos = [w for w in walk(window) if isinstance(w, Adw.ComboRow)]
-    check(len(combos) >= 7,
-          f"expected the locale, keymap, timezone and four storage pickers, "
-          f"found {len(combos)}")
+    check(len(combos) >= 3,
+          f"expected the locale, keymap and timezone pickers, found {len(combos)}")
     for combo in combos:
         model = combo.get_model()
         check(model is not None and model.get_n_items() > 0,
@@ -147,37 +146,16 @@ def run(window: InstallerWindow) -> None:
     window.refresh()
     pump()
     group = window.widgets.get("ready.checks")
-    details = window.widgets.get("ready.detail.group")
-    check(group is not None and details is not None,
-          "the readiness page has no findings container")
-    if group is not None and details is not None:
+    check(group is not None, "the readiness page has no findings container")
+    if group is not None:
         # Everything passes against these fixtures, so the page itself has to
-        # be empty of findings and all five have to be inside the details.
-        # A page that reports five green ticks every time is a page with
-        # nothing to read and nothing to do, which is what this one was.
+        # be empty. Five green ticks is a status report, not an answer.
         check(not [w for w in walk(group) if isinstance(w, Adw.ActionRow)],
-              "a passing check is still on the page instead of in the details")
-
-        widgets = list(walk(details))
-        titles = [w.get_label() for w in widgets
-                  if isinstance(w, Gtk.Label) and w.get_label()]
-        for expected in ("Firmware", "Secure Boot", "Memory", "Storage", "Graphics"):
-            check(expected in titles,
-                  f"the readiness details do not report {expected}")
-
-        # Every finding carries its own subject icon. Five identical ticks is
-        # what this page used to be, and the tick it used was not in the
-        # image's icon theme, so it was five blank spaces and five titles.
-        named = [w.get_icon_name() for w in widgets
-                 if isinstance(w, Gtk.Image) and w.get_icon_name()]
-        for expected in ("application-x-firmware-symbolic", "channel-secure-symbolic",
-                         "media-flash-symbolic", "drive-harddisk-symbolic",
-                         "video-display-symbolic"):
-            check(expected in named,
-                  f"no finding on the readiness page draws {expected}")
-        tiles = [w for w in widgets if w.has_css_class("kibaos-icon-tile")]
-        check(len(tiles) >= 5,
-              f"only {len(tiles)} findings put their icon in a tile")
+              "a passing check is still on the readiness page")
+    # The details disclosure is gone, and with it the firmware, renderer and
+    # driver strings it used to show.
+    check(window.widgets.get("ready.detail.group") is None,
+          "the readiness details disclosure came back")
     headline = window.widgets.get("ready.headline")
     check(headline is not None and bool(headline.get_label()),
           "the readiness page drew no verdict")
@@ -193,45 +171,34 @@ def run(window: InstallerWindow) -> None:
                   f"the readiness verdict says {jargon!r}, which is the "
                   "diagnostic tangent this page was rebuilt to remove")
 
-    # -- the storage disclosure --------------------------------------------
+    # -- the disk page asks one question -----------------------------------
+    #
+    # The storage settings are gone: every one of them has a default that
+    # works, and the page is a list of drives and nothing else.
     window.flow.jump_to_page("disk")
     window.refresh()
     pump()
-    expander = window.widgets.get("storage.expander")
-    check(isinstance(expander, Adw.ExpanderRow),
-          "the disk page has no advanced storage disclosure")
-    if isinstance(expander, Adw.ExpanderRow):
-        check(not expander.get_expanded(),
-              "the advanced storage options start open; the defaults are "
-              "supposed to be the quiet path")
     for question in ("layout", "filesystem", "swap", "swap_size"):
-        widget = window.widgets.get(f"q.{question}")
-        check(isinstance(widget, Adw.ComboRow),
-              f"the {question} question has no picker on the disk page")
+        check(window.widgets.get(f"q.{question}") is None,
+              f"the {question} setting is still on the disk page")
+    check(window.widgets.get("storage.expander") is None,
+          "the storage disclosure is still on the disk page")
+    listbox = window.widgets["disk.list"]
+    for row in [w for w in walk(listbox) if isinstance(w, Adw.ActionRow)]:
+        check("/dev/" not in (row.get_title() or ""),
+              f"a disk row shows a device path: {row.get_title()!r}")
+        check("/dev/" not in (row.get_subtitle() or ""),
+              f"a disk row shows a device path: {row.get_subtitle()!r}")
 
-    # Choosing a filesystem with no snapshots has to say so, and has to say it
-    # where it can be seen rather than inside a collapsed disclosure.
-    values = window.enum_values.get("filesystem", [])
-    if "ext4" in values and isinstance(expander, Adw.ExpanderRow):
-        window.widgets["q.filesystem"].set_selected(values.index("ext4"))
-        pump()
-        warning = window.widgets.get("storage.warning")
-        check(warning is not None and "rollback" in (warning.get_subtitle() or ""),
-              "choosing ext4 does not warn that there will be no rollback entry")
-        check(expander.get_expanded(),
-              "the rollback consequence was left folded out of sight")
-        window.widgets["q.filesystem"].set_selected(values.index("btrfs"))
-        pump()
-
-    # -- the erase gate, and the one string that is not the token ---------
+    # -- the loading screen ------------------------------------------------
     #
-    # The gate is the last thing between somebody and an erased disk, and it
-    # has just gained a string that does something other than not match. This
-    # is the check that it does nothing else: the button stays off, the field
-    # ends up empty, and the token still works exactly as it did.
+    # It stands where the erase confirmation and the disk encryption page used
+    # to be: a spinner, a heading, and no controls at all. This checks that it
+    # starts its clock, draws no button, and that the erase token the engine
+    # needs is still read from the model.
     #
     # Driven through the real widgets rather than by reading the source,
-    # because "the comparison is untouched" is a claim about behaviour.
+    # because "it advances by itself" is a claim about behaviour.
     # The disk is chosen the way a person chooses one: by activating a row in
     # the list the page just built. Reading a value out of an enum would have
     # tested a code path this page does not use, which is how this check first
@@ -247,40 +214,22 @@ def run(window: InstallerWindow) -> None:
         pump()
         check(bool(window.model.target().get("ok")),
               "activating the first disk row did not choose a disk")
-        window.flow.state = F.GATE
+        window.flow.state = F.LOADING
         window.refresh()
         pump(2)
-        entry = window.widgets["gate.entry"]
-        token = window._gate_token
-        check(bool(token), "the erase gate has no token to type")
-
-        entry.set_text(window.GATE_GREETING)
-        pump(2)
-        check(entry.get_text() == "",
-              "saying hello to the erase gate left something in the field")
-        check(not window.forward_button.get_sensitive(),
-              "saying hello to the erase gate armed the button")
-
-        # And the gate still opens for the one string that is supposed to
-        # open it, which is the half of this that would otherwise rot into a
-        # gate nobody can get through.
-        entry.set_text(token)
-        pump(2)
-        check(window.forward_button.get_sensitive(),
-              "typing the token exactly did not arm the button")
-
-        # Nothing is normalised. A trailing space is not the token, and an
-        # installer that quietly trims one is an installer that has decided
-        # what somebody meant on the screen where that must never happen.
-        for near in (token + " ", " " + token, token.lower(), token[:-1]):
-            if near == token:
-                continue
-            entry.set_text(near)
-            pump()
-            check(not window.forward_button.get_sensitive(),
-                  f"the gate accepted {near!r}, which is not the token")
-        entry.set_text("")
-        pump()
+        check(window.widgets["loading.spinner"].get_spinning(),
+              "the loading screen started without a spinner")
+        check(window._loading_source != 0,
+              "the loading screen started no clock, so it would never finish")
+        check(not window.forward_button.get_visible()
+              and not window.back_button.get_visible(),
+              "the loading screen offers a control")
+        # The clock is cancelled here rather than left to fire: this test walks
+        # on to the execute path itself, and a timer firing under it would
+        # start the engine twice.
+        window._stop_loading()
+        token = str(window.model.target().get("token") or "")
+        check(bool(token), "the chosen disk has no erase token to send")
 
         # Starting the privileged engine can be slow on a small eMMC machine.
         # The page must move before the model replies, and no second command
@@ -299,12 +248,12 @@ def run(window: InstallerWindow) -> None:
 
         window.model.execute = delayed_execute
         window.model.progress = lambda: {"running": True, "stages": []}
-        window.flow.state = F.GATE
+        window.flow.state = F.LOADING
         window.refresh()
-        entry.set_text(token)
+        window._stop_loading()
         window._start_execute()
         check(window.flow.state == F.PROGRESS,
-              "the GUI stayed on the erase gate while execute started")
+              "the GUI stayed on the loading screen while execute started")
         check(execute_started.wait(1),
               "the execute worker did not start promptly")
         check(window._progress_source == 0,
@@ -845,7 +794,7 @@ def run_text_scale(window: InstallerWindow) -> None:
 
         screens = [("page", name) for name in F.PAGE_ORDER]
         screens += [("state", state) for state in
-                    (F.WELCOME, F.REVIEW, F.GATE, F.PROGRESS, F.DONE, F.FAILURE)]
+                    (F.WELCOME, F.REVIEW, F.LOADING, F.PROGRESS, F.DONE, F.FAILURE)]
         for kind, name in screens:
             if kind == "page":
                 window.flow.state = "pages"

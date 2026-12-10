@@ -202,9 +202,24 @@ with session() as model:
     # Every question the manifest carries is on exactly one graphical page.
     # A question added to the manifest and forgotten here is a question the
     # graphical installer would never ask while the engine still required it.
+    #
+    # These are the exception: the graphical flow keeps them at their defaults
+    # on purpose. The encryption page is gone, the computer's name is not
+    # asked, the storage settings have answers that work, and the advanced
+    # page is gone. They are named here so that a question going missing by
+    # accident still fails.
+    unasked = {
+        "encrypt", "luks_passphrase", "hostname",
+        "layout", "filesystem", "swap", "swap_size",
+        "wallpaper", "profile", "display_scale", "apps", "auto_snapshots",
+        "snapshot", "repo_url",
+    }
     pages = {}
     for question in shell_ids:
         page = F.page_for_question(question)
+        if question in unasked:
+            check(page is None, f"{question} is on a page after all")
+            continue
         check(page is not None, f"the manifest question {question} is on no page")
         if page is not None:
             pages.setdefault(question, page.name)

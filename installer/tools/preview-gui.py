@@ -262,7 +262,7 @@ def main() -> int:
 
     names = list(args.pages)
     if not names or names == ["all"]:
-        names = [F.WELCOME, *F.PAGE_ORDER, F.REVIEW, F.GATE, F.PROGRESS,
+        names = [F.WELCOME, *F.PAGE_ORDER, F.REVIEW, F.LOADING, F.PROGRESS,
                  F.DONE, F.FAILURE, F.STOPPED, F.PLANNED]
 
     written: list[str] = []
