@@ -251,7 +251,6 @@ expected_payload = {
     "installer/lib/kibaos_gui/a11y.py",
     "installer/lib/kibaos_gui/arcade.py",
     "installer/lib/kibaos_gui/app.py",
-    "installer/lib/kibaos_gui/bible.py",
     "installer/lib/kibaos_gui/brand.py",
     "installer/lib/kibaos_gui/bridge.py",
     "installer/lib/kibaos_gui/flow.py",

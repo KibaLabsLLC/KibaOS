@@ -54,7 +54,7 @@ _RATE_PATH_SET=${KIBAOS_RATE_PATH+set}
 
 for _lib in kibaos-validate.sh kibaos-questions.sh kibaos-tui.sh kibaos-wifi.sh kibaos-probe.sh \
             kibaos-journal.sh kibaos-copy.sh kibaos-wait.sh \
-            kibaos-bible.sh kibaos-account.sh; do
+            kibaos-account.sh; do
   if ! _path=$(_find_lib "$_lib"); then
     echo "kibaos-installer-tui: cannot find $_lib" >&2
     exit 1
@@ -4149,13 +4149,12 @@ WAIT_CURSOR=0
 #:
 #: The two that ask nothing of anybody come first, deliberately. Somebody who
 #: finds a game on a screen they are anxious about actively stressful should
-#: meet the two options that are not games before the four that are, and
-#: should not have to press past a snake to reach the log.
-WAIT_CHOICES=(tips log bible life type nono sudoku 2048 mines lights fifteen soko c4 maze word snake ttt)
+#: meet the options that are not games before the ones that are, and should
+#: not have to press past a snake to reach the log.
+WAIT_CHOICES=(tips log life type nono sudoku 2048 mines lights fifteen soko c4 maze word snake ttt)
 declare -A WAIT_LABELS=(
   [tips]='Read something about this system'
   [log]='Watch the install work'
-  [bible]='Read the Bible'
   [life]='Something moving, that needs nothing'
   [type]='Test your typing, and your keyboard'
   [nono]='Solve a nonogram'
@@ -4263,143 +4262,6 @@ screen_wait_picker() {
   done
   tui_blank
   tui_footer 'up/down  choose    enter  start' 'esc  back to the install'
-}
-
-# The Bible, for the ten minutes somebody is sitting in front of a progress
-# bar. Two screens: a list of the books, and a page of one chapter.
-#
-# The asterisks the converter wrote are the King James italics, the words the
-# translators supplied rather than found. The graphical front end draws them
-# as italics. Here they come off, because a terminal has no italic that
-# survives every tier this installer draws for, and asterisks scattered
-# through a page of prose read as damage rather than as emphasis. On a braille
-# display they would be worse than that.
-BIBLE_INDEX=0
-BIBLE_CHAPTER=1
-BIBLE_TOP=0
-BIBLE_CURSOR=0
-BIBLE_KEY=
-BIBLE_LINES=()
-
-#: How many lines of the book fit, after the frame has taken its share.
-bible_rows() {
-  local rows=$(( KIBAOS_TUI_HEIGHT - 10 ))
-  (( rows >= 4 )) || rows=4
-  printf '%s\n' "$rows"
-}
-
-#: Load the chapter that is selected, once per chapter rather than per frame.
-bible_load() {
-  local code key
-  code=$(kibaos_bible_field "$BIBLE_INDEX" 1)
-  key=$code:$BIBLE_CHAPTER
-  [[ $key == "$BIBLE_KEY" ]] && return 0
-  BIBLE_LINES=()
-  local line
-  while IFS= read -r line; do
-    BIBLE_LINES+=("${line//\*/}")
-  done < <(kibaos_bible_chapter "$code" "$BIBLE_CHAPTER")
-  BIBLE_KEY=$key
-  BIBLE_TOP=0
-}
-
-#: Move by whole chapters, and off the end of one book into the next. A reader
-#: who finishes Jude should arrive at Revelation rather than at a wall.
-bible_turn() {
-  local step=$1 code count total
-  code=$(kibaos_bible_field "$BIBLE_INDEX" 1)
-  count=$(kibaos_bible_chapters "$code")
-  total=$(kibaos_bible_count)
-  BIBLE_CHAPTER=$(( BIBLE_CHAPTER + step ))
-  if (( BIBLE_CHAPTER < 1 )); then
-    if (( BIBLE_INDEX > 0 )); then
-      BIBLE_INDEX=$(( BIBLE_INDEX - 1 ))
-      code=$(kibaos_bible_field "$BIBLE_INDEX" 1)
-      BIBLE_CHAPTER=$(kibaos_bible_chapters "$code")
-    else
-      BIBLE_CHAPTER=1
-    fi
-  elif (( BIBLE_CHAPTER > count )); then
-    if (( BIBLE_INDEX + 1 < total )); then
-      BIBLE_INDEX=$(( BIBLE_INDEX + 1 ))
-      BIBLE_CHAPTER=1
-    else
-      BIBLE_CHAPTER=$count
-    fi
-  fi
-  BIBLE_KEY=
-}
-
-screen_bible() {
-  local HELP_KEY=0
-  local rows index line total shown
-  bible_load
-  rows=$(bible_rows)
-  total=${#BIBLE_LINES[@]}
-  (( BIBLE_TOP >= 0 )) || BIBLE_TOP=0
-  if (( BIBLE_TOP > total - rows )); then
-    BIBLE_TOP=$(( total - rows ))
-    (( BIBLE_TOP >= 0 )) || BIBLE_TOP=0
-  fi
-  tui_clear
-  tui_header "$(kibaos_bible_field "$BIBLE_INDEX" 3)"
-  tui_blank
-  tui_wrap "$(printf 'Chapter %s' "$BIBLE_CHAPTER")" accent
-  tui_blank
-  shown=0
-  for (( index = BIBLE_TOP; index < total && shown < rows; index++ )); do
-    line=${BIBLE_LINES[index]}
-    if [[ -z $line ]]; then
-      tui_blank
-    else
-      tui_wrap "$line" ink
-    fi
-    shown=$(( shown + 1 ))
-  done
-  tui_blank
-  if (( total > rows )); then
-    tui_footer 'up/down  read on    left/right  chapter    b  another book' \
-      "$(printf 'line %s of %s    esc  back' "$(( BIBLE_TOP + 1 ))" "$total")"
-  else
-    tui_footer 'left/right  chapter    b  another book' 'esc  back'
-  fi
-}
-
-screen_bible_books() {
-  local HELP_KEY=0
-  local rows index=0 first shown=0 short section last_section=
-  rows=$(bible_rows)
-  first=$(( BIBLE_CURSOR - rows / 2 ))
-  (( first >= 0 )) || first=0
-  tui_clear
-  tui_header 'The Bible'
-  tui_blank
-  while IFS=$'\t' read -r _code section short _name _chapters; do
-    if (( index >= first && shown < rows )); then
-      # The three sections named as they are passed, so somebody scrolling
-      # can tell where the Apocrypha starts without counting.
-      if [[ $section != "$last_section" ]]; then
-        case $section in
-          old)       tui_wrap 'Old Testament' dim ;;
-          apocrypha) tui_wrap 'Apocrypha' dim ;;
-          new)       tui_wrap 'New Testament' dim ;;
-        esac
-        last_section=$section
-        shown=$(( shown + 1 ))
-      fi
-      if (( index == BIBLE_CURSOR )); then
-        tui_item yes "$short"
-      else
-        tui_item no "$short"
-      fi
-      shown=$(( shown + 1 ))
-    elif (( index < first )); then
-      last_section=$section
-    fi
-    index=$(( index + 1 ))
-  done < <(kibaos_bible_books)
-  tui_blank
-  tui_footer 'up/down  choose    enter  read' 'esc  back'
 }
 
 # The typing test, which is the keyboard layout check with a score on it.
@@ -4977,8 +4839,6 @@ run_engine_with_progress() {
       c4)     screen_c4 ;;
       maze)   screen_maze ;;
       word)   screen_word ;;
-      bible)  screen_bible ;;
-      books)  screen_bible_books ;;
       picker) screen_wait_picker "$WAIT_CURSOR" ;;
       *)    screen_progress "$frame" ;;
     esac
@@ -5019,7 +4879,6 @@ run_engine_with_progress() {
               WAIT_MODE=${WAIT_CHOICES[WAIT_CURSOR]}
               case $WAIT_MODE in
                 tips) mode=progress ;;
-                bible) mode=bible; BIBLE_KEY= ;;
                 2048) mode=2048; kibaos_2048_new ;;
                 ttt)  mode=ttt; TTT_FRAMES=0 ;;
                 type)    mode=type; kibaos_type_new ;;
@@ -5036,30 +4895,6 @@ run_engine_with_progress() {
               esac
               ;;
             q|Q|esc) WAIT_MODE=tips; mode=progress ;;
-          esac
-          ;;
-        bible)
-          case $key in
-            up)    (( BIBLE_TOP > 0 )) && BIBLE_TOP=$(( BIBLE_TOP - 1 )) || BIBLE_TOP=0 ;;
-            down)  BIBLE_TOP=$(( BIBLE_TOP + 1 )) ;;
-            left)  bible_turn -1 ;;
-            right) bible_turn 1 ;;
-            b|B)   mode=books; BIBLE_CURSOR=$BIBLE_INDEX ;;
-            g|G)   mode=picker ;;
-            q|Q|esc) WAIT_MODE=tips; mode=progress ;;
-          esac
-          ;;
-        books)
-          case $key in
-            up)   (( BIBLE_CURSOR > 0 )) && BIBLE_CURSOR=$(( BIBLE_CURSOR - 1 )) || BIBLE_CURSOR=0 ;;
-            down) (( BIBLE_CURSOR + 1 < $(kibaos_bible_count) )) &&
-                    BIBLE_CURSOR=$(( BIBLE_CURSOR + 1 )) || true ;;
-            enter)
-              BIBLE_INDEX=$BIBLE_CURSOR
-              BIBLE_CHAPTER=1
-              BIBLE_KEY=
-              mode=bible ;;
-            q|Q|esc) mode=bible ;;
           esac
           ;;
         log)
@@ -6161,10 +5996,6 @@ if [[ -n $RENDER_ONLY ]]; then
     c4)        RANDOM=${KIBAOS_C4_SEED:-7}; kibaos_c4_new; screen_c4 ;;
     maze)      RANDOM=${KIBAOS_MAZE_SEED:-5}; kibaos_maze_new; screen_maze ;;
     word)      RANDOM=${KIBAOS_WORD_SEED:-4}; kibaos_word_new; screen_word ;;
-    bible)     BIBLE_INDEX=${KIBAOS_RENDER_BIBLE_BOOK:-0}
-               BIBLE_CHAPTER=${KIBAOS_RENDER_BIBLE_CHAPTER:-1}
-               BIBLE_TOP=${KIBAOS_RENDER_BIBLE_TOP:-0}; screen_bible ;;
-    books)     BIBLE_CURSOR=${KIBAOS_RENDER_BIBLE_BOOK:-0}; screen_bible_books ;;
     # Same fixed seed reasoning as the snake below: two tiles are placed at
     # random, so without this the screen is a different picture on every render
     # and the tier comparison in test-tui-render is comparing two boards.

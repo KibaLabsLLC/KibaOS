@@ -38,17 +38,16 @@ from .wait import Snake as SnakeRules
 # --------------------------------------------------------------------------
 #
 # The order is the text installer's, and the reasoning is the text
-# installer's: the two options that ask nothing of anybody come first, so
-# somebody who finds a game on a screen they are anxious about actively
-# stressful meets them before the eleven that are games, and does not have to
-# press past a snake to reach the reading.
+# installer's: the options that ask nothing of anybody come first, so somebody
+# who finds a game on a screen they are anxious about actively stressful meets
+# them before the games, and does not have to press past a snake to reach the
+# reading.
 #
-# ``tips`` and ``bible`` are not games and are not in this file. They are
-# faces the window already had, and they are named here so that one list is
-# the whole menu rather than the menu being assembled in two places.
+# ``tips`` is not a game and is not in this file. It is a face the window
+# already had, and it is named here so that one list is the whole menu rather
+# than the menu being assembled in two places.
 CHOICES: tuple[tuple[str, str], ...] = (
     ("tips", "Read something about this system"),
-    ("bible", "Read the Bible"),
     ("life", "Something moving, that needs nothing"),
     ("type", "Test your typing, and your keyboard"),
     ("nono", "Solve a nonogram"),
@@ -66,7 +65,7 @@ CHOICES: tuple[tuple[str, str], ...] = (
 )
 
 #: The picker entries that are not in this file. The window owns these.
-NOT_GAMES = ("tips", "bible")
+NOT_GAMES = ("tips",)
 
 
 def label_for(ident: str) -> str:

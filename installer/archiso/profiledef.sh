@@ -56,7 +56,6 @@ file_permissions=(
   ["/usr/local/lib/kibaos/kibaos_gui/a11y.py"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/app.py"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/arcade.py"]="0:0:644"
-  ["/usr/local/lib/kibaos/kibaos_gui/bible.py"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/brand.py"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/bridge.py"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/flow.py"]="0:0:644"
@@ -74,7 +73,6 @@ file_permissions=(
   # The shell libraries both front ends source, and the copy they show.
   ["/usr/local/lib/kibaos/kibaos-account.sh"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos-badge.sh"]="0:0:644"
-  ["/usr/local/lib/kibaos/kibaos-bible.sh"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos-copy.sh"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos-hardware.sh"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos-journal.sh"]="0:0:644"

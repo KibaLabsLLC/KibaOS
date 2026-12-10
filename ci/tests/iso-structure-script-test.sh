@@ -39,7 +39,7 @@ printf '%s\n' staging >"$TMP/squash/usr/local/lib/kibaos/kibaos-staging.sh"
 printf '%s\n' wifi >"$TMP/squash/usr/local/lib/kibaos/kibaos-wifi.sh"
 printf '%s\n' keyboard >"$TMP/squash/usr/local/lib/kibaos/kibaos-keyboard.sh"
 install -d "$TMP/squash/usr/local/lib/kibaos/kibaos_gui"
-for module in __init__ a11y arcade app bible brand bridge flow locales stage status tokens wait; do
+for module in __init__ a11y arcade app brand bridge flow locales stage status tokens wait; do
   printf '%s\n' "$module" >"$TMP/squash/usr/local/lib/kibaos/kibaos_gui/$module.py"
 done
 for sheet in theme.css theme-dark.css theme-hc.css theme-dark-hc.css theme-oled.css; do
@@ -61,7 +61,6 @@ paths = [
     "installer/lib/kibaos_gui/a11y.py",
     "installer/lib/kibaos_gui/arcade.py",
     "installer/lib/kibaos_gui/app.py",
-    "installer/lib/kibaos_gui/bible.py",
     "installer/lib/kibaos_gui/brand.py",
     "installer/lib/kibaos_gui/bridge.py",
     "installer/lib/kibaos_gui/flow.py",

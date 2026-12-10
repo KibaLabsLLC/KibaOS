@@ -115,6 +115,11 @@ PAGE_WIDTHS: dict[str, int] = {
     "readiness": 940,
     "network": 820,
     "disk": 820,
+    # The two pages that lay their groups out in two columns need the room to
+    # do it. Narrower than this and each half is a column of wrapped labels
+    # taller than the single column it replaced.
+    "account": 880,
+    "advanced": 1100,
 }
 
 #: Page names in the order the flow walks them.
@@ -421,11 +426,6 @@ WALLPAPER_CARD_HERE = "here"
 #: clock to read. Nothing is invented to fill the space.
 WALLPAPER_CARD_NOWHERE = "Not anywhere in particular."
 
-#: The Bible, offered quietly on the welcome page and nowhere else.
-#:
-#: A small button at the bottom, and no explanation attached to it. Somebody
-#: who wants it knows what it is, and somebody who does not want it should be
-#: able to walk past without the installer having made a point.
 #: Said when the two secret fields disagree, and said on leaving the second
 #: one rather than on pressing Continue.
 #:
@@ -434,12 +434,6 @@ WALLPAPER_CARD_NOWHERE = "Not anywhere in particular."
 #: on a screen that might have somebody standing behind it, and the person who
 #: typed it does not need the hint anyway: they need to type it again.
 SECRET_MISMATCH = "These two do not match."
-
-BIBLE_BUTTON = "Read the Bible"
-BIBLE_TITLE = "The Bible"
-BIBLE_EDITION = "King James Version, with the Apocrypha"
-BIBLE_BOOK = "Book"
-BIBLE_CHAPTER = "Chapter"
 
 #: The readiness page's verdict line, keyed by the model's verdict. It is the
 #: first sentence of the installer that is about *this* computer rather than

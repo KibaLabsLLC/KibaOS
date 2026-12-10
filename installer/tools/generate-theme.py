@@ -519,12 +519,12 @@ TYPE = {
     # Body text is a size larger than the spec and set with real leading. This
     # is read from a desk chair, once, by someone deciding whether to erase a
     # disk.
-    "display_large": (57, 500, -1.6, 1.08),
-    "display_medium": (45, 500, -1.1, 1.12),
-    "display_small": (36, 600, -0.7, 1.16),
-    "headline_large": (32, 600, -0.6, 1.20),
-    "headline_medium": (28, 600, -0.5, 1.22),
-    "headline_small": (24, 600, -0.4, 1.26),
+    "display_large": (59, 700, -1.7, 1.06),
+    "display_medium": (46, 700, -1.2, 1.10),
+    "display_small": (37, 700, -0.8, 1.14),
+    "headline_large": (33, 700, -0.7, 1.18),
+    "headline_medium": (29, 700, -0.6, 1.20),
+    "headline_small": (25, 700, -0.5, 1.24),
     "title_large": (22, 600, -0.2, 1.32),
     "title_medium": (18, 600, -0.1, 1.36),
     "title_small": (15, 500, 0.0, 1.40),
@@ -786,15 +786,26 @@ COMPONENT_CSS = r"""
 
 /* ---- surfaces --------------------------------------------------------- */
 
+/* The glass card. Material 3 Expressive calls for surfaces that sit in a
+   tonal family rather than a grey one, corners that are not all the same, and
+   an edge that catches the light instead of a shadow that drops one. So a card
+   is a faint tint of the primary over the sheet, four different radii, and a
+   hairline in the outline that is lighter than the fill. Opaque, and that is
+   not a compromise: it is what keeps every measured contrast pair true. */
+
 .kibaos-pane {
-  background: @m3_surface_container_low;
-  border-radius: 16px;
-  border: 1px solid @m3_outline_variant;
+  background: linear-gradient(150deg,
+      mix(@m3_surface_container_low, @m3_primary, 0.07),
+      @m3_surface_container_low 62%);
+  border-radius: 28px 22px 26px 20px;
+  border: 1px solid alpha(@m3_outline, 0.55);
 }
 
 .kibaos-pane-flat {
-  background: @m3_surface_container_low;
-  border-radius: 16px;
+  background: linear-gradient(200deg,
+      @m3_surface_container_low,
+      mix(@m3_surface_container_low, @m3_tertiary, 0.06));
+  border-radius: 22px 28px 20px 26px;
 }
 
 .kibaos-hero {
@@ -820,25 +831,28 @@ COMPONENT_CSS = r"""
    forty four pixels of breathing room belong inside the ground, and the gap
    between the ground and the hairline above it does not.
 
-   28px and not 16px, and not a fourth number either. 16 is `lg` on the shape
-   scale and it is what a card is; this is the thing cards sit on, one step
-   larger, which is `xl`. A radius picked because it looked right is how this
-   file ended up with three of them once. */
+   Four different radii, like the reference panel: 42 top left, 30 top right,
+   44 bottom right, 34 bottom left. Material 3 Expressive breaks the square
+   corner on purpose, and an installer with one rounded rectangle on every
+   surface is the flattest possible version of that idea. */
 
 .kibaos-grounded .kibaos-sheet {
-  background: @m3_surface;
-  border-radius: 28px;
-  border: 1px solid @m3_outline_variant;
+  /* A tonal wash rather than a flat colour, the same move the reference panel
+     makes: the light comes from the top left, so the primary tint is at the
+     top left and the tertiary tint is at the bottom right. Both ends are
+     mixes with the surface, so the sheet stays opaque and every word on it
+     keeps the contrast the palette measured. */
+  background: linear-gradient(155deg,
+      mix(@m3_surface, @m3_primary, 0.18) 0%,
+      mix(@m3_surface, @m3_primary, 0.06) 52%,
+      mix(@m3_surface, @m3_tertiary, 0.12) 100%);
+  border-radius: 42px 30px 44px 34px;
+  border: 1px solid alpha(@m3_outline, 0.6);
   margin-top: 16px;
   margin-bottom: 8px;
-  /* Material 3 elevation level 2, and the only shadow in the product.
-     Nothing else needs one: a card on a flat ground is separated by its
-     outline, and an outline is cheaper and sharper than a blur. A card on a
-     photograph is not, because the ground behind it has its own detail and a
-     one pixel line disappears into it. This is the difference between a sheet
-     that floats and a pale rectangle somebody drew on a mountain. */
-  box-shadow: 0 2px 12px alpha(@m3_shadow, 0.18),
-              0 1px 3px alpha(@m3_shadow, 0.12);
+  /* One soft shadow, low and wide, the way glass sits on a photograph. No
+     second layer: the hairline above does the work a tight shadow used to. */
+  box-shadow: 0 18px 48px alpha(@m3_shadow, 0.26);
 }
 
 /* The credit line under the action bar: where the photograph is, and a way to
@@ -1040,7 +1054,7 @@ row.entry text:focus-visible {
    `on_` colour that is guaranteed against it. */
 
 .kibaos-verdict {
-  border-radius: 28px;
+  border-radius: 34px 26px 36px 28px;
   padding: 22px 26px;
 }
 
@@ -1065,14 +1079,17 @@ row.entry text:focus-visible {
    the ribbon, the count under it and the pacing - and it is the only thing on
    this page that anybody is looking at, so it gets the padding of something
    that matters rather than the padding of a list row. */
-.card,
-.kibaos-live-step {
-  border-radius: 16px;
+.card {
+  border-radius: 26px 20px 24px 18px;
 }
 
 .kibaos-live-step {
+  border-radius: 30px 22px 28px 20px;
   padding: 24px;
-  background: @m3_surface_container_low;
+  background: linear-gradient(140deg,
+      mix(@m3_surface_container_low, @m3_primary, 0.12),
+      @m3_surface_container_low 70%);
+  border: 1px solid alpha(@m3_outline, 0.4);
 }
 
 /* And the card underneath, which is deliberately quieter: it holds the thing
@@ -1080,7 +1097,7 @@ row.entry text:focus-visible {
 .kibaos-waiting {
   padding: 20px;
   background: @m3_surface_container;
-  border-radius: 16px;
+  border-radius: 24px 32px 20px 28px;
 }
 
 /* The verdict's own glyph, in a disc of its container's ink. Material 3 puts
@@ -1146,7 +1163,7 @@ row.entry text:focus-visible {
 
 .kibaos-disclosure {
   background: @m3_surface_container_low;
-  border-radius: 16px;
+  border-radius: 20px 16px 18px 14px;
   padding: 8px 14px;
   border: 1px solid @m3_outline_variant;
 }
@@ -1166,12 +1183,81 @@ row.entry text:focus-visible {
 
 /* ---- scheme toggle ---------------------------------------------------- */
 
+/* ---- controls ----------------------------------------------------------
+   Material 3 Expressive is a pill and a disc: every control is fully rounded,
+   and a control that is a single icon is a filled circle rather than a
+   square with a symbol in it. The reference panel is nothing but those two
+   shapes, a tonal family behind them and one bright accent. */
+
+button {
+  border-radius: 999px;
+}
+
+button.suggested-action {
+  border-radius: 999px;
+  padding: 11px 28px;
+  min-height: 44px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px alpha(@m3_primary, 0.28);
+}
+
+button.destructive-action {
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+entry {
+  border-radius: 18px;
+}
+
+switch {
+  border-radius: 999px;
+}
+
+progressbar trough {
+  border-radius: 999px;
+  min-height: 8px;
+  background: @m3_surface_container_highest;
+}
+
+progressbar progress {
+  border-radius: 999px;
+  background: linear-gradient(90deg, @m3_primary, @m3_secondary, @m3_tertiary);
+}
+
+list.boxed-list {
+  border-radius: 26px 20px 24px 18px;
+}
+
+list.boxed-list > row {
+  border-radius: 18px;
+}
+
+/* Rows sit a step above the sheet, not a step below it. On a dark scheme the
+   stock row fill is darker than the page, which reads as holes cut in the
+   glass rather than as tiles resting on it. */
+.kibaos-grounded .kibaos-sheet list.boxed-list > row,
+.kibaos-grounded .kibaos-sheet row.activatable {
+  background: linear-gradient(120deg,
+      mix(@m3_surface_container, @m3_primary, 0.06),
+      @m3_surface_container);
+}
+
+popover > contents,
+dialog {
+  border-radius: 32px 24px 30px 22px;
+}
+
 .kibaos-scheme-button,
 .kibaos-chrome-button {
   border-radius: 999px;
   padding: 4px;
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.kibaos-chrome-button {
+  background: alpha(@m3_primary_container, 0.55);
 }
 
 .kibaos-scheme-button:checked {

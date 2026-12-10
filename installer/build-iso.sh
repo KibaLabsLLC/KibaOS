@@ -157,7 +157,7 @@ if (( GUI_RELEASE )); then
   # candidate image.
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui"
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui-bridge" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui-bridge"
-  for _gui_module in __init__ a11y arcade bible bridge flow app brand locales stage status tokens wait; do
+  for _gui_module in __init__ a11y arcade bridge flow app brand locales stage status tokens wait; do
     install -Dm0644 "$ROOT/lib/kibaos_gui/${_gui_module}.py" \
       "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_gui/${_gui_module}.py"
   done
@@ -213,25 +213,6 @@ while IFS=$'\t' read -r _wallpaper _rest; do
   install -Dm0644 "$ROOT/wallpapers/${_wallpaper}" \
     "$STAGE/airootfs/usr/local/share/kibaos/wallpapers/${_wallpaper}"
 done < "$ROOT/wallpapers/manifest.tsv"
-# The King James Version, with the Apocrypha.
-#
-# The markdown only. `bible/eng-kjv_usfm.zip` is the archive it was made from
-# and stays in the source tree: it is what lets the test re-derive all eighty
-# books, and it is another two and a half megabytes of something the image
-# would never read.
-#
-# Derived from the manifest for the same reason the wallpapers are. Eighty
-# file names typed out here is eighty chances to be wrong, and the manifest is
-# what the front ends open first anyway: a book staged and not indexed is a
-# book nothing can reach, and a book indexed and not staged is a menu entry
-# that opens nothing.
-install -Dm0644 "$ROOT/bible/manifest.tsv" \
-  "$STAGE/airootfs/usr/local/share/kibaos/bible/manifest.tsv"
-while IFS=$'\t' read -r _code _section _short _name _chapters _verses _book; do
-  [[ -n ${_code:-} && ${_code:0:1} != '#' && -n ${_book:-} ]] || continue
-  install -Dm0644 "$ROOT/bible/${_book}" \
-    "$STAGE/airootfs/usr/local/share/kibaos/bible/${_book}"
-done < "$ROOT/bible/manifest.tsv"
 install -Dm0644 "$ROOT/lib/kibaos-validate.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-validate.sh"
 install -Dm0644 "$ROOT/lib/kibaos-journal.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-journal.sh"
 install -Dm0644 "$ROOT/lib/kibaos-staging.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-staging.sh"
@@ -246,7 +227,6 @@ install -Dm0644 "$ROOT/lib/kibaos-wait.sh" "$STAGE/airootfs/usr/local/lib/kibaos
 install -Dm0644 "$ROOT/lib/kibaos-tips" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-tips"
 install -Dm0644 "$ROOT/lib/kibaos-probe.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-probe.sh"
 install -Dm0644 "$ROOT/lib/kibaos-renderers.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-renderers.sh"
-install -Dm0644 "$ROOT/lib/kibaos-bible.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-bible.sh"
 install -Dm0644 "$ROOT/lib/kibaos-account.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-account.sh"
 install -Dm0644 "$ROOT/lib/kibaos-badge.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-badge.sh"
 install -d -m 0755 "$STAGE/airootfs/opt/kibaos/repo" "$STAGE/airootfs/etc/kibaos-installer"

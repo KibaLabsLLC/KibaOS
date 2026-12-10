@@ -5,7 +5,6 @@ test-accessibility.sh	3
 test-answers-fuzz.sh	41
 test-arcade.sh	0
 test-badge.sh	0
-test-bible.sh	1
 test-build-iso-stage.sh	2
 test-crash-log.sh	0
 test-die-cause.sh	0

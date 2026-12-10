@@ -37,7 +37,6 @@ TESTS=(
   test-wallpapers.sh
   test-arcade.sh
   test-status.sh
-  test-bible.sh
   test-badge.sh
   test-explain.sh
   test-gui-flow.sh

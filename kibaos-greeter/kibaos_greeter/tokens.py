@@ -112,7 +112,7 @@ DARK = {
 
 SHAPE = {'none': 0, 'xs': 4, 'sm': 8, 'md': 12, 'lg': 16, 'xl': 28, 'full': 999}
 STATE = {'hover': 0.08, 'focus': 0.1, 'pressed': 0.1, 'dragged': 0.16, 'disabled_content': 0.38, 'disabled_container': 0.12}
-TYPE = {'display_large': (57, 500, -1.6, 1.08), 'display_medium': (45, 500, -1.1, 1.12), 'display_small': (36, 600, -0.7, 1.16), 'headline_large': (32, 600, -0.6, 1.2), 'headline_medium': (28, 600, -0.5, 1.22), 'headline_small': (24, 600, -0.4, 1.26), 'title_large': (22, 600, -0.2, 1.32), 'title_medium': (18, 600, -0.1, 1.36), 'title_small': (15, 500, 0.0, 1.4), 'body_large': (17, 400, 0.0, 1.55), 'body_medium': (15, 400, 0.0, 1.55), 'body_small': (13, 400, 0.0, 1.5), 'label_large': (14, 500, 0.0, 1.32), 'label_medium': (12, 500, 0.0, 1.32), 'label_small': (11, 500, 0.2, 1.32)}
+TYPE = {'display_large': (59, 700, -1.7, 1.06), 'display_medium': (46, 700, -1.2, 1.1), 'display_small': (37, 700, -0.8, 1.14), 'headline_large': (33, 700, -0.7, 1.18), 'headline_medium': (29, 700, -0.6, 1.2), 'headline_small': (25, 700, -0.5, 1.24), 'title_large': (22, 600, -0.2, 1.32), 'title_medium': (18, 600, -0.1, 1.36), 'title_small': (15, 500, 0.0, 1.4), 'body_large': (17, 400, 0.0, 1.55), 'body_medium': (15, 400, 0.0, 1.55), 'body_small': (13, 400, 0.0, 1.5), 'label_large': (14, 500, 0.0, 1.32), 'label_medium': (12, 500, 0.0, 1.32), 'label_small': (11, 500, 0.2, 1.32)}
 
 
 def scheme(dark: bool) -> dict[str, str]:

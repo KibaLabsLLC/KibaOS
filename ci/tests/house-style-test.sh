@@ -6,10 +6,8 @@
 # those three windows drifted, which is how seven of them ended up in the build
 # script and eighteen more in the terminal patch.
 #
-# Two exemptions, both narrow and both listed with a reason:
-#   installer/bible/       public domain scripture, not KibaOS's prose
-#   installer/tests/voice_test.py and this file, which have to contain the
-#   characters they search for
+# One exemption, narrow and listed with a reason: installer/tests/voice_test.py
+# and this file, which have to contain the characters they search for.
 #
 # Patch files are checked on their added lines only. A context line is
 # upstream Chromium's text and has to match the source byte for byte, so
@@ -30,7 +28,7 @@ import re
 import subprocess
 import sys
 
-EXEMPT_PREFIX = ("installer/bible/",)
+EXEMPT_PREFIX = ()
 EXEMPT_EXACT = ("installer/tests/voice_test.py", "ci/tests/house-style-test.sh")
 
 # em dash, en dash, horizontal bar. The horizontal bar is here because it is
