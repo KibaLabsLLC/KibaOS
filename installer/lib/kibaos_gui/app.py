@@ -1637,7 +1637,7 @@ class InstallerWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_CONTINUE
 
     def _build_scheme_toggle(self) -> Gtk.Widget:
-        """Light, dark, or whatever the system says.
+        """Appearance, behind one control instead of four.
 
         An installer runs before the system it is installing has any
         preference, and it runs in every kind of room - a bright office, a
@@ -1645,14 +1645,25 @@ class InstallerWindow(Adw.ApplicationWindow):
         desktop setting, but on the installation image there is no desktop and
         no setting, so the choice has to be here or it does not exist.
 
-        Three states rather than a switch, because "follow the system" is a
-        real answer and a two-position switch cannot express it.
+        It used to be four buttons in a row, which is four things to read on
+        every screen for a choice most people make once or never. One menu
+        button holds the same four answers and leaves the top bar quiet.
         """
-        box = row(0)
-        box.add_css_class("linked")
-        box.set_valign(Gtk.Align.CENTER)
-        box.set_margin_end(14)
-        first = None
+        menu = Gtk.MenuButton()
+        menu.set_child(Gtk.Image.new_from_icon_name("display-brightness-symbolic"))
+        menu.set_tooltip_text("Appearance")
+        menu.update_property([Gtk.AccessibleProperty.LABEL], ["Appearance"])
+        menu.add_css_class("flat")
+        menu.set_valign(Gtk.Align.CENTER)
+        menu.set_margin_end(14)
+
+        popover = Gtk.Popover()
+        box = column(2)
+        box.set_margin_top(8)
+        box.set_margin_bottom(8)
+        box.set_margin_start(8)
+        box.set_margin_end(8)
+        self.scheme_choices: list[tuple[Gtk.Button, str]] = []
         for scheme, icon, tip in (
             (Adw.ColorScheme.DEFAULT, "display-brightness-symbolic", "Match the system"),
             (Adw.ColorScheme.FORCE_LIGHT, "weather-clear-symbolic", "Light"),
@@ -1663,29 +1674,35 @@ class InstallerWindow(Adw.ApplicationWindow):
             # screen rather than about the person.
             (Adw.ColorScheme.FORCE_DARK, "night-light-symbolic", "Black"),
         ):
-            button = Gtk.ToggleButton()
-            button.set_child(Gtk.Image.new_from_icon_name(icon))
-            button.set_tooltip_text(tip)
+            button = Gtk.Button()
+            content = row(10)
+            content.append(Gtk.Image.new_from_icon_name(icon))
+            content.append(label(tip, "m3-label-large", wrap=False))
+            button.set_child(content)
             button.add_css_class("flat")
             button.add_css_class("kibaos-scheme-button")
-            button.get_accessible_role()
             button.update_property([Gtk.AccessibleProperty.LABEL], [tip])
-            if first is None:
-                first = button
-                button.set_active(True)
-            else:
-                button.set_group(first)
-            button.connect("toggled", self._on_scheme_button, scheme)
+            button.connect("clicked", self._on_scheme_chosen, scheme, tip)
             box.append(button)
-        return box
+            self.scheme_choices.append((button, tip))
+        popover.set_child(box)
+        menu.set_popover(popover)
+        self.widgets["chrome.appearance"] = menu
+        return menu
 
-    def _on_scheme_button(self, button: Gtk.ToggleButton, scheme) -> None:
-        if not button.get_active():
-            return
-        # The fourth button is the dark scheme with the ground off, so it asks
+    def _on_scheme_chosen(self, button: Gtk.Button, scheme, tip: str) -> None:
+        # The fourth choice is the dark scheme with the ground off, so it asks
         # for the same colour scheme and a different sheet underneath it.
-        self.oled = button.get_tooltip_text() == "Black"
+        self.oled = tip == "Black"
         Adw.StyleManager.get_default().set_color_scheme(scheme)
+        for choice, name in getattr(self, "scheme_choices", ()):
+            if name == tip:
+                choice.add_css_class("suggested-action")
+            else:
+                choice.remove_css_class("suggested-action")
+        popover = button.get_ancestor(Gtk.Popover)
+        if popover is not None:
+            popover.popdown()
 
     def fade_in(self) -> None:
         """The window arriving, rather than appearing.

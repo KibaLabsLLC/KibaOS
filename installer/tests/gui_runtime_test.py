@@ -682,38 +682,47 @@ def run(window: InstallerWindow) -> None:
     settings.set_property("gtk-enable-animations", True)
     window.flow.state = F.PROGRESS
 
-    # -- the scheme toggle -------------------------------------------------
-    toggles = [w for w in walk(window)
-               if isinstance(w, Gtk.ToggleButton)
-               and w.has_css_class("kibaos-scheme-button")]
-    # Four: match the system, light, dark, and dark with the ground switched
-    # off. The fourth is not a taste setting. On an OLED panel a pixel at
-    # #000000 draws no power and has infinite contrast, and the dark scheme's
-    # ground is a pixel that is on and pretending.
-    check(len(toggles) == 4,
-          f"expected four colour scheme buttons, found {len(toggles)}")
-    if len(toggles) == 4:
+    # -- appearance, behind one menu ---------------------------------------
+    #
+    # Four answers, one control. The four are match the system, light, dark,
+    # and dark with the ground switched off. The fourth is not a taste
+    # setting: on an OLED panel a pixel at #000000 draws no power and has
+    # infinite contrast, and the dark scheme's ground is a pixel that is on
+    # and pretending.
+    menu = window.widgets.get("chrome.appearance")
+    check(isinstance(menu, Gtk.MenuButton),
+          "there is no appearance control in the chrome")
+    if isinstance(menu, Gtk.MenuButton):
+        menu.popup()
+        pump()
+        choices = {tip: button for button, tip in window.scheme_choices}
+        check(len(choices) == 4,
+              f"expected four appearance choices, found {len(choices)}")
         manager = Adw.StyleManager.get_default()
-        toggles[2].set_active(True)
+        choices["Dark"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the dark button did not force the dark scheme")
+              "the dark choice did not force the dark scheme")
         check(window.dark, "the window did not notice it had gone dark")
-        toggles[1].set_active(True)
+        choices["Light"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_LIGHT,
-              "the light button did not force the light scheme")
-        # The black button asks for the dark scheme and a different sheet
-        # underneath it, so the scheme alone cannot tell them apart.
-        toggles[3].set_active(True)
+              "the light choice did not force the light scheme")
+        # Black asks for the dark scheme and a different sheet underneath it,
+        # so the scheme alone cannot tell them apart.
+        choices["Black"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the black button did not force the dark scheme")
-        check(window.oled, "the black button did not select the unlit ground")
-        toggles[2].set_active(True)
+              "the black choice did not force the dark scheme")
+        check(window.oled, "the black choice did not select the unlit ground")
+        choices["Dark"].emit("clicked")
         pump()
         check(not window.oled,
               "going back to dark left the ground switched off")
+        choices["Match the system"].emit("clicked")
+        pump()
+        check(manager.get_color_scheme() == Adw.ColorScheme.DEFAULT,
+              "matching the system did not hand the choice back")
 
     # -- nothing drawn is silent -------------------------------------------
     #
