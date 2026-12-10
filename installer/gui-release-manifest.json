@@ -44,7 +44,7 @@
     },
     {
       "path": "installer/lib/kibaos_gui/app.py",
-      "sha256": "5be671fb2daa86cf81ba814a8384859d90de6bea0662c34d177e6ef5d7d34760"
+      "sha256": "216241140869310fc30e86d3e94ac00dd45bdef23d6cc71f9474beda5041c095"
     },
     {
       "path": "installer/lib/kibaos_gui/a11y.py",

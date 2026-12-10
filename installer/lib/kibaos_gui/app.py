@@ -707,19 +707,19 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.high_contrast = False
         #: Whether the true black ground is wanted. Only meaningful in the dark
         #: scheme, which is the only place a ground can be switched off.
-        self.oled = False
-        #: Light unless somebody says otherwise. The installation image has no
-        #: desktop preference to inherit, and a first run is usually a daylight
-        #: room; the appearance menu still offers all four answers.
-        self._scheme_choice = "Light"
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        self.oled = True
+        #: Black unless somebody says otherwise. The ground is unlit, so the
+        #: page is a sheet on nothing; the appearance menu still offers all
+        #: four answers for a bright room or an LCD panel.
+        self._scheme_choice = "Black"
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         #: The overlay that carries line and letter spacing, or None.
         self._spacing_provider = None
         #: Set by a page that will not let the flow past it. Read once, in
         #: `refresh`, after the page has drawn.
         self.forward_blocked = False
         self.failure_cause = ""
-        self.dark = False
+        self.dark = True
         self._progress_source = 0
         #: The bridge starts the engine in the background, but the reply can
         #: still take a long time on a small eMMC machine while the shell
@@ -2951,21 +2951,16 @@ class InstallerWindow(Adw.ApplicationWindow):
         listbox.add_css_class("boxed-list")
         listbox.connect("row-selected", self._on_disk_selected)
         self.widgets["disk.list"] = listbox
-        # The list scrolls inside its own card, and the page does not.
+        # The list grows with the machine, and the page scrolls to reach it.
         #
-        # A machine with five disks and the storage options open is a page
-        # taller than a 900 pixel window, and the part that fell off the
-        # bottom was the warning about what the chosen filesystem cannot do.
-        # Capping the list keeps the title, the disks and the consequence on
-        # one screen; a sixth disk scrolls inside the card instead of pushing
-        # the warning out of sight.
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_overlay_scrolling(False)
-        scroller.set_propagate_natural_height(True)
-        scroller.set_max_content_height(240)
-        scroller.set_child(listbox)
-        box.append(scroller)
+        # It used to be capped at 240 pixels and scroll inside its own card,
+        # which put two whole disks on screen and cut the third one through
+        # the middle of its row at the card edge. No cap fits every row: the
+        # rows are not all the same height, and whatever number is picked
+        # lands inside one of them. So nothing is capped, and a machine with
+        # more disks than fit is a page that scrolls, which is the same
+        # gesture the user already uses for the storage options.
+        box.append(listbox)
         warning = label("", "m3-body-small")
         warning.add_css_class("warning")
         warning.set_visible(False)
@@ -4529,26 +4524,42 @@ class InstallerWindow(Adw.ApplicationWindow):
         # the wrong thing to say out loud: a screen reader announced "list"
         # where the useful sentence is the first disk's name, its size and
         # what is on it.
+        #
+        # The first row rather than the chosen one, because the list is now as
+        # tall as the machine and the page scrolls. GTK scrolls a widget it
+        # has just focused into view, so focusing a disk further down the list
+        # pushed the title and the sentence about erasing everything off the
+        # top before anybody read them. The first row is where the page
+        # starts, and the arrow keys reach the chosen one from there.
         if isinstance(candidate, Gtk.ListBox):
-            row = candidate.get_selected_row() or candidate.get_row_at_index(0)
+            row = candidate.get_row_at_index(0) or candidate.get_selected_row()
             if row is not None:
                 candidate = row
         candidate.grab_focus()
         # Back to the top of the page, once the focus has been placed.
         #
         # GTK scrolls a newly focused row into view, and on the disk page the
-        # first row is far enough down that the title and the sentence about
-        # erasing everything were scrolled off before anybody read them. The
-        # focus stays where it is; the page it is on starts at the top.
+        # list is now as tall as the machine, so that scroll pushed the title
+        # and the sentence about erasing everything off the top before anybody
+        # read them. The focus stays where it is; the page it is on starts at
+        # the top.
+        #
+        # Set now, and once more at low priority. The first call covers a page
+        # that is already laid out. The second runs after GTK has given the
+        # rows their size and done its own scroll, which is the one that was
+        # moving the page.
         if state == "pages":
             scroller = candidate.get_ancestor(Gtk.ScrolledWindow)
-            if scroller is not None:
-                def to_top(scroller=scroller) -> bool:
-                    adjustment = scroller.get_vadjustment()
-                    if adjustment is not None:
-                        adjustment.set_value(adjustment.get_lower())
+            adjustment = (scroller.get_vadjustment()
+                          if scroller is not None else None)
+            if adjustment is not None:
+                adjustment.set_value(adjustment.get_lower())
+
+                def to_top() -> bool:
+                    adjustment.set_value(adjustment.get_lower())
                     return GLib.SOURCE_REMOVE
-                GLib.idle_add(to_top)
+
+                GLib.idle_add(to_top, priority=GLib.PRIORITY_LOW)
         return GLib.SOURCE_REMOVE
 
     def _warn(self, text: str) -> None:
