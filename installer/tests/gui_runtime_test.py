@@ -310,41 +310,34 @@ def run(window: InstallerWindow) -> None:
     check(window.forward_button.get_sensitive(),
           "the readiness page left the installer stuck after the block cleared")
 
-    # -- the way in to the advanced page -----------------------------------
+    # -- the accessibility and contrast controls ---------------------------
     #
-    # The advanced questions have working defaults, so their page is not in the
-    # flow until it is asked for, and for one release the only thing that asked
-    # for it was a flat button at the end of the review screen. This is the
-    # control that makes it reachable from anywhere, and the assertion is that
-    # it actually changes the flow rather than looking like it might.
-    # Walking every page above reached the advanced one, which is what puts it
-    # in the flow; put it back the way a fresh installer starts.
+    # The top panel used to carry both, and the panel is gone. They now live
+    # on the welcome page, which is the page every session starts on, before
+    # anything has been answered. The assertion is that the contrast switch
+    # changes the setting rather than only looking like it might.
     window.flow.set_show_advanced(False)
+    window.flow.state = F.WELCOME
+    window.refresh()
+    pump()
+    access = window.widgets.get("welcome.access")
+    contrast = window.widgets.get("welcome.contrast")
+    check(isinstance(access, Gtk.Button),
+          "the welcome page has no way to reach the accessibility settings")
+    check(isinstance(contrast, Gtk.ToggleButton),
+          "the welcome page has no contrast switch")
+    if isinstance(contrast, Gtk.ToggleButton):
+        before = window.high_contrast
+        contrast.set_active(not before)
+        pump(2)
+        check(window.high_contrast != before,
+              "the contrast switch did not change the contrast setting")
+        contrast.set_active(before)
+        pump(2)
     window.flow.state = "pages"
     window.flow.jump_to_page("readiness")
     window.refresh()
     pump()
-    advanced = window.widgets.get("chrome.advanced")
-    check(isinstance(advanced, Gtk.ToggleButton),
-          "there is no way to reach the advanced options from the chrome")
-    if isinstance(advanced, Gtk.ToggleButton):
-        before = len(window.flow.pages)
-        advanced.set_active(True)
-        pump()
-        check("advanced" in window.flow.pages,
-              "the advanced toggle did not put the advanced page in the flow")
-        check(len(window.flow.pages) == before + 1,
-              "the advanced toggle changed the flow by more than one page")
-        check(window.flow.current_page == "advanced",
-              f"the advanced toggle left the installer on "
-              f"{window.flow.current_page!r}")
-        advanced.set_active(False)
-        pump()
-        check("advanced" not in window.flow.pages,
-              "turning the advanced toggle off left the page in the flow")
-        window.flow.jump_to_page("readiness")
-        window.refresh()
-        pump()
 
     # -- the motion actually runs ------------------------------------------
     #

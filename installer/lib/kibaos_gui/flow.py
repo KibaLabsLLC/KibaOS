@@ -423,6 +423,12 @@ WALLPAPER_CARD_NOWHERE = "Not anywhere in particular."
 #: typed it does not need the hint anyway: they need to type it again.
 SECRET_MISMATCH = "These two do not match."
 
+#: The two small controls on the welcome page. They replace the buttons the
+#: top panel used to carry, and they are on the first screen so that somebody
+#: who needs them meets them before they start answering questions.
+ACCESS_BUTTON = "Accessibility"
+CONTRAST_BUTTON = "High contrast"
+
 BIBLE_BUTTON = "Read the Bible"
 BIBLE_TITLE = "The Bible"
 BIBLE_EDITION = "King James Version, with the Apocrypha"

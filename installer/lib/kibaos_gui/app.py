@@ -171,6 +171,31 @@ window.kibaos .kibaos-danger-pane { background: #ffffff; }
 window.kibaos .kibaos-hero { background: #000000; }
 """
 
+#: The same skin with every pair pushed to black on white, for the contrast
+#: control. Pure black ink on a pure white panel, a two pixel edge, and the
+#: secondary text taken to black as well: the whole point of the setting is
+#: that nothing on the screen is faint.
+SKIN_HC_CSS = b"""
+window.kibaos { background-color: #000000; color: #000000; }
+window.kibaos .kibaos-sheet {
+  background: #ffffff;
+  border: 2px solid #000000;
+  border-radius: 24px;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+window.kibaos .kibaos-pane,
+window.kibaos .kibaos-pane-flat,
+window.kibaos .kibaos-live-step,
+window.kibaos .kibaos-waiting,
+window.kibaos .kibaos-disclosure,
+window.kibaos .kibaos-danger-pane { background: #ffffff; border: 1px solid #000000; }
+window.kibaos .kibaos-hero { background: #000000; }
+window.kibaos .dim-label,
+window.kibaos .kibaos-metric,
+window.kibaos .kibaos-status { color: #000000; opacity: 1; }
+"""
+
 
 # --------------------------------------------------------------------------
 # Small builders
@@ -745,6 +770,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         #: Set by a page that will not let the flow past it. Read once, in
         #: `refresh`, after the page has drawn.
         self.forward_blocked = False
+        #: The welcome page's contrast switch handler, kept so the switch can
+        #: be put back in step without setting the setting again.
+        self._contrast_handler = 0
         self.failure_cause = ""
         self.dark = False
         self._progress_source = 0
@@ -876,14 +904,26 @@ class InstallerWindow(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(
             display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         skin = Gtk.CssProvider()
-        try:
-            skin.load_from_data(SKIN_CSS)
-        except GLib.Error:
-            skin = None
-        if skin is not None:
-            Gtk.StyleContext.add_provider_for_display(
-                display, skin, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self._skin = skin
+        Gtk.StyleContext.add_provider_for_display(
+            display, skin, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._load_stylesheet()
+
+    def _load_skin(self) -> None:
+        """Put the black ground and the white panels back on.
+
+        Reloaded whenever the contrast setting changes, because the skin is
+        what carries it now: the generated high contrast sheet underneath is
+        overruled by these rules wherever they set the same colour.
+        """
+        provider = getattr(self, "_skin", None)
+        if provider is None:
+            return
+        try:
+            provider.load_from_data(SKIN_HC_CSS if self.high_contrast else SKIN_CSS)
+        except GLib.Error:
+            # An unstyled installer is still an installer.
+            pass
 
     def _load_stylesheet(self) -> None:
         provider = getattr(self, "_provider", None)
@@ -905,9 +945,9 @@ class InstallerWindow(Adw.ApplicationWindow):
             # because a stylesheet is missing would trade a cosmetic failure
             # for the text-mode fallback.
             pass
-        # Every route that changes the ground ends here: the scheme toggle,
-        # the black button and the high contrast switch all reload the sheet,
-        # so this is the one place that has to notice.
+        # Every route that changes the ground ends here: the contrast switch
+        # reloads the sheet, so this is the one place that has to notice.
+        self._load_skin()
         self._update_ground()
 
     # -- the photograph ----------------------------------------------------
@@ -1866,7 +1906,59 @@ class InstallerWindow(Adw.ApplicationWindow):
         reader = self._build_bible_button()
         if reader is not None:
             box.append(reader)
+        box.append(self._build_display_controls())
         return page_shell(box)
+
+    def _build_display_controls(self) -> Gtk.Widget:
+        """The two settings the top panel used to carry, on the first page.
+
+        Small, quiet, and under the assurance line, because they are not part
+        of setting up the computer: they are how somebody is able to read the
+        screens that do that. One opens the same accessibility panel the top
+        panel opened. The other is the contrast switch itself, because somebody
+        who needs it should not have to find it inside a dialog first.
+
+        Both are reachable from the welcome page only. That is the page every
+        session starts on, before anything has been answered.
+        """
+        controls = row(6)
+        controls.set_halign(Gtk.Align.CENTER)
+        controls.set_margin_top(24)
+
+        access = Gtk.Button(label=F.ACCESS_BUTTON)
+        access.add_css_class("flat")
+        access.add_css_class("m3-label-large")
+        A.described(access, F.ACCESS_BUTTON,
+                    "Screen reader, contrast, text size and motion. "
+                    "These are carried into the installed system.")
+        access.connect("clicked", lambda *_: self.open_accessibility())
+        self.widgets["welcome.access"] = access
+        controls.append(access)
+
+        contrast = Gtk.ToggleButton(label=F.CONTRAST_BUTTON)
+        contrast.add_css_class("flat")
+        contrast.add_css_class("m3-label-large")
+        contrast.set_active(self.high_contrast)
+        A.described(contrast, F.CONTRAST_BUTTON,
+                    "Black text on a white page, with stronger edges.")
+        self._contrast_handler = contrast.connect(
+            "toggled", self._on_contrast_toggled)
+        self.widgets["welcome.contrast"] = contrast
+        controls.append(contrast)
+        return controls
+
+    def _on_contrast_toggled(self, button: Gtk.ToggleButton) -> None:
+        value = "high" if button.get_active() else "normal"
+        try:
+            result = self.model.call("access-set", f"contrast={value}")
+        except BridgeError as exc:
+            self._toast(str(exc))
+            return
+        if not result.get("ok"):
+            self._toast(result.get("error", "That could not be set."))
+            return
+        self._obey_access("contrast", value)
+        self.refresh()
 
     def _build_bible_button(self) -> Gtk.Widget | None:
         """The Bible, offered once, quietly, and only if it is on the image.
@@ -4370,6 +4462,14 @@ class InstallerWindow(Adw.ApplicationWindow):
         # The chrome's advanced toggle reflects the flow rather than owning
         # it: the review screen can open the same page, and a toggle that says
         # off while the page is in the flow is worse than no toggle.
+        # The welcome page's contrast switch mirrors the setting rather than
+        # owning it: the accessibility panel sets the same one.
+        contrast = self.widgets.get("welcome.contrast")
+        if contrast is not None and contrast.get_active() != self.high_contrast:
+            contrast.handler_block(self._contrast_handler)
+            contrast.set_active(self.high_contrast)
+            contrast.handler_unblock(self._contrast_handler)
+
         advanced = self.widgets.get("chrome.advanced")
         if advanced is not None:
             if advanced.get_active() != self.flow.show_advanced:

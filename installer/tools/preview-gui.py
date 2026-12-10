@@ -223,6 +223,8 @@ def main() -> int:
                         help="directory for the PNGs")
     parser.add_argument("--dark", action="store_true",
                         help="render in the dark scheme")
+    parser.add_argument("--contrast", action="store_true",
+                        help="render with the high contrast skin on")
     parser.add_argument("--size", default="1440x900",
                         help="window size, when the compositor allows one")
     parser.add_argument("--playing", nargs="?", const="snake", default="",
@@ -270,6 +272,9 @@ def main() -> int:
 
     def activate(application: Adw.Application) -> None:
         window = InstallerWindow(application, model, plan_only=True)
+        if args.contrast:
+            window.high_contrast = True
+            window._apply_theme()
         try:
             width, _, height = args.size.partition("x")
             window.set_default_size(int(width), int(height))
