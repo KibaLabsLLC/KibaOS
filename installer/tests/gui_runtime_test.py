@@ -217,8 +217,8 @@ def run(window: InstallerWindow) -> None:
         window.flow.state = F.LOADING
         window.refresh()
         pump(2)
-        check(window.widgets["loading.spinner"].get_spinning(),
-              "the loading screen started without a spinner")
+        check(isinstance(window.widgets["loading.spinner"], Adw.Spinner),
+              "the loading screen has no Material 3 spinner")
         check(window._loading_source != 0,
               "the loading screen started no clock, so it would never finish")
         check(not window.forward_button.get_visible()

@@ -61,7 +61,7 @@ from kibaos_gui.bridge import Bridge, find_bridge  # noqa: E402
 
 #: Long enough for the stack transition, the aurora tick and any idle work the
 #: page queued to have run. Frames are cheap; a half-drawn screenshot is not.
-SETTLE_FRAMES = 40
+SETTLE_FRAMES = 90
 
 
 def pump(count: int = SETTLE_FRAMES) -> None:

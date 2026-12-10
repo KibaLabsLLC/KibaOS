@@ -158,6 +158,9 @@ window.kibaos .kibaos-sheet {
   background: #ffffff;
   border: 1px solid #d6d6d6;
   border-radius: 24px;
+  /* A margin, so the rounded corners are not cut off by the window edge. */
+  margin-top: 16px;
+  margin-bottom: 8px;
 }
 window.kibaos .kibaos-pane,
 window.kibaos .kibaos-pane-flat,
@@ -3190,7 +3193,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         box = column(0)
         box.set_valign(Gtk.Align.CENTER)
         box.set_vexpand(True)
-        spinner = Gtk.Spinner()
+        # libadwaita's spinner, which is the Material 3 one: a ring with a
+        # moving arc. A stock Gtk.Spinner draws a row of fading dots.
+        spinner = Adw.Spinner()
         spinner.set_size_request(56, 56)
         spinner.set_halign(Gtk.Align.CENTER)
         spinner.set_margin_bottom(24)
@@ -3207,8 +3212,8 @@ class InstallerWindow(Adw.ApplicationWindow):
 
     def _refresh_loading(self) -> None:
         """Start the spinner and the clock, once per arrival."""
-        spinner = self.widgets["loading.spinner"]
-        spinner.set_spinning(True)
+        # The libadwaita spinner animates by itself while it is on screen, so
+        # there is nothing to start. Only the clock is started here.
         self._stop_loading()
         self._loading_source = GLib.timeout_add(LOADING_MS, self._loading_done)
 
@@ -3216,9 +3221,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         if self._loading_source:
             GLib.source_remove(self._loading_source)
             self._loading_source = 0
-        spinner = self.widgets.get("loading.spinner")
-        if spinner is not None:
-            spinner.set_spinning(False)
 
     def _loading_done(self) -> bool:
         self._loading_source = 0
