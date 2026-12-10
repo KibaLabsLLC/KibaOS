@@ -148,14 +148,18 @@ nav.back()
 equal(nav.state, "pages", "back from review left the pages")
 equal(nav.current_page, F.PAGES[-1].name, "back from review did not reopen the last page")
 
+# The last screen before the erase offers exactly two things: the install,
+# and the way back to the answers. It starts on neither of them by itself.
 nav.state = F.LOADING
-equal(nav.back_action(), "", "the loading screen offers a back control")
-equal(nav.forward_label(), "", "the loading screen offers a forward control")
+equal(nav.back_action(), "back", "the last screen does not offer a way back")
+equal(nav.forward_label(), "", "the last screen offers a footer forward control")
 equal(
-    nav.transitions(F.LOADING),
-    (F.PROGRESS,),
-    "the loading screen leads somewhere other than the install",
+    set(nav.transitions(F.LOADING)),
+    {F.REVIEW, F.PROGRESS},
+    "the last screen leads somewhere other than back or the install",
 )
+nav.back()
+equal(nav.state, F.REVIEW, "back from the last screen did not return to the review")
 
 # The progress screen offers nothing, because nothing is read there. A cancel
 # control after the erase gate would advertise an exit that does not exist.

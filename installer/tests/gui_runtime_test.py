@@ -190,15 +190,16 @@ def run(window: InstallerWindow) -> None:
         check("/dev/" not in (row.get_subtitle() or ""),
               f"a disk row shows a device path: {row.get_subtitle()!r}")
 
-    # -- the loading screen ------------------------------------------------
+    # -- the last screen before the erase ----------------------------------
     #
-    # It stands where the erase confirmation and the disk encryption page used
-    # to be: a spinner, a heading, and no controls at all. This checks that it
-    # starts its clock, draws no button, and that the erase token the engine
-    # needs is still read from the model.
+    # It stands where the erase confirmation used to be: a warning, and one
+    # button that starts the install. This checks that the button is there,
+    # that it is the destructive one, that no clock starts an erase, and that
+    # the erase token the engine needs is still read from the model.
     #
     # Driven through the real widgets rather than by reading the source,
-    # because "it advances by itself" is a claim about behaviour.
+    # because "nothing happens until the button is pressed" is a claim about
+    # behaviour.
     # The disk is chosen the way a person chooses one: by activating a row in
     # the list the page just built. Reading a value out of an enum would have
     # tested a code path this page does not use, which is how this check first
@@ -219,15 +220,23 @@ def run(window: InstallerWindow) -> None:
         pump(2)
         check(isinstance(window.widgets["loading.spinner"], Adw.Spinner),
               "the loading screen has no Material 3 spinner")
-        check(window._loading_source != 0,
-              "the loading screen started no clock, so it would never finish")
-        check(not window.forward_button.get_visible()
-              and not window.back_button.get_visible(),
-              "the loading screen offers a control")
-        # The clock is cancelled here rather than left to fire: this test walks
-        # on to the execute path itself, and a timer firing under it would
-        # start the engine twice.
-        window._stop_loading()
+        erase = window.widgets.get("loading.erase")
+        check(isinstance(erase, Gtk.Button),
+              "the last screen before the erase has no Erase and install button")
+        if isinstance(erase, Gtk.Button):
+            check(erase.has_css_class("destructive-action"),
+                  "the Erase and install button is not styled as destructive")
+            check(erase.get_visible() and erase.get_sensitive(),
+                  "the Erase and install button cannot be pressed")
+        check(window.back_button.get_visible(),
+              "the last screen before the erase offers no way back")
+        check(not window.forward_button.get_visible(),
+              "the last screen before the erase has a footer forward control")
+        check(not hasattr(window, "_loading_source")
+              or not window._loading_source,
+              "the last screen before the erase starts a clock")
+        check(window.flow.state == F.LOADING,
+              "the last screen before the erase began the install by itself")
         token = str(window.model.target().get("token") or "")
         check(bool(token), "the chosen disk has no erase token to send")
 
@@ -250,8 +259,8 @@ def run(window: InstallerWindow) -> None:
         window.model.progress = lambda: {"running": True, "stages": []}
         window.flow.state = F.LOADING
         window.refresh()
-        window._stop_loading()
-        window._start_execute()
+        pump()
+        window.widgets["loading.erase"].emit("clicked")
         check(window.flow.state == F.PROGRESS,
               "the GUI stayed on the loading screen while execute started")
         check(execute_started.wait(1),
@@ -581,93 +590,15 @@ def run(window: InstallerWindow) -> None:
               "the word did something on a page that is not the welcome page")
     window.flow.state = F.PROGRESS
 
-    # -- the other sequence ------------------------------------------------
+    # -- the contrast switch -----------------------------------------------
     #
-    # Ten keypresses on the welcome page, none of which does anything there,
-    # which is why that is the page it lives on. It turns the light up for
-    # about four seconds and changes nothing else.
-    aurora = window.widgets["aurora"]
-
-    def konami(window, keys):
-        named = {"up": Gdk.KEY_Up, "down": Gdk.KEY_Down, "left": Gdk.KEY_Left,
-                 "right": Gdk.KEY_Right}
-        for key in keys:
-            window._on_secret_key(None, named.get(key) or ord(key), 0, 0)
-
-    window.flow.state = F.WELCOME
-    window._konami = 0
-    aurora.bloom = 0
-    # Motion is GTK's preference rather than the window's, which is the point
-    # of it: the window reads the accessibility setting instead of keeping an
-    # opinion of its own. So the setting is what a test moves.
+    # The top panel carried the colour scheme buttons and the accessibility
+    # button, and the panel is gone. The contrast choice lives on the welcome
+    # page now, and it is checked where it is built. What is checked here is
+    # the one thing that has to be true on every screen: the ground stays
+    # black and the pages stay white, whatever the contrast setting is.
     settings = Gtk.Settings.get_default()
     settings.set_property("gtk-enable-animations", True)
-    konami(window, window.KONAMI)
-    check(aurora.bloom > 0, "the sequence on the welcome page did nothing")
-
-    # Twice in a row, because a counter that resets to nothing rather than to
-    # one cannot see the same sequence entered again.
-    aurora.bloom = 0
-    konami(window, window.KONAMI)
-    check(aurora.bloom > 0, "the sequence worked once and not twice")
-
-    # A wrong key in the middle is a wrong sequence, and the light stays put.
-    aurora.bloom = 0
-    window._konami = 0
-    konami(window, ("up", "up", "down", "left", "right", "left", "right",
-                    "b", "a"))
-    check(aurora.bloom == 0, "a sequence with a wrong key in it still fired")
-
-    # And it comes back down on its own rather than staying up.
-    aurora.bloom = 0
-    konami(window, window.KONAMI)
-    for _ in range(Aurora_frames := aurora.BLOOM_FRAMES + 2):
-        aurora.advance()
-    check(aurora.bloom == 0,
-          f"the light was still up {Aurora_frames} frames later")
-
-    # Reduce motion turns it off, the same as everything else that moves.
-    aurora.bloom = 0
-    window._konami = 0
-    settings.set_property("gtk-enable-animations", False)
-    check(not window.animate, "turning animations off did not reach the window")
-    konami(window, window.KONAMI)
-    check(aurora.bloom == 0, "the sequence fired with motion turned off")
-    settings.set_property("gtk-enable-animations", True)
-    window.flow.state = F.PROGRESS
-
-    # -- the scheme toggle -------------------------------------------------
-    toggles = [w for w in walk(window)
-               if isinstance(w, Gtk.ToggleButton)
-               and w.has_css_class("kibaos-scheme-button")]
-    # Four: match the system, light, dark, and dark with the ground switched
-    # off. The fourth is not a taste setting. On an OLED panel a pixel at
-    # #000000 draws no power and has infinite contrast, and the dark scheme's
-    # ground is a pixel that is on and pretending.
-    check(len(toggles) == 4,
-          f"expected four colour scheme buttons, found {len(toggles)}")
-    if len(toggles) == 4:
-        manager = Adw.StyleManager.get_default()
-        toggles[2].set_active(True)
-        pump()
-        check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the dark button did not force the dark scheme")
-        check(window.dark, "the window did not notice it had gone dark")
-        toggles[1].set_active(True)
-        pump()
-        check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_LIGHT,
-              "the light button did not force the light scheme")
-        # The black button asks for the dark scheme and a different sheet
-        # underneath it, so the scheme alone cannot tell them apart.
-        toggles[3].set_active(True)
-        pump()
-        check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the black button did not force the dark scheme")
-        check(window.oled, "the black button did not select the unlit ground")
-        toggles[2].set_active(True)
-        pump()
-        check(not window.oled,
-              "going back to dark left the ground switched off")
 
     # -- nothing drawn is silent -------------------------------------------
     #
@@ -1060,16 +991,12 @@ def run_disk_bars(window: InstallerWindow) -> None:
 
 
 def run_disk_wear(window: InstallerWindow) -> None:
-    """A worn drive says so on the row, and a healthy one says nothing.
+    """The wear figure stays off the graphical drive rows.
 
-    The text installer grew this line first, and the two front ends read the
-    same disks through the same bridge, so a drive called worn out on one and
-    fine on the other would be the two of them disagreeing about the disk
-    somebody is choosing on the page where that matters most.
-
-    Both halves matter. A drive at four percent is a drive with nothing wrong
-    with it, and a row saying so teaches somebody to read every other row as a
-    warning too.
+    The text installer says it, and the engine still reads it. The graphical
+    page is a choice between two drives and nothing else, so a percentage
+    there turns a simple choice into a judgement about somebody else's
+    question. This checks the rows say what is on the drive and no more.
     """
     window.flow.state = "pages"
     window.flow.jump_to_page("disk")
@@ -1092,15 +1019,13 @@ def run_disk_wear(window: InstallerWindow) -> None:
         except TypeError:
             continue
 
-    worn = [text for path, text in rows.items() if "write life" in text]
-    check(len(worn) == 1,
-          f"{len(worn)} disk rows mention write life, expected exactly one")
-    if worn:
-        check("93%" in worn[0],
-              f"the worn drive does not carry its number: {worn[0]!r}")
-    healthy = rows.get("/dev/sda", "")
-    check("write life" not in healthy,
-          f"a drive at four percent was called out: {healthy!r}")
+    check(bool(rows), "the disk list drew no rows")
+    for title, text in rows.items():
+        for jargon in ("write life", "93%", "4%", "TBW"):
+            check(jargon not in text,
+                  f"the drive row {title!r} still carries {jargon!r}")
+        check(bool(text.strip()),
+              f"the drive row {title!r} says nothing about the drive")
 
 
 def run_wallpaper(window: InstallerWindow) -> None:
@@ -1274,7 +1199,7 @@ def main() -> int:
             print(f"test-gui-runtime: {failure}", file=sys.stderr)
         return 1
     print("installer GUI runtime test: PASS "
-          "(pages drawn, rows contained, storage and scheme controls live)")
+          "(pages drawn, rows contained, the erase waits for its button)")
     return 0
 
 

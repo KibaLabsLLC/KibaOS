@@ -237,10 +237,11 @@ class Flow:
             # Only in a session that may erase. In plan-only mode nothing
             # returns LOADING above, so this branch is unreachable there.
             #
-            # The loading screen has no controls: it ends on its own timer and
-            # there is nothing to go back to from it. That is why its only
-            # exit is the install itself.
-            return (PROGRESS,)
+            # Two exits, and both of them are somebody pressing something: the
+            # one button on the page starts the install, and Back returns to
+            # the review screen. A confirmation nobody can decline is not a
+            # confirmation.
+            return (REVIEW, PROGRESS)
         if state == PROGRESS:
             # Stopping is only reachable while the shared reversibility
             # boundary says nothing has been written, and it lands in its own
@@ -295,6 +296,9 @@ class Flow:
             # a summary means the thing just above it.
             self.state = "pages"
             self.page_index = max(0, len(self._visible_pages) - 1)
+            return self.state
+        if self.state == LOADING:
+            self.state = REVIEW
             return self.state
         return self.state
 
@@ -360,7 +364,7 @@ class Flow:
             return "quit"
         if self.state == "pages":
             return "quit" if self.page_index == 0 else "back"
-        if self.state == REVIEW:
+        if self.state in (REVIEW, LOADING):
             return "back"
         return ""
 
@@ -474,8 +478,13 @@ TELEMETRY_SHORT = "Telemetry"
 
 #: The loading screen between the review and the install. It is shown for a
 #: fixed moment and advances by itself, so it carries no buttons.
-LOADING_TITLE = "Getting ready"
-LOADING_BODY = "Preparing the disk for KibaOS."
+#: The last screen before the disk is erased. It says what is about to
+#: happen, and it has one button that starts it. There is no clock on it: an
+#: irreversible step that begins on a timer is not confirmed by anybody.
+LOADING_TITLE = "Ready to install"
+LOADING_BODY = ("KibaOS will erase everything on this computer's drive and "
+                "install itself. This cannot be undone.")
+LOADING_BUTTON = "Erase and install"
 
 PROGRESS_TITLE = "Making this computer yours"
 #: Two footers, and which one is showing is the answer to the only question

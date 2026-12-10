@@ -180,20 +180,17 @@ while IFS= read -r line; do
     # Asking the engine how far along it is, on the one screen with no
     # decision on it to expire.
     *_progress_source*) ;;
-    # The loading screen between the review and the install. It is the one
-    # screen that ends on a clock, and it was asked for that way: three
-    # seconds, then the install starts. Nothing on it is a decision.
-    *_loading_source*) ;;
     *)
       echo "an unaccounted graphical timer, which may be a screen that expires: $line" >&2
       exit 1 ;;
   esac
 done < <(grep -n 'GLib.timeout_add' "$APP" || true)
-# All eight are still there, so the list above cannot be passing because the
-# timers it accounts for have gone.
+# All seven are still there, so the list above cannot be passing because the
+# timers it accounts for have gone. The erase starts on a button and never on
+# a clock, which is why there is no eighth.
 timers=$(grep -c 'GLib.timeout_add' "$APP")
-[[ $timers -eq 8 ]] ||
-  { echo "the graphical installer has $timers timers, not the 8 accounted for" >&2
+[[ $timers -eq 7 ]] ||
+  { echo "the graphical installer has $timers timers, not the 7 accounted for" >&2
     grep -n 'GLib.timeout_add' "$APP" >&2; exit 1; }
 
 # And nothing anywhere closes a dialog or moves a page on a clock, which is the

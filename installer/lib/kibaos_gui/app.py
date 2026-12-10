@@ -54,7 +54,6 @@ PROGRESS_INTERVAL_MS = 400
 
 #: How long the loading screen stays up. Three seconds: long enough to read the
 #: line on it, short enough that nobody waits on it.
-LOADING_MS = 3000
 
 #: Aurora frame interval. Slow on purpose: this is atmosphere behind text
 #: someone is reading, not an animation anyone should watch.
@@ -783,7 +782,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._execute_pending = False
         self._execute_thread: threading.Thread | None = None
         #: The loading screen's clock, or 0. Only one runs at a time.
-        self._loading_source = 0
         # The waiting card. `tips` is read once, from the same file the text
         # installer reads; a game is built the first time somebody picks one
         # and never before, because most installs will not pick any.
@@ -3276,11 +3274,14 @@ class InstallerWindow(Adw.ApplicationWindow):
     # -- the loading screen ------------------------------------------------
 
     def _build_loading(self):
-        """A Material 3 loading screen: a spinner, a heading and one line.
+        """The last screen before the disk is erased: a warning and one button.
 
-        It replaces the erase confirmation and the disk encryption page, so it
-        has no questions and no buttons. It is shown for LOADING_MS and then
-        moves to the install by itself.
+        It stands where the erase confirmation used to be, and it does the
+        same job: it says that this erases the drive, and nothing happens
+        until somebody presses the button. The spinner is there because the
+        install starts from here, and it shows the engine waking up. It is not
+        a countdown - a screen that begins an irreversible step on a clock
+        gives nobody a chance to stop it.
         """
         box = column(0)
         box.set_valign(Gtk.Align.CENTER)
@@ -3297,33 +3298,43 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.widgets["loading.title"] = title
         box.append(title)
         body = label(F.LOADING_BODY, "m3-body-medium", center=True, css="dim-label")
+        body.set_wrap(True)
+        body.set_justify(Gtk.Justification.CENTER)
+        body.set_max_width_chars(46)
         body.set_margin_top(10)
         self.widgets["loading.body"] = body
         box.append(body)
+
+        erase = Gtk.Button(label=F.LOADING_BUTTON)
+        erase.add_css_class("pill")
+        erase.add_css_class("m3-label-large")
+        # The colour the footer buttons use for the step that cannot be taken
+        # back, so the one button here looks like the thing it does.
+        erase.add_css_class("destructive-action")
+        erase.set_halign(Gtk.Align.CENTER)
+        erase.set_margin_top(28)
+        A.described(erase, F.LOADING_BUTTON,
+                    "Erases everything on the chosen drive and installs KibaOS.")
+        erase.connect("clicked", lambda *_: self.on_erase())
+        self.widgets["loading.erase"] = erase
+        box.append(erase)
         return page_shell(box)
 
     def _refresh_loading(self) -> None:
-        """Start the spinner and the clock, once per arrival."""
-        # The libadwaita spinner animates by itself while it is on screen, so
-        # there is nothing to start. Only the clock is started here.
-        self._stop_loading()
-        self._loading_source = GLib.timeout_add(LOADING_MS, self._loading_done)
+        """Put the button back in reach, and nothing else.
 
-    def _stop_loading(self) -> None:
-        if self._loading_source:
-            GLib.source_remove(self._loading_source)
-            self._loading_source = 0
+        The libadwaita spinner animates by itself while it is on screen, so
+        there is nothing to start. No clock runs here, by design.
+        """
+        erase = self.widgets.get("loading.erase")
+        if erase is not None:
+            erase.set_sensitive(not self._execute_pending)
 
-    def _loading_done(self) -> bool:
-        self._loading_source = 0
-        if self.flow.state != F.LOADING:
-            return GLib.SOURCE_REMOVE
-        # A plan-only session may not reach this state through the flow. The
-        # preview tool sets it directly, and must not start an install.
-        if self.flow.plan_only:
-            return GLib.SOURCE_REMOVE
+    def on_erase(self) -> None:
+        """The one button that leads to an erase, and it does only that."""
+        if self.flow.state != F.LOADING or self.flow.plan_only:
+            return
         self._start_execute()
-        return GLib.SOURCE_REMOVE
 
     # -- progress ----------------------------------------------------------
 
@@ -4494,8 +4505,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.forward_button.remove_css_class("destructive-action")
         self.forward_button.add_css_class("suggested-action")
         self.forward_button.set_sensitive(not self.forward_blocked)
-        if state != F.LOADING:
-            self._stop_loading()
 
         # The aurora runs on the pages that are about the product and stops on
         # the ones that are about a decision. Atmosphere behind a disk list is
