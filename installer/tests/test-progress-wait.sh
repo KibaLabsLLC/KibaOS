@@ -442,21 +442,20 @@ picker=$(env KIBAOS_TUI_COLOR=none KIBAOS_TUI_FRAME=ascii KIBAOS_TUI_HEIGHT=26 \
 [[ $picker == *'that needs nothing'* ]] ||
   fail 'the picker does not offer the ambient option'
 
-# The three that ask nothing come first, in that order, before anything that
-# calls itself a game. The Bible is one of them: it is something to read, not
-# something to win, and somebody who opened this list because a progress bar
-# was making them anxious should not have to walk past six games to find it.
+# The four that ask nothing come first, in that order, before anything that
+# calls itself a game. Somebody who opened this list because a progress bar was
+# making them anxious should not have to walk past six games to find the log.
 #
 # Asserted as the rule rather than as one exact list, because the exact list
 # changes every time a game is added and a test that has to be edited for
 # every addition is a test somebody edits without reading. The rule does not
-# change: the five that ask nothing of you come first, in that order, and
+# change: the four that ask nothing of you come first, in that order, and
 # everything after them is a game.
 order=$(sed 's/^ *[|+]//; s/[|+] *$//' <<<"$picker" |
   sed -n 's/^ *[> ] *\(Read\|Watch\|Something\|Test\|Solve\|Play\).*/\1/p' | tr '\n' ' ')
-calm='Read Watch Read Something Test '
+calm='Read Watch Something Test '
 [[ $order == "$calm"* ]] ||
-  fail "the picker opens with '$order' rather than the five that ask nothing"
+  fail "the picker opens with '$order' rather than the four that ask nothing"
 rest=${order#"$calm"}
 [[ -n $rest ]] || fail 'the picker offers nothing but the calm options'
 for word in $rest; do

@@ -49,7 +49,7 @@ while IFS= read -r file; do
       "$ROOT/$file" >/dev/null 2>>"$TMP/errors" || contains_blocked_word "$ROOT/$file"; then
     printf '%s\n' "$file" >>"$matches"
   fi
-done < <(git -C "$ROOT" ls-files '*.md' | grep -v '^installer/bible/')
+done < <(git -C "$ROOT" ls-files '*.md')
 
 while IFS= read -r forbidden; do
   [[ -f "$ROOT/$forbidden" ]] && printf '%s\n' "$forbidden" >>"$matches"

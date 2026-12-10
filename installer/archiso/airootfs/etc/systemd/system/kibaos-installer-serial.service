@@ -1,0 +1,18 @@
+[Unit]
+Description=Start the KibaOS installer on the serial line
+After=plymouth-quit.service
+After=seatd.service
+# Only when the boot menu asked for the serial entry.
+ConditionKernelCommandLine=kibaos.installer=serial
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-installer-autostart
+StandardInput=tty
+TTYPath=/dev/ttyS0
+TTYReset=yes
+TTYVHangup=yes
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

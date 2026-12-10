@@ -1,0 +1,11 @@
+KibaOS installer
+
+This is the live session. You have root with no password here. What you change
+here is not copied to the installed system, so treat this session as temporary.
+
+Start the installer with kibaos-installer-start, or choose a boot entry for the
+graphical installer, the text installer, or the spoken one. The same installer
+runs either way, and the disk is only written when you say so.
+
+The machine has no user account of its own yet. The account you make during
+the install is the one you will use afterwards.

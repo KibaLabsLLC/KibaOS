@@ -16,11 +16,12 @@ ci/run.sh packages        # build, check() and install the Arch packages (docker
 ci/run.sh install-hooks   # run `ci/run.sh fast` before every git push
 ~~~
 
-In the workflow these run as parallel jobs, the installer suite in four
-shards, and a final `ci-ok` job passes only when every other job passed. That
-is the check to require on a branch. Actions are pinned by commit, and the
-package job builds in an Arch container pinned by digest, against the Arch
-archive snapshot in `pins/arch.snapshot`.
+In `.github/workflows/source-integrity.yml` the integrity gate and the
+installer suite run as two parallel jobs on every push to `main`, so a missing
+directory or a stale package list fails a push instead of waiting for a hand-run
+build. The slow release build (`build.yml`) still runs by hand. Actions are
+pinned by major version, and the package job builds in an Arch container pinned
+by digest, against the Arch archive snapshot in `pins/arch.snapshot`.
 
 ## Releases
 

@@ -15,6 +15,7 @@ nobody notices until it ships.
 
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 import sys
@@ -92,21 +93,6 @@ check(
     f"installer/tools/extract-brand-assets.py ({assets.stderr.strip()})",
 )
 
-# And the boot screen's one drawn asset. Plymouth's script plugin has no
-# drawing primitives, so the aurora the splash drifts is three PNGs in the
-# tree rather than a shader, and a PNG in the tree with no way to check it is a
-# PNG nobody dares change. This is the way to check it.
-aurora = subprocess.run(
-    [sys.executable,
-     os.path.join(ROOT, "installer", "tools", "make-plymouth-aurora.py"), "--check"],
-    capture_output=True, text=True,
-)
-check(
-    (not REPRODUCE) or aurora.returncode == 0,
-    "the committed boot screen aurora is not what its tool draws; run "
-    f"installer/tools/make-plymouth-aurora.py ({aurora.stderr.strip()})",
-)
-
 from kibaos_gui import tokens as T  # noqa: E402
 
 import importlib.util  # noqa: E402
@@ -147,7 +133,7 @@ for scheme_name, scheme in (("light", T.LIGHT), ("dark", T.DARK)):
 # -- the palette still comes from the mark -----------------------------------
 
 brand = gen.measure_brand()
-check(set(brand) == {"lilac", "aqua", "plate"},
+check(set(brand) == {"mark", "ink"},
       f"the brand sample set changed: {sorted(brand)}")
 
 for name, hue in T.BRAND_HUES.items():
@@ -159,12 +145,32 @@ for name, hue in T.BRAND_HUES.items():
         f"{measured:.1f}; regenerate the theme",
     )
 
-# The accents are the two ends of the ribbon and are genuinely different
-# colours, not one hue used twice with a lightness change.
-lilac, aqua = T.BRAND_HUES["lilac"], T.BRAND_HUES["aqua"]
-separation = abs((lilac - aqua + 180) % 360 - 180)
+
+def palette_hue(palette: dict[int, str]) -> float:
+    r, g, b = (int(palette[40][i : i + 2], 16) / 255 for i in (1, 3, 5))
+    _L, a, bb = gen.rgb_to_oklab(r, g, b)
+    return math.degrees(math.atan2(bb, a)) % 360
+
+
+# The ramps have to be the artwork's hues, not merely close to something. The
+# mark is one blue, so the primary is that blue and the quiet ramps carry the
+# wordmark's navy tint; a palette anchored anywhere else is the drift this
+# whole file exists to catch.
+for ramp, sample in (("primary", "mark"), ("secondary", "ink"),
+                     ("neutral", "ink")):
+    got = palette_hue(T.PALETTES[ramp])
+    delta = abs((got - brand[sample][0] + 180) % 360 - 180)
+    check(delta < 2.0,
+          f"the {ramp} ramp is at hue {got:.1f}, which is not the "
+          f"{sample} hue at {brand[sample][0]:.1f}")
+
+# And the state accent is a genuinely different colour from the brand, not the
+# same hue with the chroma turned down: a finished step drawn in the brand
+# colour reads as decoration rather than as a result.
+separation = abs((palette_hue(T.PALETTES["primary"])
+                  - palette_hue(T.PALETTES["tertiary"]) + 180) % 360 - 180)
 check(separation > 45,
-      f"the two accent hues are only {separation:.0f} degrees apart")
+      f"the accent is only {separation:.0f} degrees off the brand hue")
 
 # Neutrals carry a hue rather than being flat grey. A pure grey next to a
 # violet accent reads as unconsidered; the tint is what makes it look chosen.

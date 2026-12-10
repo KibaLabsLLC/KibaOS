@@ -325,7 +325,7 @@ kibaos_probe_advice() {
       if [[ $KIBAOS_PROBE_VIRT != none ]]; then
         printf '%s' "KibaOS's desktop needs 3D acceleration, and this virtual machine ($KIBAOS_PROBE_VIRT) has none. Turn it on in the machine's display settings before installing."
       else
-        printf '%s' "This computer has no working graphics driver, and KibaOS's desktop needs one. It will install, and it will start to a blank screen."
+        printf '%s' "This computer has no working graphics driver and no 3D acceleration, and KibaOS's desktop needs both. It will install, and it will start to a blank screen."
       fi
       ;;
     low-memory)

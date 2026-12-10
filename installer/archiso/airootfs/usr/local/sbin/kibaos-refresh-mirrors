@@ -1,0 +1,74 @@
+#!/bin/sh
+# Find working Arch mirrors for the live session.
+#
+# The image boots with a mirror list that pins nothing and a pacman.conf that
+# pins everything: the list is where a machine that can reach the network
+# should find the fastest mirrors, and the config is the dated archive the
+# installer was built and tested against. Those are two different jobs, so a
+# refresh writes one and never the other.
+#
+# Nothing here is allowed to fail an install. A machine that cannot discover a
+# mirror still has the bundled list, and an installed system still has the
+# repositories its own pacman.conf names. So every way this can go wrong ends
+# with a sentence on stderr and exit 0: the caller is a startup script, and a
+# non-zero status there would turn a slow network into a dead installer.
+#
+# Usage: kibaos-refresh-mirrors
+set -eu
+
+PROGRAM=kibaos-refresh-mirrors
+
+# The list is the only file this touches. The live pacman.conf keeps the dated
+# archive the installer was built against, and is neither read nor written here:
+# KIBAOS_PACMAN_CONF exists so a caller can say which file that is, and the
+# answer does not change what this does.
+mirrorlist=${KIBAOS_MIRRORLIST:-/etc/pacman.d/mirrorlist}
+
+# Reflector writes the file it is handed, and a reflector that dies halfway
+# leaves that file half written. Discovery therefore writes beside the real
+# list and the move happens only once a usable list exists, so a failure on
+# the network never costs the person the list the image shipped with.
+staging=
+cleanup() {
+    [ -z "${staging}" ] || rm -f "${staging}"
+}
+trap cleanup EXIT INT TERM
+
+if ! command -v reflector >/dev/null 2>&1; then
+    printf '%s: mirror discovery failed: reflector is not installed. The bundled list is unchanged.\n' \
+        "${PROGRAM}" >&2
+    exit 0
+fi
+
+staging=$(mktemp "${mirrorlist}.XXXXXX" 2>/dev/null) || {
+    printf '%s: mirror discovery failed: no writable place for a mirror list. The bundled list is unchanged.\n' \
+        "${PROGRAM}" >&2
+    exit 0
+}
+
+if ! reflector --save "${staging}" --protocol https --latest 20 --sort rate >/dev/null 2>&1; then
+    printf '%s: mirror discovery failed. The bundled list is unchanged.\n' "${PROGRAM}" >&2
+    exit 0
+fi
+
+# An empty answer is a failure that happened to exit 0. Installing it would
+# leave the live session with a pacman that can reach nothing.
+if [ ! -s "${staging}" ] || ! grep -q '^Server' "${staging}"; then
+    printf '%s: mirror discovery failed: nothing usable came back. The bundled list is unchanged.\n' \
+        "${PROGRAM}" >&2
+    exit 0
+fi
+
+if ! mv -f "${staging}" "${mirrorlist}"; then
+    printf '%s: mirror discovery failed: the list could not be replaced. The bundled list is unchanged.\n' \
+        "${PROGRAM}" >&2
+    exit 0
+fi
+staging=
+
+# The configuration the date is measured in is named rather than written, and
+# the sentence says so in those words: a person reading the log should not have
+# to check whether a refresh quietly moved them off the pinned archive.
+printf '%s: mirror list refreshed at %s. The live pacman.conf was left unchanged, so the installer still resolves packages from the archive it was built against.\n' \
+    "${PROGRAM}" "${mirrorlist}" >&2
+exit 0

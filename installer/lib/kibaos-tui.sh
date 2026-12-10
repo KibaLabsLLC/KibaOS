@@ -226,8 +226,8 @@ _tui_detect
 # an emulator that does not know it will print the payload as text, which is
 # why this is gated on TERM rather than attempted and hoped for.
 #
-# Restored on exit, because the palette outlives the process: a console left
-# with a lilac "blue" is a console every later program draws wrongly on.
+  # Restored on exit, because the palette outlives the process: a console left
+  # with a brand "blue" is a console every later program draws wrongly on.
 KIBAOS_TUI_PALETTE_SET=0
 
 tui_palette_apply() {
@@ -236,11 +236,11 @@ tui_palette_apply() {
   (( ! KIBAOS_TUI_PALETTE_SET )) || return 0
   # Slot, colour. These are `tokens.scheme(True)` again, the same values the
   # truecolor tier uses, mapped onto the slots the 16 colour tier names.
-  printf '\033]P8434653'   # bright black  -> outline_variant  (border, dim)
-  printf '\033]PFe0e2e9'   # bright white  -> on_surface       (ink)
-  printf '\033]PCd1bcff'   # bright blue   -> primary          (accent)
-  printf '\033]PE87d0ef'   # bright cyan   -> tertiary         (cyan)
-  printf '\033]PAbec5e5'   # bright green  -> secondary        (ok)
+  printf '\033]P8414753'   # bright black  -> outline_variant  (border, dim)
+  printf '\033]PFdfe3e9'   # bright white  -> on_surface       (ink)
+  printf '\033]PCaac7ff'   # bright blue   -> primary          (accent)
+  printf '\033]PE7ed5d0'   # bright cyan   -> tertiary         (cyan)
+  printf '\033]PAb7c7e5'   # bright green  -> secondary        (ok)
   printf '\033]PDfabc52'   # bright yellow -> warning          (warn)
   printf '\033]P9feb4ab'   # bright red    -> error            (danger)
   KIBAOS_TUI_PALETTE_SET=1
@@ -309,16 +309,16 @@ _tui_sgr() {
     # brand is the thing this tier exists to remove.
     #
     # The frame border is `outline_variant` and the accents are `primary` and
-    # `tertiary`, which is lilac and aqua: the two ends of the mark's own
-    # gradient. One product, two renderings, same colours.
+    # `tertiary`, which is the mark's blue and the teal one documented step
+    # off it. One product, two renderings, same colours.
     true)
       case $token in
-        border)  printf '\033[38;2;67;70;83m' ;;
-        ink)     printf '\033[38;2;224;226;233m' ;;
-        dim)     printf '\033[38;2;194;198;213m' ;;
-        accent)  printf '\033[38;2;209;188;255m' ;;
-        cyan)    printf '\033[38;2;135;208;239m' ;;
-        ok)      printf '\033[38;2;190;197;229m' ;;
+        border)  printf '\033[38;2;65;71;83m' ;;
+        ink)     printf '\033[38;2;223;227;233m' ;;
+        dim)     printf '\033[38;2;191;199;213m' ;;
+        accent)  printf '\033[38;2;170;199;255m' ;;
+        cyan)    printf '\033[38;2;126;213;208m' ;;
+        ok)      printf '\033[38;2;183;199;229m' ;;
         warn)    printf '\033[38;2;250;188;82m' ;;
         danger)  printf '\033[38;2;254;180;171m' ;;
         bold)    printf '\033[1m' ;;
@@ -410,12 +410,12 @@ _tui_pad() {
   fi
 }
 
-# The frame's horizontal rules, run as a gradient from the mark's lilac to its
-# aqua when the terminal can draw one.
+# The frame's horizontal rules, run as a gradient from the mark's blue to the
+# accent one step off it when the terminal can draw one.
 #
-# These are the same two colours the mark's own stroke runs between and the
-# same two the graphical front end draws its hairline with, so the two
-# installers are recognisably one product rather than two that share a name.
+# These are the same two colours the graphical front end draws its hairline
+# with, so the two installers are recognisably one product rather than two
+# that share a name.
 #
 # Only at the truecolor tier. In 256 colours the ramp between these two tones
 # is four or five steps and reads as banding rather than as a gradient, and
@@ -428,8 +428,8 @@ _tui_pad() {
 # hundred columns is a few kilobytes a redraw, which a local terminal does not
 # notice. A serial console would, and never sees it: those report vt220 and
 # land on the 16 colour tier.
-KIBAOS_TUI_GRADIENT_FROM='209 188 255'
-KIBAOS_TUI_GRADIENT_TO='135 208 239'
+KIBAOS_TUI_GRADIENT_FROM='170 199 255'
+KIBAOS_TUI_GRADIENT_TO='126 213 208'
 
 # The colour this far along the gradient, as an escape sequence.
 _tui_gradient_at() {

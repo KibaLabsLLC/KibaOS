@@ -594,18 +594,6 @@ def run(window: InstallerWindow) -> None:
                                    Gdk.ModifierType.CONTROL_MASK),
           "a game swallowed a keystroke with Ctrl held")
 
-    # The Bible is in the picker and opens a window rather than taking the
-    # card, and the picker goes back to saying what is actually on screen.
-    bible_at = [i for i, (ident, _t) in enumerate(ARC.CHOICES)
-                if ident == "bible"][0]
-    before = window._wait_choice
-    picker.set_selected(bible_at)
-    pump(2)
-    check(window._wait_choice == before,
-          "choosing the Bible took the card away from what was on it")
-    check(picker.get_selected() != bible_at,
-          "the picker is still naming the Bible, which is not on the card")
-
     # Finishing the install interrupts whatever is being played. Being mid
     # 2048 when it completes and not noticing for five minutes is a bug.
     window._show_wait("2048")
@@ -694,38 +682,47 @@ def run(window: InstallerWindow) -> None:
     settings.set_property("gtk-enable-animations", True)
     window.flow.state = F.PROGRESS
 
-    # -- the scheme toggle -------------------------------------------------
-    toggles = [w for w in walk(window)
-               if isinstance(w, Gtk.ToggleButton)
-               and w.has_css_class("kibaos-scheme-button")]
-    # Four: match the system, light, dark, and dark with the ground switched
-    # off. The fourth is not a taste setting. On an OLED panel a pixel at
-    # #000000 draws no power and has infinite contrast, and the dark scheme's
-    # ground is a pixel that is on and pretending.
-    check(len(toggles) == 4,
-          f"expected four colour scheme buttons, found {len(toggles)}")
-    if len(toggles) == 4:
+    # -- appearance, behind one menu ---------------------------------------
+    #
+    # Four answers, one control. The four are match the system, light, dark,
+    # and dark with the ground switched off. The fourth is not a taste
+    # setting: on an OLED panel a pixel at #000000 draws no power and has
+    # infinite contrast, and the dark scheme's ground is a pixel that is on
+    # and pretending.
+    menu = window.widgets.get("chrome.appearance")
+    check(isinstance(menu, Gtk.MenuButton),
+          "there is no appearance control in the chrome")
+    if isinstance(menu, Gtk.MenuButton):
+        menu.popup()
+        pump()
+        choices = {tip: button for button, tip in window.scheme_choices}
+        check(len(choices) == 4,
+              f"expected four appearance choices, found {len(choices)}")
         manager = Adw.StyleManager.get_default()
-        toggles[2].set_active(True)
+        choices["Dark"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the dark button did not force the dark scheme")
+              "the dark choice did not force the dark scheme")
         check(window.dark, "the window did not notice it had gone dark")
-        toggles[1].set_active(True)
+        choices["Light"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_LIGHT,
-              "the light button did not force the light scheme")
-        # The black button asks for the dark scheme and a different sheet
-        # underneath it, so the scheme alone cannot tell them apart.
-        toggles[3].set_active(True)
+              "the light choice did not force the light scheme")
+        # Black asks for the dark scheme and a different sheet underneath it,
+        # so the scheme alone cannot tell them apart.
+        choices["Black"].emit("clicked")
         pump()
         check(manager.get_color_scheme() == Adw.ColorScheme.FORCE_DARK,
-              "the black button did not force the dark scheme")
-        check(window.oled, "the black button did not select the unlit ground")
-        toggles[2].set_active(True)
+              "the black choice did not force the dark scheme")
+        check(window.oled, "the black choice did not select the unlit ground")
+        choices["Dark"].emit("clicked")
         pump()
         check(not window.oled,
               "going back to dark left the ground switched off")
+        choices["Match the system"].emit("clicked")
+        pump()
+        check(manager.get_color_scheme() == Adw.ColorScheme.DEFAULT,
+              "matching the system did not hand the choice back")
 
     # -- nothing drawn is silent -------------------------------------------
     #
@@ -769,7 +766,6 @@ def run(window: InstallerWindow) -> None:
           ribbon.get_accessible_role() == Gtk.AccessibleRole.PROGRESS_BAR,
           "the progress ribbon does not report itself as a progress bar")
 
-    run_bible(window)
     run_done_screen(window)
     run_disk_bars(window)
     run_disk_wear(window)
@@ -881,89 +877,6 @@ def run_text_scale(window: InstallerWindow) -> None:
           "here means nothing")
     check(not unreachable,
           "at 200% text on 1024x768: " + "; ".join(unreachable))
-
-
-def run_bible(window: InstallerWindow) -> None:
-    """The reader, and the reason it exists rather than a shorter one.
-
-    The failure this is really watching for is a Bible with sixty six books
-    in it. Three of the four sources checked when this was chosen were exactly
-    that, and a sixty six book edition opens correctly, pages correctly and
-    looks completely right. The only place it shows is the picker, which is
-    why the count and one apocryphal book by name are asserted here and not
-    only in the file level test.
-
-    The other half is that the markup survives being turned into Pango. A
-    verse carrying an ampersand takes the whole label down to a parse error
-    and draws nothing, and an empty page in a reader looks like a book that
-    happens to be blank.
-    """
-    from kibaos_gui import bible  # noqa: PLC0415 - only needed here
-
-    window.flow.state = F.WELCOME
-    window.refresh()
-    pump()
-
-    button = window.widgets.get("bible.button")
-    check(button is not None,
-          "the welcome page offers no way to read the Bible, and there is one "
-          "on the image")
-    if button is None:
-        return
-    check(button.get_visible(), "the Bible button is built and not shown")
-
-    button.emit("clicked")
-    pump()
-
-    picker = window.widgets.get("bible.picker")
-    page = window.widgets.get("bible.page")
-    heading = window.widgets.get("bible.heading")
-    chapters = window.widgets.get("bible.chapters")
-    check(picker is not None and page is not None,
-          "clicking the Bible button opened nothing")
-    if picker is None or page is None or heading is None or chapters is None:
-        return
-
-    names = [picker.get_model().get_string(i)
-             for i in range(picker.get_model().get_n_items())]
-    equal(len(names), 80,
-          "the books offered, and eighty rather than sixty six is the whole "
-          "reason this edition was chosen")
-    for wanted in ("Genesis", "Tobit", "Revelation"):
-        check(wanted in names, f"{wanted} is not in the book picker")
-
-    # Something is actually on the page, and it is the book that was asked for.
-    check(len(page.get_label()) > 200,
-          f"the first chapter drew {len(page.get_label())} characters")
-    check(heading.get_label() != "", "the reader shows no book title")
-
-    # Every chapter of a book with a hard one in it. Psalm 119 is the longest
-    # chapter in the Bible and Psalms is where the poetry markup lives, so if
-    # anything is going to fail to escape or fail to close a tag it is here.
-    picker.set_selected(names.index("Psalms"))
-    pump()
-    equal(chapters.get_model().get_n_items(), 150, "chapters offered in Psalms")
-    for number in (1, 119, 150):
-        markup = window._bible_markup(bible.chapter("PSA", number))
-        parsed = True
-        try:
-            Gtk.Label(label="").set_markup(f"<span>{markup}</span>")
-        except Exception:  # noqa: BLE001
-            parsed = False
-        check(parsed, f"Psalm {number} does not survive being marked up")
-        check(markup.count("<i>") == markup.count("</i>"),
-              f"Psalm {number} has unbalanced emphasis")
-
-    # And the Apocrypha opens, which is the part that is not in most Bibles.
-    picker.set_selected(names.index("Tobit"))
-    pump()
-    equal(chapters.get_model().get_n_items(), 14, "chapters offered in Tobit")
-    check(len(page.get_label()) > 200, "Tobit chapter one drew almost nothing")
-
-    dialog = window.widgets.get("bible.dialog")
-    if dialog is not None:
-        dialog.force_close()
-        pump()
 
 
 def run_done_screen(window: InstallerWindow) -> None:

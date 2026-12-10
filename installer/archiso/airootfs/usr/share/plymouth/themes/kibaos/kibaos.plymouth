@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=KibaOS
+Description=KibaOS boot animation, ported from kibaos-boot-animation.html
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kibaos
+ScriptFile=/usr/share/plymouth/themes/kibaos/kibaos.script

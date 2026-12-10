@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# The KibaOS installer image, read by mkarchiso.
+#
+# Everything KibaOS itself puts on the image is staged beside this file by
+# build-iso.sh, which installs the installer's programs, its libraries and its
+# data into airootfs and then adds the entry points below.
+
+iso_name="kibaos"
+iso_label="KIBAOS"
+iso_publisher="Kiba Labs, LLC <https://www.kibaos.com>"
+iso_application="KibaOS installer"
+# Fixed unless a build says otherwise, so two stagings of the same tree are
+# byte-identical and the reproducibility test can compare them.
+iso_version="${KIBAOS_ISO_VERSION:-development}"
+install_dir="arch"
+buildmodes=('iso')
+bootmodes=('uefi.grub' 'bios.syslinux.mbr' 'bios.syslinux.eltorito')
+arch="x86_64"
+pacman_conf="pacman.conf"
+airootfs_image_type="squashfs"
+airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1048576' '-Xdict-size' '1048576' '-no-duplicates' '-noappend')
+
+# Ownership and modes for the files that matter. build-iso.sh stages each of
+# these, and an entry that names a file the staging step does not copy is a
+# file with the mode of whatever the copy left behind.
+file_permissions=(
+  ["/etc/shadow"]="0:0:400"
+  ["/etc/gshadow"]="0:0:400"
+  ["/etc/passwd"]="0:0:644"
+  ["/etc/group"]="0:0:644"
+  ["/root"]="0:0:750"
+  ["/root/.bash_profile"]="0:0:644"
+
+  # The engine and the programs around it. `kibaos-install` and its helpers
+  # run as root from a fixed path, because the boot units start them there.
+  ["/usr/local/sbin/kibaos-install"]="0:0:755"
+  ["/usr/local/sbin/kibaos-recovery"]="0:0:755"
+  ["/usr/local/sbin/kibaos-hardware-qualify"]="0:0:755"
+  ["/usr/local/sbin/kibaos-install-failure"]="0:0:755"
+  ["/usr/local/sbin/kibaos-explain"]="0:0:755"
+  ["/usr/local/sbin/kibaos-secure-boot-sign"]="0:0:755"
+  ["/usr/local/sbin/kibaos-installer-tui"]="0:0:755"
+  ["/usr/local/sbin/kibaos-installer-start"]="0:0:755"
+  ["/usr/local/sbin/kibaos-installer-autostart"]="0:0:755"
+  ["/usr/local/sbin/kibaos-network-diagnostics"]="0:0:755"
+  ["/usr/local/sbin/kibaos-refresh-mirrors"]="0:0:755"
+  ["/usr/local/bin/kibaos-rate-sampler"]="0:0:755"
+  ["/usr/local/bin/kibaos-first-boot-accessibility"]="0:0:755"
+
+  # The graphical front end and its modules. Both groups are removed from this
+  # file, and the packages they need from packages.x86_64, when a build is not
+  # a graphical release.
+  ["/usr/local/sbin/kibaos-installer-gui"]="0:0:755"
+  ["/usr/local/sbin/kibaos-installer-gui-bridge"]="0:0:755"
+  ["/usr/local/lib/kibaos/kibaos_gui/__init__.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/a11y.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/app.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/arcade.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/brand.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/bridge.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/flow.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/locales.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/stage.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/status.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/tokens.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/wait.py"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/theme.css"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/theme-dark.css"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/theme-dark-hc.css"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/theme-hc.css"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos_gui/theme-oled.css"]="0:0:644"
+
+  # The shell libraries both front ends source, and the copy they show.
+  ["/usr/local/lib/kibaos/kibaos-account.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-badge.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-copy.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-hardware.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-journal.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-keyboard.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-probe.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-questions.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-renderers.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-staging.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-tui.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-validate.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-wait.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-wifi.sh"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-tips"]="0:0:644"
+  ["/usr/local/lib/kibaos/kibaos-live-wl-guard"]="0:0:755"
+
+  # Units the engine installs onto the target, and the artwork the front ends
+  # draw.
+  ["/usr/local/share/kibaos/kibaos-first-boot-accessibility.service"]="0:0:644"
+  ["/usr/local/share/kibaos/90-kibaos-secure-boot.hook"]="0:0:644"
+  ["/usr/local/share/kibaos/kibaos-mark.png"]="0:0:644"
+  ["/usr/local/share/kibaos/kibaos-wordmark.png"]="0:0:644"
+
+  # The boot screen, whose artwork comes from the Splash folder of the Kiba
+  # Labs Assets repository: the mark, the triangle, and one pre-rendered
+  # progress-bar frame per step and wave phase beside them. Those frames are
+  # written by that theme's own tooling, so they are copied as they arrive
+  # rather than re-drawn here.
+  ["/usr/share/plymouth/themes/kibaos/kibaos.plymouth"]="0:0:644"
+  ["/usr/share/plymouth/themes/kibaos/kibaos.script"]="0:0:644"
+  ["/usr/share/plymouth/themes/kibaos/big.png"]="0:0:644"
+  ["/usr/share/plymouth/themes/kibaos/tri.png"]="0:0:644"
+  ["/usr/share/plymouth/themes/kibaos/bar_0_0.png"]="0:0:644"
+
+  # The remaining frames of that bar keep the mode the copy gives them; they
+  # are only read by the theme's own script.
+)

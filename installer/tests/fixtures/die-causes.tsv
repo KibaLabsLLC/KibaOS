@@ -1,5 +1,5 @@
 capacity_error	installer staging capacity is too small for the pinned package set. Set KIBAOS_INSTALL_WORK_DIR to a disk with more free space.
-installer_error	--apps must be none or a list of falkon, vscode, waydroid and devtools
+installer_error	--apps must be none or a list of helium, vscode, waydroid and devtools
 installer_error	--auto-snapshots must be yes or no
 installer_error	--braille must be yes or no
 installer_error	--contrast must be normal or high
@@ -86,6 +86,7 @@ installer_error	the live account could not be removed from the copied system
 installer_error	the live root has no readable package database
 installer_error	the pinned package list is empty
 installer_error	the pinned package list is too large to stage safely
+installer_error	the pinned package snapshot does not have a package this install asked for
 installer_error	timeout is required to bound Arch package acquisition
 installer_error	timeout is required to bound Arch package planning
 installer_error	timeout is required to check the pinned package list

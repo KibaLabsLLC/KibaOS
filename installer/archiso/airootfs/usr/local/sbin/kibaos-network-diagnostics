@@ -1,0 +1,146 @@
+#!/bin/sh
+# Tells somebody, before the disk is touched, whether this machine can fetch
+# the packages the install needs: a link that is up, a clock that is right, a
+# name that resolves, and an archive that answers for the pinned snapshot.
+#
+# Read-only. It changes no setting, runs no installer and exits 0 only when
+# every check it could make passed. Both front ends read it the same way: the
+# lines on stdout are what the person is shown, and each line on stderr starts
+# with "ERROR: " and becomes the problem they have to fix.
+#
+# Usage: kibaos-network-diagnostics [--snapshot YYYY/MM/DD]
+#
+# Every check runs even when an earlier one failed. Somebody with two problems
+# is better told about both now than after they fixed the first one.
+set -eu
+
+PROGRAM=${0##*/}
+ARCHIVE_HOST=archive.archlinux.org
+REPO=core
+SNAPSHOT=
+status=0
+
+usage() {
+    printf 'usage: %s [--snapshot YYYY/MM/DD]\n' "$PROGRAM"
+}
+
+# One line the person reads, indented like the rest of the installer's prose.
+note() {
+    printf '  %s\n' "$*"
+}
+
+# One problem, on the stream the front ends read for problems.
+fail() {
+    status=1
+    printf 'ERROR: %s\n' "$*" >&2
+}
+
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --snapshot)
+            [ "$#" -ge 2 ] || { printf '%s: --snapshot needs a date\n' "$PROGRAM" >&2; exit 2; }
+            SNAPSHOT=$2
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf '%s: unknown argument: %s\n' "$PROGRAM" "$1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+# The pin. The image names it once, in /etc/kibaos-installer/snapshot, and the
+# argument is for a caller that already knows it.
+if [ -z "$SNAPSHOT" ]; then
+    if [ -n "${KIBAOS_ARCH_SNAPSHOT:-}" ]; then
+        SNAPSHOT=$KIBAOS_ARCH_SNAPSHOT
+    elif [ -r /etc/kibaos-installer/snapshot ]; then
+        SNAPSHOT=$(tr -d '[:space:]' </etc/kibaos-installer/snapshot)
+    fi
+fi
+
+# A date that only looks like one is worse than none: the archive would answer
+# with a 404 and the message would blame the network.
+if [ -n "$SNAPSHOT" ]; then
+    case $SNAPSHOT in
+        [0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]) ;;
+        *)
+            printf '%s: %s is not a date. Use YYYY/MM/DD.\n' "$PROGRAM" "$SNAPSHOT" >&2
+            exit 2
+            ;;
+    esac
+    if command -v date >/dev/null 2>&1; then
+        # 2026/02/30 has the shape of a date and is not a day.
+        normalised=$(date -u -d "$(printf '%s' "$SNAPSHOT" | tr / -)" +%Y/%m/%d 2>/dev/null || true)
+        if [ -n "$normalised" ] && [ "$normalised" != "$SNAPSHOT" ]; then
+            printf '%s: %s is not a date. Use YYYY/MM/DD.\n' "$PROGRAM" "$SNAPSHOT" >&2
+            exit 2
+        fi
+    fi
+fi
+
+# A link that is up, and a way out of the machine. A wireless interface in
+# the up state with no default route is a network that cannot reach anything,
+# and saying "connected" there would send somebody looking in the wrong place.
+link_up=0
+if command -v ip >/dev/null 2>&1; then
+    if ip -o link show up 2>/dev/null | grep -vqE '(^|[[:space:]])lo:'; then
+        link_up=1
+        # No route, no archive, whatever the interface says.
+        ip route show default 2>/dev/null | grep -q . || link_up=0
+    fi
+fi
+if [ "$link_up" -eq 1 ]; then
+    note 'A network connection is up.'
+else
+    fail 'No active network connection. Connect a cable or join a wireless network.'
+fi
+
+# A clock that is right. Arch verifies package signatures against the clock,
+# and a machine that has just booted with the wrong time fails that check
+# much later, as a download that looks corrupt.
+clock_ok=1
+if command -v timedatectl >/dev/null 2>&1; then
+    synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)
+    [ "$synced" = yes ] || clock_ok=0
+fi
+if [ "$clock_ok" -eq 1 ]; then
+    note "This computer's clock is right."
+else
+    fail "This computer's clock is wrong. Package signatures will not verify until it is right."
+fi
+
+# The archive's name resolves. This is the failure a working link still has,
+# and the one a wrong search domain produces.
+if command -v getent >/dev/null 2>&1 && getent hosts "$ARCHIVE_HOST" >/dev/null 2>&1; then
+    note "The package archive's name resolves."
+else
+    fail "The package archive could not be looked up ($ARCHIVE_HOST)."
+fi
+
+# The archive answers, for the date the packages are pinned to. This is the
+# last check because it is the slowest, and because it proves the other three
+# together rather than one at a time.
+if [ -z "$SNAPSHOT" ]; then
+    note 'The package archive was not checked: this image names no snapshot.'
+elif ! command -v curl >/dev/null 2>&1; then
+    fail 'The package archive could not be reached: curl is missing from this image.'
+else
+    url="https://${ARCHIVE_HOST}/repos/${SNAPSHOT}/${REPO}/os/x86_64/"
+    if curl --fail --silent --show-error --location --head --max-time 20 -- "$url" \
+        >/dev/null 2>&1; then
+        note "The pinned package snapshot answers ($SNAPSHOT)."
+    else
+        fail "The pinned package snapshot could not be reached ($SNAPSHOT)."
+    fi
+fi
+
+if [ "$status" -ne 0 ]; then
+    printf 'Network check: not ready.\n'
+    exit 1
+fi
+printf 'Network check: ready.\n'

@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_DIR="${REPO_DIR:-${REPO_ROOT}/private-repo}"
-KIBAOS_PACKAGES="${KIBAOS_PACKAGES:-kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai kibaos-atlas kibaos-webapp-shortcuts kibad kibaos kibaos-full}"
+KIBAOS_PACKAGES="${KIBAOS_PACKAGES:-kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai kibaos-atlas helium-browser-bin kibaos-webapp-shortcuts kibad kibaos kibaos-full}"
 MAKEPKG_FLAGS="${MAKEPKG_FLAGS:---force --noconfirm --clean}"
 
 need() {

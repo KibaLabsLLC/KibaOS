@@ -222,7 +222,12 @@ def main() -> int:
     parser.add_argument("--out", default="/tmp/kibaos-preview",
                         help="directory for the PNGs")
     parser.add_argument("--dark", action="store_true",
-                        help="render in the dark scheme")
+                        help="render in the plain dark scheme, not the default "
+                             "black one")
+    parser.add_argument("--black", action="store_true",
+                        help="render in the black scheme, which is the default")
+    parser.add_argument("--contrast", action="store_true",
+                        help="render with high contrast rules added")
     parser.add_argument("--size", default="1440x900",
                         help="window size, when the compositor allows one")
     parser.add_argument("--playing", nargs="?", const="snake", default="",
@@ -258,7 +263,7 @@ def main() -> int:
     Adw.init()
     manager = Adw.StyleManager.get_default()
     manager.set_color_scheme(
-        Adw.ColorScheme.FORCE_DARK if args.dark else Adw.ColorScheme.FORCE_LIGHT)
+        Adw.ColorScheme.FORCE_DARK if not args.contrast else Adw.ColorScheme.FORCE_LIGHT)
 
     names = list(args.pages)
     if not names or names == ["all"]:
@@ -270,14 +275,35 @@ def main() -> int:
 
     def activate(application: Adw.Application) -> None:
         window = InstallerWindow(application, model, plan_only=True)
+        # Set the scheme again here: the window opens black, so a request made
+        # before it exists does not survive its constructor.
+        if args.dark or args.black:
+            Adw.StyleManager.get_default().set_color_scheme(
+                Adw.ColorScheme.FORCE_DARK)
+        elif args.contrast:
+            Adw.StyleManager.get_default().set_color_scheme(
+                Adw.ColorScheme.FORCE_LIGHT)
+        # Plain dark when it is asked for; otherwise the default black ground.
+        window.oled = args.black or not (args.dark or args.contrast)
         try:
             width, _, height = args.size.partition("x")
             window.set_default_size(int(width), int(height))
         except ValueError:
             pass
+        # The appearance choices are window state as well as a scheme, so they
+        # are set here and the sheet is loaded again under them, which is what
+        # the appearance menu does when somebody picks one.
+        if args.contrast:
+            window.high_contrast = True
+        window._load_stylesheet()
         window.present()
         pump(60)
-        suffix = "-dark" if args.dark else ""
+        if args.contrast:
+            suffix = "-dark-hc" if (args.dark or args.black) else "-hc"
+        elif args.dark and not args.black:
+            suffix = "-dark"
+        else:
+            suffix = "-black"
         for name in names:
             # `--playing all` turns one progress render into one per game,
             # which is the only way to look at thirteen boards without

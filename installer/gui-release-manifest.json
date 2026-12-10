@@ -11,76 +11,96 @@
   },
   "payload": [
     {
-      "path": "installer/bin/kibaos-installer-gui"
+      "path": "installer/bin/kibaos-installer-gui",
+      "sha256": "4de9084146f958994576b04a73a6fbe4e8e5d66e0db4ed0d7f53774624db09fb"
     },
     {
-      "path": "installer/bin/kibaos-installer-gui-bridge"
+      "path": "installer/bin/kibaos-installer-gui-bridge",
+      "sha256": "ed456e0befa2239c902a26cd8d8a9f003621457009c857da597fd6f4241680ce"
     },
     {
-      "path": "installer/bin/kibaos-installer-start"
+      "path": "installer/bin/kibaos-installer-start",
+      "sha256": "89998bcd4545a281f8a90ad7be09a7221bb1562ccb72a4c8ad349e2c279bf9c0"
     },
     {
-      "path": "installer/lib/kibaos-wifi.sh"
+      "path": "installer/lib/kibaos-wifi.sh",
+      "sha256": "13d7a2955acba76e02e9c91d1a0d723b002dd4ace39daa43b976438103634c81"
     },
     {
-      "path": "installer/lib/kibaos-keyboard.sh"
+      "path": "installer/lib/kibaos-keyboard.sh",
+      "sha256": "096cb5a9fe25d7599db167660c934b20c0b438a6efda702d962d784f2a55d832"
     },
     {
-      "path": "installer/lib/kibaos_gui/__init__.py"
+      "path": "installer/lib/kibaos_gui/__init__.py",
+      "sha256": "f6d4210d0c8d5150461e42353c58de14b2581648277c41843489af3a23fed46d"
     },
     {
-      "path": "installer/lib/kibaos_gui/bridge.py"
+      "path": "installer/lib/kibaos_gui/bridge.py",
+      "sha256": "7657a1cf5120a6535bd806b9598743ddae280a315b2fc0b97bf30a37f3df5aae"
     },
     {
-      "path": "installer/lib/kibaos_gui/flow.py"
+      "path": "installer/lib/kibaos_gui/flow.py",
+      "sha256": "b454191e5ac167f1bc449d562db8290bff2ee964100e793c61a6ebc89f6fe7e1"
     },
     {
-      "path": "installer/lib/kibaos_gui/app.py"
+      "path": "installer/lib/kibaos_gui/app.py",
+      "sha256": "216241140869310fc30e86d3e94ac00dd45bdef23d6cc71f9474beda5041c095"
     },
     {
-      "path": "installer/lib/kibaos_gui/a11y.py"
+      "path": "installer/lib/kibaos_gui/a11y.py",
+      "sha256": "d470c06210ed66da344c64b68a2542e692e3510d46aab3b908174e2ab490f5ec"
     },
     {
-      "path": "installer/lib/kibaos_gui/arcade.py"
+      "path": "installer/lib/kibaos_gui/arcade.py",
+      "sha256": "8fde4fa4a1989a2a53865f85ec465a835b0171761b0786dbb0a443ccc519c9f2"
     },
     {
-      "path": "installer/lib/kibaos_gui/bible.py"
+      "path": "installer/lib/kibaos_gui/brand.py",
+      "sha256": "2046e611e1216a255fdaf5131e872413b3ac8cc1360fb7b988fc34dbf4ac5f3b"
     },
     {
-      "path": "installer/lib/kibaos_gui/brand.py"
+      "path": "installer/lib/kibaos_gui/locales.py",
+      "sha256": "90897706b25975d1b5282b31fb0d9f3a60972e152c1635fed18ec8603eb9ea34"
     },
     {
-      "path": "installer/lib/kibaos_gui/locales.py"
+      "path": "installer/lib/kibaos_gui/stage.py",
+      "sha256": "0bdf8c17b210403e6c110a9fefb8da1b20592d41985c280bcd836c3ccf783df1"
     },
     {
-      "path": "installer/lib/kibaos_gui/stage.py"
+      "path": "installer/lib/kibaos_gui/status.py",
+      "sha256": "296c695cbcc3be14bbb9bedae2871cef262a98a8dd1d8b395749bbaa00ae1585"
     },
     {
-      "path": "installer/lib/kibaos_gui/status.py"
+      "path": "installer/lib/kibaos_gui/tokens.py",
+      "sha256": "da412d86dc5333186b91c1a5953c7b81d9d1d078d8c9237a1fcbc98f9cccd319"
     },
     {
-      "path": "installer/lib/kibaos_gui/tokens.py"
+      "path": "installer/lib/kibaos_gui/wait.py",
+      "sha256": "4f92ed23f8c4f811766cd50e9145fc6865ad54939ae6d1a9f44c47e4c781fddb"
     },
     {
-      "path": "installer/lib/kibaos_gui/wait.py"
+      "path": "installer/lib/kibaos_gui/theme-dark-hc.css",
+      "sha256": "01696af76c97756a5729acb0aa633db3b8b94a39ba64328c1629d0dc1e3f34d4"
     },
     {
-      "path": "installer/lib/kibaos_gui/theme-dark-hc.css"
+      "path": "installer/lib/kibaos_gui/theme-dark.css",
+      "sha256": "6f6567df373be9ee8a51452e6d7aaf11284f6e8907613778171736f164004cf7"
     },
     {
-      "path": "installer/lib/kibaos_gui/theme-dark.css"
+      "path": "installer/lib/kibaos_gui/theme-hc.css",
+      "sha256": "007d3ee77e16934985750346dcfac9ebf1d2e5ea972c1f5272752884c890ec09"
     },
     {
-      "path": "installer/lib/kibaos_gui/theme-hc.css"
+      "path": "installer/lib/kibaos_gui/theme-oled.css",
+      "sha256": "de27fa0f55d5713de2bdc8341620ec23e55a1db436a35cb06fc77f992c2c88e4"
     },
     {
-      "path": "installer/lib/kibaos_gui/theme-oled.css"
+      "path": "installer/lib/kibaos_gui/theme.css",
+      "sha256": "a9b3ba5956c853e3a2232f404f873fe9eb18e383cc2a18cd34f57a6e8f973e30"
     },
     {
-      "path": "installer/lib/kibaos_gui/theme.css"
-    },
-    {
-      "path": "installer/lib/kibaos-account.sh"
+      "path": "installer/lib/kibaos-account.sh",
+      "sha256": "cfe8fdb5524f2ba7902f1dce0175f7b1e158a9dc07be39275a33e36324134c53"
     }
   ],
   "runtime_packages": [

@@ -11,12 +11,15 @@ algorithm. Everything downstream - the role mapping, the shape scale, the
 state-layer opacities, the type scale - follows the published Material 3
 specification.
 
-The key colours are measured from `assets/kibaos-logo.png` rather than typed
-in from memory. The mark is a periwinkle plate carrying a ribbon `A` that runs
-lilac on the left to aqua on the right, and those two ends are the two accent
-hues the whole interface is built from. A palette invented alongside the logo
-instead of out of it is how a product ends up with brand artwork that does not
-match its own interface.
+The key colours are measured from the artwork in `installer/assets` rather
+than typed in from memory. The mark is a blue ribbon `A`, and the wordmark
+beside it is the same blue taken down to a navy ink. That one hue, and the
+navy shade of it, are what the interface is built from: the primary ramp is
+the mark's blue, the secondary and neutral ramps carry the ink's tint, and the
+tertiary accent steps a documented distance round the wheel so a finished
+step never reads as the brand colour itself. The artwork carries one colour,
+so a second accent cannot be measured out of it; it is stated as a rule here
+instead of being sampled from a picture that does not contain it.
 
 Run it to regenerate; `installer/tests/test-gui-theme.sh` fails if the
 committed output and a fresh generation disagree, so the tokens in the tree
@@ -31,7 +34,13 @@ import os
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
-LOGO = os.path.join(ROOT, "assets", "kibaos-logo.png")
+
+#: The mark that ships, and the picture the wordmark's ink is measured from.
+#: The shipped `kibaos-wordmark.png` is an alpha mask with no colour left in
+#: it, so the navy has to be read from the artwork it was cut from.
+MARK = os.path.join(ROOT, "installer", "assets", "kibaos-mark.png")
+LOCKUP = os.path.join(ROOT, "assets", "system",
+                      "2EC1F865-D3F0-462C-AEB5-4C9961BCE227.png")
 
 # --------------------------------------------------------------------------
 # Colour science
@@ -150,7 +159,7 @@ def contrast(fg: str, bg: str) -> float:
 
 
 def measure_brand() -> dict[str, tuple[float, float]]:
-    """Hue and chroma of the mark's ribbon ends and its plate.
+    """Hue and chroma of the mark's ink and of the wordmark's ink.
 
     Falls back to the values this file measured when it was written if Pillow
     or the artwork is unavailable, so the generator still runs on a machine
@@ -158,18 +167,20 @@ def measure_brand() -> dict[str, tuple[float, float]]:
     measurement by the theme test whenever the artwork is present.
     """
     samples = {
-        # ribbon left third, ribbon right third, and the plate behind them
-        "lilac": (0xD7, 0xCA, 0xF6),
-        "aqua": (0xC7, 0xE4, 0xF1),
-        "plate": (0x94, 0x99, 0xB7),
+        # the ribbon mark, and the KibaOS lockup's navy
+        "mark": (0x51, 0x80, 0xDB),
+        "ink": (0x0B, 0x21, 0x68),
     }
     try:
         from PIL import Image  # noqa: PLC0415
     except ImportError:
         pass
     else:
-        if os.path.exists(LOGO):
-            samples = sample_logo(Image.open(LOGO).convert("RGB"))
+        if os.path.exists(MARK) and os.path.exists(LOCKUP):
+            samples = {
+                "mark": sample_mark(Image.open(MARK).convert("RGBA")),
+                "ink": sample_ink(Image.open(LOCKUP).convert("RGB")),
+            }
     out = {}
     for name, (r, g, b) in samples.items():
         L, a, bb = rgb_to_oklab(r / 255, g / 255, b / 255)
@@ -177,27 +188,52 @@ def measure_brand() -> dict[str, tuple[float, float]]:
     return out
 
 
-def sample_logo(im) -> dict[str, tuple[int, int, int]]:
+def sample_mark(im) -> tuple[int, int, int]:
+    """The mark's own colour: its inked pixels, averaged.
+
+    The cut keeps the page's transparency and de-mats the white behind the
+    ribbon, so the inked pixels are the ribbon and nothing else. Near-white
+    pixels are skipped in case a future cut leaves a little of the page.
+    """
     px = im.load()
     w, h = im.size
-    plate_x, plate_y = int(w * 0.12), int(h * 0.34)
+    total = [0, 0, 0]
+    count = 0
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 200 and (r + g + b) / 3 < 235:
+                total[0] += r
+                total[1] += g
+                total[2] += b
+                count += 1
+    if not count:
+        raise SystemExit("generate-theme: the mark has no inked pixels")
+    return tuple(v // count for v in total)  # type: ignore[return-value]
 
-    def peak(x0: int, x1: int) -> tuple[int, int, int]:
-        band = [
-            px[x, y]
-            for y in range(int(h * 0.11), int(h * 0.69))
-            for x in range(x0, x1)
-            if sum(px[x, y]) / 3 > 205
-        ]
-        band.sort(key=lambda c: -sum(c))
-        band = band[: max(1, len(band) // 10)]
-        return tuple(sum(c[i] for c in band) // len(band) for i in range(3))
 
-    return {
-        "lilac": peak(int(w * 0.15), int(w * 0.37)),
-        "aqua": peak(int(w * 0.64), int(w * 0.87)),
-        "plate": px[plate_x, plate_y],
-    }
+def sample_ink(im) -> tuple[int, int, int]:
+    """The wordmark's ink: the commonest dark, coloured tone in the lockup.
+
+    Dark rather than merely chromatic, because the card the lockup sits on is
+    too: the logotype is the only thing there that is both dark and coloured.
+    """
+    px = im.load()
+    w, h = im.size
+    counts: dict[tuple[int, int, int], int] = {}
+    for y in range(0, h, 2):
+        for x in range(0, w, 2):
+            r, g, b = px[x, y]
+            if (r + g + b) / 3 > 90:
+                continue
+            _L, a, bb = rgb_to_oklab(r / 255, g / 255, b / 255)
+            if math.hypot(a, bb) < 0.04:
+                continue
+            key = (r // 8 * 8, g // 8 * 8, b // 8 * 8)
+            counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        raise SystemExit("generate-theme: the lockup has no ink to measure")
+    return max(counts.items(), key=lambda item: item[1])[0]
 
 
 # --------------------------------------------------------------------------
@@ -214,36 +250,48 @@ TONES = [0, 4, 6, 8, 10, 12, 15, 17, 20, 22, 24, 25, 30, 40, 50, 60, 70, 80,
          87, 90, 92, 94, 95, 96, 98, 99, 100]
 
 
+#: How far the tertiary accent steps round from the mark's hue.
+#:
+#: The artwork is one blue, so there is no second hue in it to sample. A state
+#: accent drawn in the brand colour is not a state accent, so the distance is
+#: a stated rule rather than a measurement dressed up as one. 72 degrees keeps
+#: the mark blue and the accent a teal that cannot be mistaken for it at any
+#: tone the interface uses.
+TERTIARY_OFFSET = -72.0
+
+
 def build_palettes() -> dict[str, dict[int, str]]:
     brand = measure_brand()
-    lilac_h, lilac_c = brand["lilac"]
-    aqua_h, _ = brand["aqua"]
-    plate_h, _ = brand["plate"]
+    mark_h, mark_c = brand["mark"]
+    ink_h, _ = brand["ink"]
 
-    # The measured ribbon is a pale tint, so its chroma is not the chroma the
-    # accent should carry. Material 3's own key-colour chromas are used
-    # instead, anchored on the hues the artwork actually contains.
+    # The mark's blue carries enough chroma to be a key colour on its own.
+    # The ink is the same hue taken down to a navy, so it tints the quiet
+    # ramps without introducing a second colour the artwork does not have.
     return {
-        "primary": ramp(lilac_h, max(0.13, lilac_c)),
-        "secondary": ramp(plate_h, 0.045),
-        "tertiary": ramp(aqua_h, 0.085),
-        "neutral": ramp(plate_h, 0.010),
-        "neutral_variant": ramp(plate_h, 0.022),
+        "primary": ramp(mark_h, max(0.13, mark_c)),
+        "secondary": ramp(ink_h, 0.045),
+        "tertiary": ramp((mark_h + TERTIARY_OFFSET) % 360, 0.085),
+        "neutral": ramp(ink_h, 0.010),
+        "neutral_variant": ramp(ink_h, 0.022),
         "error": ramp(27.0, 0.170),
         # The three sparkle ramps, which upstream ChromeOS derives from the
         # wallpaper and this product derives from the mark, because the mark
         # is what it is themed on. Upstream sets its analog about sixty
         # degrees off the primary at a lower chroma, its complement opposite,
         # and its muted at the primary hue with most of the colour taken out;
-        # the same three relationships, measured off our own primary.
+        # the same three relationships, made off our own primary.
         #
-        # Analog goes anticlockwise rather than clockwise. Clockwise from the
-        # lilac lands near the error hue at 27, and a decorative accent
-        # sitting on top of the colour that means something has gone wrong is
-        # not a decorative accent.
-        "sparkle_analog": ramp((lilac_h - 45.0) % 360, 0.115),
-        "sparkle_complement": ramp((lilac_h + 180.0) % 360, 0.075),
-        "sparkle_muted": ramp(lilac_h, 0.050),
+        # Analog goes clockwise, to the violet side. Anticlockwise from the
+        # mark's blue lands on the tertiary teal, and a decorative accent in
+        # the colour that means "done" is a lie on a decorative surface.
+        #
+        # The complement is opposite, tilted twenty degrees further so it does
+        # not sit on the warning hue at 78. A decorative wash and a caution in
+        # the same colour is the failure this whole table exists to avoid.
+        "sparkle_analog": ramp((mark_h + 45.0) % 360, 0.115),
+        "sparkle_complement": ramp((mark_h + 200.0) % 360, 0.075),
+        "sparkle_muted": ramp(mark_h, 0.050),
         # A green, for the one thing the desktop needs and the mark does not
         # contain. Every other ramp here is measured off the artwork; this one
         # is chosen, and it is chosen rather than aliased for the same reason
@@ -471,12 +519,12 @@ TYPE = {
     # Body text is a size larger than the spec and set with real leading. This
     # is read from a desk chair, once, by someone deciding whether to erase a
     # disk.
-    "display_large": (57, 500, -1.6, 1.08),
-    "display_medium": (45, 500, -1.1, 1.12),
-    "display_small": (36, 600, -0.7, 1.16),
-    "headline_large": (32, 600, -0.6, 1.20),
-    "headline_medium": (28, 600, -0.5, 1.22),
-    "headline_small": (24, 600, -0.4, 1.26),
+    "display_large": (59, 700, -1.7, 1.06),
+    "display_medium": (46, 700, -1.2, 1.10),
+    "display_small": (37, 700, -0.8, 1.14),
+    "headline_large": (33, 700, -0.7, 1.18),
+    "headline_medium": (29, 700, -0.6, 1.20),
+    "headline_small": (25, 700, -0.5, 1.24),
     "title_large": (22, 600, -0.2, 1.32),
     "title_medium": (18, 600, -0.1, 1.36),
     "title_small": (15, 500, 0.0, 1.40),
@@ -738,6 +786,13 @@ COMPONENT_CSS = r"""
 
 /* ---- surfaces --------------------------------------------------------- */
 
+/* The glass card. Material 3 Expressive calls for surfaces that sit in a
+   tonal family rather than a grey one, corners that are not all the same, and
+   an edge that catches the light instead of a shadow that drops one. So a card
+   is a faint tint of the primary over the sheet, four different radii, and a
+   hairline in the outline that is lighter than the fill. Opaque, and that is
+   not a compromise: it is what keeps every measured contrast pair true. */
+
 .kibaos-pane {
   background: @m3_surface_container_low;
   border-radius: 16px;
@@ -747,6 +802,17 @@ COMPONENT_CSS = r"""
 .kibaos-pane-flat {
   background: @m3_surface_container_low;
   border-radius: 16px;
+  border: 1px solid @m3_outline_variant;
+}
+
+/* The top bar, as one pill that floats over the wallpaper. Every control that
+   belongs to the window rather than to a page lives in it, so the bar reads as
+   a single piece of chrome instead of a row of loose icons. */
+.kibaos-topbar {
+  background: @m3_surface_container;
+  border-radius: 999px;
+  border: 1px solid @m3_outline_variant;
+  padding: 6px 12px;
 }
 
 .kibaos-hero {
@@ -757,9 +823,9 @@ COMPONENT_CSS = r"""
 
    `.kibaos-grounded` is set on the window, and only when a wallpaper is
    actually being drawn. Every rule that exists because of one is scoped under
-   it, so an image with no wallpapers staged, a window in high contrast and a
-   window with the black ground on are all byte for byte the interface they
-   were before any of this existed.
+   it. An image with no wallpapers staged, a window in high contrast and a
+   window with the black ground on get the same sheet without the margins:
+   the page is still one card, it just sits flush on the window.
 
    The sheet is opaque, and that is the whole safety argument rather than a
    detail of it. Every foreground and background pair the theme test measures
@@ -772,25 +838,30 @@ COMPONENT_CSS = r"""
    forty four pixels of breathing room belong inside the ground, and the gap
    between the ground and the hairline above it does not.
 
-   28px and not 16px, and not a fourth number either. 16 is `lg` on the shape
-   scale and it is what a card is; this is the thing cards sit on, one step
-   larger, which is `xl`. A radius picked because it looked right is how this
-   file ended up with three of them once. */
+   Four different radii, like the reference panel: 42 top left, 30 top right,
+   44 bottom right, 34 bottom left. Material 3 Expressive breaks the square
+   corner on purpose, and an installer with one rounded rectangle on every
+   surface is the flattest possible version of that idea. */
 
-.kibaos-grounded .kibaos-sheet {
+.kibaos-sheet {
+  /* One flat surface, one radius, one hairline. The corporate reading is
+     deliberate: nothing on this page is glass, and a card that sits on a
+     single tone is the surface the rest of the design can be quiet against.
+
+     Present in every scheme, not only over a photograph. Black and high
+     contrast both turn the wallpaper off, so a sheet that only existed under
+     a picture left the page with no container at all and its cards floating
+     on the backdrop in one flat tone. */
   background: @m3_surface;
-  border-radius: 28px;
+  border-radius: 20px;
   border: 1px solid @m3_outline_variant;
+}
+
+/* A floating sheet needs room above and below it, and a sheet that stands on
+   the window does not. Only the margin is conditional now. */
+.kibaos-grounded .kibaos-sheet {
   margin-top: 16px;
   margin-bottom: 8px;
-  /* Material 3 elevation level 2, and the only shadow in the product.
-     Nothing else needs one: a card on a flat ground is separated by its
-     outline, and an outline is cheaper and sharper than a blur. A card on a
-     photograph is not, because the ground behind it has its own detail and a
-     one pixel line disappears into it. This is the difference between a sheet
-     that floats and a pale rectangle somebody drew on a mountain. */
-  box-shadow: 0 2px 12px alpha(@m3_shadow, 0.18),
-              0 1px 3px alpha(@m3_shadow, 0.12);
 }
 
 /* The credit line under the action bar: where the photograph is, and a way to
@@ -992,8 +1063,8 @@ row.entry text:focus-visible {
    `on_` colour that is guaranteed against it. */
 
 .kibaos-verdict {
-  border-radius: 28px;
-  padding: 22px 26px;
+  border-radius: 16px;
+  padding: 20px 24px;
 }
 
 .kibaos-verdict-ok {
@@ -1017,20 +1088,21 @@ row.entry text:focus-visible {
    the ribbon, the count under it and the pacing - and it is the only thing on
    this page that anybody is looking at, so it gets the padding of something
    that matters rather than the padding of a list row. */
-.card,
-.kibaos-live-step {
+.card {
   border-radius: 16px;
 }
 
 .kibaos-live-step {
-  padding: 24px;
+  border-radius: 16px;
+  padding: 22px;
   background: @m3_surface_container_low;
+  border: 1px solid @m3_outline_variant;
 }
 
 /* And the card underneath, which is deliberately quieter: it holds the thing
    to read or the thing to play, and it must not compete with the install. */
 .kibaos-waiting {
-  padding: 20px;
+  padding: 18px;
   background: @m3_surface_container;
   border-radius: 16px;
 }
@@ -1098,7 +1170,7 @@ row.entry text:focus-visible {
 
 .kibaos-disclosure {
   background: @m3_surface_container_low;
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 8px 14px;
   border: 1px solid @m3_outline_variant;
 }
@@ -1118,12 +1190,75 @@ row.entry text:focus-visible {
 
 /* ---- scheme toggle ---------------------------------------------------- */
 
+/* ---- controls ----------------------------------------------------------
+   Material 3 Expressive is a pill and a disc: every control is fully rounded,
+   and a control that is a single icon is a filled circle rather than a
+   square with a symbol in it. The reference panel is nothing but those two
+   shapes, a tonal family behind them and one bright accent. */
+
+button {
+  border-radius: 999px;
+}
+
+button.suggested-action {
+  border-radius: 999px;
+  padding: 11px 28px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+button.destructive-action {
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+entry {
+  border-radius: 18px;
+}
+
+switch {
+  border-radius: 999px;
+}
+
+progressbar trough {
+  border-radius: 999px;
+  min-height: 8px;
+  background: @m3_surface_container_highest;
+}
+
+progressbar progress {
+  border-radius: 999px;
+  background: @m3_primary;
+}
+
+list.boxed-list {
+  border-radius: 16px;
+}
+
+list.boxed-list > row {
+  border-radius: 12px;
+}
+
+/* Rows sit a step above the sheet, not a step below it. On a dark scheme the
+   stock row fill is darker than the page, which reads as holes cut in the
+   glass rather than as tiles resting on it. */
+.kibaos-grounded .kibaos-sheet list.boxed-list > row,
+.kibaos-grounded .kibaos-sheet row.activatable {
+  background: @m3_surface_container_low;
+}
+
+popover > contents,
+dialog {
+  border-radius: 20px;
+}
+
 .kibaos-scheme-button,
 .kibaos-chrome-button {
   border-radius: 999px;
   padding: 4px;
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 34px;
+  min-height: 34px;
+  background: transparent;
 }
 
 .kibaos-scheme-button:checked {

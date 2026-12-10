@@ -66,7 +66,7 @@ OURS = {
     # S=stage, W=wait, C=copy.
     "F", "T", "A", "ARC", "ST", "S", "W", "C",
     "brand", "locales", "tokens", "arcade", "status", "stage", "wait",
-    "a11y", "bible", "os", "path", "sys", "time", "math", "json",
+    "a11y", "os", "path", "sys", "time", "math", "json",
     "threading", "subprocess", "shutil", "random", "re",
     # the binding module rather than a namespace it exposes
     "gi",

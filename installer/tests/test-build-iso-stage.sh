@@ -10,6 +10,15 @@ trap 'case $- in *e*) printf "%s: line %s gave up: %s\n" "${0##*/}" "$LINENO" "$
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# This test makes fixture packages and then lets build-iso stage them. Staging
+# reads every package through tools/generate-package-lock.sh, which needs
+# bsdtar, so a host without it cannot run the path at all. Say that and stop:
+# a skip with a reason, not a red run that looks like a broken staging path.
+if ! command -v bsdtar >/dev/null 2>&1; then
+  echo 'installer ISO staging test: SKIP (bsdtar is not installed, and build-iso needs it to read the package archives)'
+  exit 0
+fi
+
 install -d -m 0755 "$TMP/repo" "$TMP/package"
 
 while IFS= read -r name; do
@@ -413,29 +422,6 @@ while IFS=$'\t' read -r _picture _rest; do
   [[ $_mode == 644 ]] ||
     { echo "wallpapers/$_picture staged as $_mode, not 644" >&2; exit 1; }
 done < "$ROOT/installer/wallpapers/manifest.tsv"
-# The Bible, every book the manifest names, at the mode the image expects, and
-# the manifest itself. The interesting failure is not a missing file: it is an
-# image carrying sixty six books, which is what three of the four candidate
-# sources turned out to be, so the count is checked here as well as in
-# `test-bible.sh`. The archive the text is made from must not be staged; it is
-# a source, and two and a half megabytes the image would never open.
-_bible=$TMP/work/profile/airootfs/usr/local/share/kibaos/bible
-[[ -r $_bible/manifest.tsv ]] ||
-  { echo 'build-iso.sh does not stage the Bible manifest' >&2; exit 1; }
-_books=0
-while IFS=$'\t' read -r _code _section _short _name _chapters _verses _book; do
-  [[ -n ${_code:-} && ${_code:0:1} != '#' && -n ${_book:-} ]] || continue
-  [[ -r $_bible/$_book ]] ||
-    { echo "build-iso.sh does not stage bible/$_book" >&2; exit 1; }
-  _mode=$(stat -c '%a' "$_bible/$_book")
-  [[ $_mode == 644 ]] ||
-    { echo "bible/$_book staged as $_mode, not 644" >&2; exit 1; }
-  _books=$(( _books + 1 ))
-done < "$ROOT/installer/bible/manifest.tsv"
-(( _books == 80 )) ||
-  { echo "the image carries $_books books, and the edition with the Apocrypha has 80" >&2; exit 1; }
-[[ ! -e $_bible/eng-kjv_usfm.zip ]] ||
-  { echo 'build-iso.sh stages the Bible source archive, which the image never reads' >&2; exit 1; }
 # The boot screen, which is the one piece of this that nothing on this side of
 # a real boot can execute. There is no way to run a plymouth script here, so
 # what is checked instead is every joint it hangs from: the five files present,
@@ -444,8 +430,7 @@ done < "$ROOT/installer/bible/manifest.tsv"
 # Each of those failing alone produces the same symptom, a boot that quietly
 # scrolls kernel messages instead, which looks like nothing was ever built.
 _theme=$TMP/work/profile/airootfs/usr/share/plymouth/themes/kibaos
-for _part in kibaos.plymouth kibaos.script field-0.png field-1.png field-2.png \
-             kibaos-mark.png kibaos-wordmark.png; do
+for _part in kibaos.plymouth kibaos.script big.png tri.png bar_0_0.png; do
   [[ -r $_theme/$_part ]] ||
     { echo "build-iso.sh does not stage the boot screen's $_part" >&2; exit 1; }
   _mode=$(stat -c '%a' "$_theme/$_part")
