@@ -209,6 +209,18 @@ install_host_dependencies() {
 bootstrap_chromium() {
     require_user
 
+    # A build resumed from a finished Lumen build (KIBAOS_SKIP_CHROMIUM_BUILD=1)
+    # takes the checkout the earlier build left and packages the chrome in it.
+    # Fetching the branch again could move the tree under that chrome, so the
+    # checkout is used as it stands; the patch series in it is the one whose
+    # build produced the binary being packaged.
+    if [[ "${KIBAOS_SKIP_CHROMIUM_BUILD:-0}" == "1" ]]; then
+        [[ -x "${CHROME_SRC}/out/Ash/chrome" ]] ||
+            die "KIBAOS_SKIP_CHROMIUM_BUILD=1, but ${CHROME_SRC}/out/Ash/chrome is missing or not executable."
+        log "Using the existing Lumen checkout at ${CHROME_SRC}"
+        return
+    fi
+
     log "Bootstrapping depot_tools"
 
     mkdir -p "$(dirname "$DEPOT_TOOLS")"

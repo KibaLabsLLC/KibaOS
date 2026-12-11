@@ -308,6 +308,51 @@ jobs:
             sudo dmesg 2>/dev/null | grep -Ei 'oom|killed process|out of memory|no space left' | tail -n 20 || true
             printf '```\n'
           } >>"$GITHUB_STEP_SUMMARY"
+      # The compile is the long part, and the ISO is made after it. The first
+      # container builds Lumen and carries on to the ISO; when it stops once
+      # chrome is linked, that compile is not redone. A second container takes
+      # the finished Lumen build on the disk (KIBAOS_SKIP_CHROMIUM_BUILD=1
+      # makes the package use out/Ash/chrome as it is) and resumes from there:
+      # the chromiumos-ash package, the package repository and the ISO. It
+      # runs only after a build that stopped on its own, with a chrome to use;
+      # a build still compiling must not be joined by a second one on the same
+      # tree, and a build that produced no chrome has nothing to resume from.
+      - name: Resume the ISO from the built Lumen
+        id: build-resume
+        if: ${{ always() && steps['build-wait'].outputs['running'] == 'false' && steps['build-wait'].outputs['exit-code'] != '0' }}
+        timeout-minutes: 150
+        run: |
+          set -Eeuo pipefail
+          out="$KIBAOS_BUILD_DISK/chromium-bootstrap/src/out/Ash"
+          if [ ! -x "$out/chrome" ] || [ ! -x "$out/chrome_sandbox" ]; then
+            echo "::error::the build stopped before Lumen produced chrome; there is no finished build to resume from"
+            exit 1
+          fi
+          docker rm -f kibaos-iso >/dev/null 2>&1 || true
+          docker run --detach \
+            --name kibaos-iso \
+            --privileged \
+            -v "$PWD:/w" \
+            -v "$KIBAOS_BUILD_DISK:/w/.build" \
+            -e RUN_NUM="$GITHUB_RUN_NUMBER" \
+            -e KIBA_ARCH="x86_64" \
+            -e KIBAOS_SKIP_CHROMIUM_BUILD=1 \
+            -e HOST_UID="$(id -u)" \
+            "$BUILDER_IMAGE" \
+            /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
+          # A stamp of its own: the first wait already moved the shared one past
+          # the start of this container, and its log would not be printed.
+          KIBAOS_BUILD_LOG_STAMP="${RUNNER_TEMP:-/tmp}/kibaos-iso-log-stamp" \
+            bash ci/wait-for-build.sh kibaos-iso 140
+          # The wait step above only reports; this step's own verdict comes
+          # from the container, so a resumed ISO that failed is named here
+          # instead of surfacing as an empty dist/ in Collect ISO.
+          running=$(docker inspect -f '{{.State.Running}}' kibaos-iso 2>/dev/null || echo true)
+          code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-iso 2>/dev/null || echo '?')
+          if [ "$running" != false ] || [ "$code" != 0 ]; then
+            echo "::error::the ISO build from the built Lumen did not finish: running=$running exit-code=$code"
+            exit 1
+          fi
       # Saved only when the run did not already have the entry it would write:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.
