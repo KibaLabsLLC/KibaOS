@@ -78,6 +78,14 @@ done
 printf 'Build container %s: running=%s exit-code=%s\n' \
     "$container" "$running" "$exit_code"
 
+# A build that stopped with a code is a failed build, and the code on its own
+# says nothing about where it stopped. An annotation puts it in the run's
+# summary, beside the log lines that came before it.
+if [[ $running == false && $exit_code != 0 && $exit_code != '?' ]]; then
+    printf '::error::the build container exited with code %s; the failing step is in the log above\n' \
+        "$exit_code"
+fi
+
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then
     {
         printf 'running=%s\n' "$running"

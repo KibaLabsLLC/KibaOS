@@ -63,7 +63,11 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    runs-on: ubuntu-latest
+    # 24.04, not ubuntu-latest: latest moved to 26.04 during November 2026,
+    # and 26.04's containerd image store keeps every Docker image layer twice,
+    # so the build's own images cost it several gigabytes more of a disk that
+    # is only 14 GB. 24.04 is also the image this build was sized on.
+    runs-on: ubuntu-24.04
     # Six hours is also the longest a GitHub-hosted runner allows a job, so
     # this is the whole budget rather than a limit to raise: the build step
     # below is bounded under it, so the save steps after it keep the time
@@ -109,6 +113,39 @@ jobs:
           remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell"
           rm_cmd: "rmz"
           rmz_version: "3.1.1"
+      # The workspace is on the runner's root disk, which is small. The
+      # restored Chromium tree, its out tree and the chrome link are tens of
+      # gigabytes, and a disk that fills during that link stops the build with
+      # no room left to write down why: the log ends at the link and the
+      # container exits with makepkg's code for a failed function. /mnt is the
+      # runner's large scratch disk, so the build work goes there.
+      - name: Prepare the build disk
+        run: |
+          set -Eeuo pipefail
+          base=/mnt/kibaos-build
+          if sudo mkdir -p "$base" && sudo chown "$(id -u):$(id -g)" "$base"; then
+            # The image ships Docker images this job never uses, and Docker
+            # keeps them on the same small root disk as everything else.
+            docker image prune -af >/dev/null 2>&1 || true
+            # Chromium's final link is the largest memory step in the build,
+            # and this image runs without swap. A swap file turns an
+            # out-of-memory kill during the link into a slower link.
+            if sudo fallocate -l 8G /mnt/kibaos-swap &&
+               sudo chmod 600 /mnt/kibaos-swap &&
+               sudo mkswap /mnt/kibaos-swap >/dev/null &&
+               sudo swapon /mnt/kibaos-swap; then
+              echo 'swap: 8G on /mnt'
+            else
+              echo 'swap: none'
+            fi
+          else
+            base="$PWD/.build"
+            mkdir -p "$base"
+          fi
+          printf 'KIBAOS_BUILD_DISK=%s\n' "$base" >> "$GITHUB_ENV"
+          echo "build disk: $base"
+          df -h "$base" "$PWD" || true
+          free -h || true
       - name: Set up the Docker builder
         uses: docker/setup-buildx-action@v3
       # The published tag comes from the script instead of a second copy of
@@ -184,7 +221,7 @@ jobs:
         with:
           key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
           restore-keys: chromium-bootstrap-x86_64-
-          path: .build/chromium-bootstrap
+          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       # depot_tools moves on its own, so its entry is keyed on its name alone
       # and rewritten only when a run finds none: whatever it holds is a
       # checkout the build fast-forwards anyway.
@@ -194,12 +231,14 @@ jobs:
         with:
           key: depot-tools-x86_64-v1
           restore-keys: depot-tools-x86_64-
-          path: .build/depot_tools
+          path: ${{ env.KIBAOS_BUILD_DISK }}/depot_tools
       - name: Hand the build directories to the runner user
         run: |
-          mkdir -p .build/chromium-bootstrap .build/depot_tools
-          sudo chown "$(id -u):$(id -g)" .build \
-            .build/chromium-bootstrap .build/depot_tools
+          mkdir -p "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
+            "$KIBAOS_BUILD_DISK/depot_tools"
+          sudo chown "$(id -u):$(id -g)" "$KIBAOS_BUILD_DISK" \
+            "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
+            "$KIBAOS_BUILD_DISK/depot_tools"
       # The build user takes the runner's uid, so what it writes to the cached
       # directories stays owned by the same uid from run to run.
       - name: Start the build in Docker
@@ -208,6 +247,7 @@ jobs:
             --name kibaos-build \
             --privileged \
             -v "$PWD:/w" \
+            -v "$KIBAOS_BUILD_DISK:/w/.build" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
             -e HOST_UID="$(id -u)" \
@@ -229,6 +269,21 @@ jobs:
         id: build-wait
         timeout-minutes: 350
         run: bash ci/wait-for-build.sh kibaos-build 340
+      # The compile is the long part, and the ISO step after it can fail for
+      # its own reasons. The built chrome and, when the package step got that
+      # far, the package are published on their own artifact, so a failed ISO
+      # collection does not take the browser binary with it.
+      - name: Upload the Chromium build
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromiumos-ash-build
+          path: |
+            ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap/src/out/Ash/chrome
+            ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap/src/out/Ash/chrome_sandbox
+            ${{ env.KIBAOS_BUILD_DISK }}/current-package/pkgdest/chromiumos-ash-*.pkg.tar.*
+          if-no-files-found: warn
+          retention-days: 7
       # Saved only when the run did not already have the entry it would write:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.
@@ -238,27 +293,26 @@ jobs:
         uses: actions/cache/save@v4
         with:
           key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
-          path: .build/chromium-bootstrap
+          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       - name: Save depot_tools
         if: ${{ always() && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           key: depot-tools-x86_64-v1
-          path: .build/depot_tools
+          path: ${{ env.KIBAOS_BUILD_DISK }}/depot_tools
       - name: Collect ISO
         run: |
-          # The cached directories are already the runner's; walking the
-          # Chromium tree to chown it again would only cost time.
+          # The build work is on the runner's scratch disk and already the
+          # runner's; only what lands in the workspace is walked here.
           #
           # -h, because makepkg puts each local source into its build tree as
           # a symlink to the path it had inside the container (/w/...). On the
           # runner those targets do not exist, and a chown that dereferences
           # them fails on every one with "cannot dereference". The link itself
           # is what has to change hands here.
-          sudo find . \
-            \( -path ./.build/chromium-bootstrap -o -path ./.build/depot_tools \) \
-            -prune -o -exec chown -h "$(id -u):$(id -g)" {} +
+          sudo find . -path ./.build -prune -o \
+            -exec chown -h "$(id -u):$(id -g)" {} +
           mkdir -p dist
           mv ./*.iso ./*.iso.sha256 dist/
           ls -lh dist
@@ -280,8 +334,8 @@ jobs:
           printf '%s' "$SIGNING_KEY" >"$keydir/release-key"
           chmod 600 "$keydir/release-key"
           trap 'rm -rf "$keydir"' EXIT
-          test -d .build/private-repo || {
-            echo "::error::the build produced no package repository at .build/private-repo"
+          test -d "$KIBAOS_BUILD_DISK/private-repo" || {
+            echo "::error::the build produced no package repository at $KIBAOS_BUILD_DISK/private-repo"
             exit 1
           }
           docker run --rm \
@@ -290,6 +344,7 @@ jobs:
             -e KIBAOS_KEYRING=/w/pins/kibaos-release.gpg \
             -e KIBAOS_FINGERPRINT="$RELEASE_FINGERPRINT" \
             -v "$PWD:/w" \
+            -v "$KIBAOS_BUILD_DISK:/w/.build" \
             -v "$keydir:/run/kibaos-key:ro" \
             "$BUILDER_IMAGE" \
             bash -c 'set -Eeuo pipefail
@@ -329,7 +384,7 @@ jobs:
     name: Pick the newest x86_64 build
     needs: build_x86_64
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       actions: read
@@ -452,7 +507,7 @@ jobs:
     name: Publish to SourceForge
     needs: latest_x86_64
     if: ${{ !cancelled() && needs.latest_x86_64.result == 'success' && needs.latest_x86_64.outputs.publish_needed == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -551,7 +606,7 @@ jobs:
     name: Publish the kibaos-core repository
     needs: latest_x86_64
     if: ${{ !cancelled() && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     # The repository release is one shared target; two promotions must not
     # interleave their uploads.
@@ -610,7 +665,7 @@ jobs:
       matrix:
         fw: [uefi]
     # The KVM step below needs /dev/kvm; the boot refuses to fall back to TCG.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       actions: read
@@ -754,7 +809,7 @@ jobs:
       fail-fast: false
       matrix:
         fw: [uefi]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
