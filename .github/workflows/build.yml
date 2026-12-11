@@ -63,10 +63,10 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    # 24.04, not ubuntu-latest: latest moved to 26.04 during November 2026,
-    # and 26.04's containerd image store keeps every Docker image layer twice,
-    # so the build's own images cost it several gigabytes more of a disk that
-    # is only 14 GB. 24.04 is also the image this build was sized on.
+    # The compile runs on the large Blacksmith runner: 32 vCPU and the big
+    # local disk the Chromium build needs. Its 26.04 image keeps every Docker
+    # image layer twice (the containerd store holds a compressed and an
+    # unpacked copy), so the builder image costs it double.
     runs-on: blacksmith-32vcpu-ubuntu-2604
     # Six hours is also the longest a GitHub-hosted runner allows a job, so
     # this is the whole budget rather than a limit to raise: the build step

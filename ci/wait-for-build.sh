@@ -31,7 +31,14 @@ minutes=${2:-45}
 # The poll interval and the log position are overridable so the test can run
 # without waiting ten seconds per poll or touching the real build directory.
 poll=${KIBAOS_BUILD_POLL_SECONDS:-10}
-stamp=${KIBAOS_BUILD_LOG_STAMP:-.build/build-log-stamp}
+# The log position belongs in a temporary directory, not in the checkout: a
+# build that ran as root can leave .build unwritable, and a stamp that cannot
+# be written costs only the window, because every print then covers the whole
+# log. A missing stamp is a slower log, never a failed step.
+stamp=${KIBAOS_BUILD_LOG_STAMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/kibaos-build-log-stamp}
+if ! { mkdir -p "$(dirname "$stamp")" 2>/dev/null && : >"$stamp" 2>/dev/null; }; then
+    stamp=''
+fi
 
 # The state of the container, as "running exit-code". A container that is
 # gone reports "false ?", which the caller reads as stopped.
@@ -50,7 +57,7 @@ read_state() {
 # between the query and the write is still printed next time.
 print_new_logs() {
     local since=''
-    if [[ -s $stamp ]]; then
+    if [[ -n $stamp && -s $stamp ]]; then
         since=$(cat "$stamp") || since=''
     fi
     if [[ -n $since ]]; then
@@ -58,10 +65,10 @@ print_new_logs() {
     else
         docker logs "$container" 2>/dev/null || true
     fi
-    mkdir -p "$(dirname "$stamp")" 2>/dev/null || true
-    date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ >"$stamp" 2>/dev/null ||
-        date -u +%Y-%m-%dT%H:%M:%SZ >"$stamp" 2>/dev/null ||
-        true
+    if [[ -n $stamp ]]; then
+        { date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ >"$stamp" ||
+          date -u +%Y-%m-%dT%H:%M:%SZ >"$stamp"; } 2>/dev/null || stamp=''
+    fi
 }
 
 read -r running exit_code <<<"$(read_state)"
