@@ -284,6 +284,30 @@ jobs:
             ${{ env.KIBAOS_BUILD_DISK }}/current-package/pkgdest/chromiumos-ash-*.pkg.tar.*
           if-no-files-found: warn
           retention-days: 7
+      # The windowed log above prints what the container wrote, but a killed
+      # process loses the block still in its buffer, and that block holds the
+      # reason the build stopped: the log then ends at the LINK line and the
+      # only verdict left is an exit code. On failure, the exit code, the end
+      # of the container log and the machine's disk and memory state go into
+      # the run's summary, which is readable without the job log.
+      - name: Record how the build ended
+        if: ${{ always() }}
+        run: |
+          set -Eeuo pipefail
+          code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-build 2>/dev/null || echo '?')
+          tail_log="${RUNNER_TEMP:-/tmp}/kibaos-build-tail.log"
+          docker logs --tail 120 kibaos-build >"$tail_log" 2>&1 || true
+          {
+            printf '### The build container ended with exit code %s\n\n' "$code"
+            printf '```\n'
+            tail -n 120 "$tail_log" || true
+            printf '```\n\n### Build disk and memory\n\n```\n'
+            df -h "$KIBAOS_BUILD_DISK" "$PWD" || true
+            free -h || true
+            printf '```\n\n### Kernel messages about memory, the link or free space\n\n```\n'
+            sudo dmesg 2>/dev/null | grep -Ei 'oom|killed process|out of memory|no space left' | tail -n 20 || true
+            printf '```\n'
+          } >>"$GITHUB_STEP_SUMMARY"
       # Saved only when the run did not already have the entry it would write:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.

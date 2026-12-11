@@ -89,6 +89,15 @@ printf 'Build container %s: running=%s exit-code=%s\n' \
 # says nothing about where it stopped. An annotation puts it in the run's
 # summary, beside the log lines that came before it.
 if [[ $running == false && $exit_code != 0 && $exit_code != '?' ]]; then
+    # A container that has just stopped can still have its last lines in the
+    # daemon's log copier rather than in the file docker logs reads. The window
+    # above then ends at whatever was written a moment earlier, and the message
+    # that says why the build stopped is missing from it: the log ends at the
+    # last command that started, with no error and nothing to read. A second
+    # read after a short pause has those lines.
+    sleep "${KIBAOS_BUILD_TAIL_PAUSE:-2}"
+    printf '\n===== tail of the build log =====\n'
+    docker logs --tail 60 "$container" 2>/dev/null || true
     printf '::error::the build container exited with code %s; the failing step is in the log above\n' \
         "$exit_code"
 fi

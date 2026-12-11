@@ -402,7 +402,12 @@ build() {
     fi
 
     # Build the chrome target and its setuid sandbox helper.
-    ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox
+    #
+    # Line-buffered, because in CI ninja writes into a pipe and libc holds its
+    # output back 4 KB at a time. The last block is the one with FAILED and the
+    # error under it, so a link that is killed (out of memory, say) takes the
+    # reason the build stopped with it, and the log ends at the LINK line.
+    stdbuf -oL -eL ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox
 
     _place_files_page "${out_dir}"
 }
