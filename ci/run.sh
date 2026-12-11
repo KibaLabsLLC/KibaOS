@@ -31,11 +31,12 @@ ARCH_IMAGE=docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471c
 ARCH_SNAPSHOT=$(<"$ROOT/pins/arch.snapshot")
 
 # The packages CI builds. chromiumos-ash needs a Chromium build, kibaosfs a
-# Rust toolchain and the Files page, and kibaos-wallpapers the staged images,
-# so those three are left to the release build on the build machine.
+# Rust toolchain and the Files page, and kibaos-kai the kibavoice engine from
+# outside the Arch repositories, so those three are left to the release build
+# on the build machine.
 CI_PACKAGES=(
   kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power
-  kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-ai
+  kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter
   kibaos-android kibaos-atlas helium-browser-bin kibaos-webapp-shortcuts kibad kibaos kibaos-full
 )
 # The subset that installs without chromiumos-ash in a repository. The
@@ -385,8 +386,8 @@ packages_in_container() {
   endgroup
 
   # The greeter's check() draws the login screen over a photograph and fails
-  # without one. On a build machine they come from an installed
-  # kibaos-wallpapers; here they come from the checkout.
+  # without one. On a build machine they come from the installed system; here
+  # they come from installer/wallpapers in the checkout.
   group 'build, check() and namcap'
   runuser -u builder -- env \
     KIBAOS_WALLPAPER_DIR="$work/installer/wallpapers" \

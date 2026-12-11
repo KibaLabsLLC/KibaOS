@@ -15,9 +15,16 @@ KIBAOS_AUR_OUTPUT="$TMP/aur" KIBAOS_AUR_REF=v9.9.9 \
   "$ROOT/ci/export-aur-bundles.sh" >"$TMP/export.out"
 
 count=$(find "$TMP/aur" -mindepth 1 -maxdepth 1 -type d | wc -l)
-[[ $count -eq 17 ]] || fail "expected 17 AUR package directories, found $count"
-# kibaos-full names kibad, so the AUR export must carry the package too.
+[[ $count -eq 16 ]] || fail "expected 16 AUR package directories, found $count"
+# kibaos-full names kibad and kibaos-kai, so the AUR export must carry both.
 [[ -f $TMP/aur/kibad/PKGBUILD ]] || fail 'kibad was not exported'
+[[ -f $TMP/aur/kibaos-kai/audio.cpp ]] ||
+  fail 'kibaos-kai sources are not in its AUR directory'
+# Its mascot picture is over the AUR git size budget, so it comes from the tag.
+grep -Fq "raw/v9.9.9/kibaos-kai/gummi.png" "$TMP/aur/kibaos-kai/PKGBUILD" ||
+  fail 'kibaos-kai picture URL'
+[[ ! -e $TMP/aur/kibaos-kai/gummi.png ]] ||
+  fail 'kibaos-kai picture was copied into AUR git'
 grep -Fq 'KibaD::git+https://github.com/KibaLabsLLC/KibaD#commit=' "$TMP/aur/kibad/PKGBUILD" ||
   fail 'kibad source is not the pinned upstream commit'
 grep -Fq 'kibad' "$TMP/aur/kibaos-full/PKGBUILD" || fail 'kibaos-full no longer names kibad'
@@ -40,7 +47,6 @@ got=$(bash -c 'source "$1"; echo "${#depends[@]}"' _ "$bin")
 grep -Fq "archive/v9.9.9.tar.gz" "$TMP/aur/kibaosfs/PKGBUILD" || fail 'kibaosfs archive'
 grep -Fq 'kibaos-9.9.9/kibaosfs/workspace' "$TMP/aur/kibaosfs/PKGBUILD" || fail 'kibaosfs tree'
 [[ ! -e $TMP/aur/kibaosfs/workspace ]] || fail 'kibaosfs workspace copied into AUR git'
-grep -Fq "raw/v9.9.9/installer/wallpapers/" "$TMP/aur/kibaos-wallpapers/PKGBUILD" || fail 'wallpaper URLs'
 grep -Fq '"chromiumos-ash-bin>=' "$TMP/aur/kibaos/PKGBUILD" || fail 'kibaos names the -bin package'
 if find "$TMP/aur" -type f -size +1M -print -quit | grep -q .; then
   fail 'export contains a file over 1 MiB'

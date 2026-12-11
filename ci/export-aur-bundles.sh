@@ -5,9 +5,8 @@
 # package directory is copied as it is, with three changes so it builds from
 # public sources and nothing else:
 #
-#   kibaos-wallpapers  the photographs come from the tagged tree on GitHub
-#                      (installer/wallpapers), not from AUR git, which is for
-#                      recipes and not 46 MB of pictures
+#   kibaos-kai         the mascot picture comes from the tagged tree on GitHub
+#                      (kibaos-kai/gummi.png), which is over AUR git's limit
 #   kibaosfs           the Rust workspace comes from the tag's source archive
 #   chromiumos-ash-bin the signed release build, repackaged; its dependencies
 #                      are read from chromiumos-ash/PKGBUILD so they cannot drift
@@ -40,10 +39,9 @@ SOURCE_PACKAGES=(
   kibaos-host-bridge
   kibaos-login
   kibaos-greeter
-  kibaos-ai
+  kibaos-kai
   kibaos-android
   kibaos-webapp-shortcuts
-  kibaos-wallpapers
   kibad
   kibaosfs
   kibaos
@@ -109,9 +107,11 @@ copy_package() {
   # Rewritten below for some packages; ci/aur-package-smoke.sh writes it fresh.
   rm -f "${dir}/.SRCINFO"
   case ${package} in
-    kibaos-wallpapers)
-      # Each photograph is downloaded from the tagged tree under its own name.
-      sed -i -E "s#^(\s*)'([A-Za-z0-9._-]+\.png)'#\1'\2::${GITHUB}/raw/${REF}/installer/wallpapers/\2'#" \
+    kibaos-kai)
+      # The mascot picture is over AUR git's 1 MiB limit, so it is downloaded
+      # from the tagged tree under its own name.
+      rm -f "${dir}/gummi.png"
+      sed -i -E "s#^([[:space:]]*)'gummi\.png'#\1'gummi.png::${GITHUB}/raw/${REF}/kibaos-kai/gummi.png'#" \
         "${dir}/PKGBUILD"
       ;;
     kibaosfs)
@@ -159,6 +159,9 @@ mapfile -t ash_backup < <(read_array backup)
 bin="${OUTPUT}/chromiumos-ash-bin"
 mkdir -p "${bin}"
 install -m644 "${REPO_ROOT}/chromiumos-ash/LICENSE" "${bin}/LICENSE"
+# makepkg refuses a source array without matching digests: the package
+# digest is the one the release published, and the licence is the copied file.
+license_sha=$(sha256sum "${bin}/LICENSE" | cut -d' ' -f1)
 {
   cat <<EOF
 # Maintainer: KibaOS Contributors
@@ -183,6 +186,7 @@ EOF
 source=("${GITHUB}/releases/download/${BIN_RELEASE}/chromiumos-ash-\${pkgver}-\${pkgrel}-\${CARCH}.pkg.tar.zst"
         'LICENSE')
 noextract=("chromiumos-ash-\${pkgver}-\${pkgrel}-\${CARCH}.pkg.tar.zst")
+sha256sums=('${chromium_sha}' '${license_sha}')
 
 package() {
     bsdtar --exclude='.BUILDINFO' --exclude='.MTREE' --exclude='.PKGINFO' \\
