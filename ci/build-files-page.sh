@@ -37,8 +37,13 @@ OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 # The builder writes nothing else and reads nothing of this machine in ship
 # mode, so it can run from the source directory without leaving anything in it.
 cd "${SOURCE_DIR}"
-KIBAOS_SHIP="${OUT_DIR}" \
-KIBAOS_SHIP_SCRIPT="${KIBAOS_FILES_PAGE_SCRIPT:-files.js}" \
+# build_v3.py reads the AuraDE_* names for ship mode; the rebrand keeps
+# environment variable names on purpose, so the KibaOS-facing input is mapped
+# onto them. Handing it KIBAOS_SHIP* sent it down the screenshot path: it wrote
+# v3.html and site/ into the source tree and no files.html, and the package
+# build failed in build() right after ninja linked chrome.
+AURADE_SHIP="${OUT_DIR}" \
+AURADE_SHIP_SCRIPT="${KIBAOS_FILES_PAGE_SCRIPT:-files.js}" \
   python3 build_v3.py >/dev/null
 
 for produced in files.html files.js; do

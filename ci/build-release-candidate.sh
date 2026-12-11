@@ -96,23 +96,16 @@ arch_build_gid="$(stat -c '%g' "${ARCHROOT}/home/aurabuild")"
 install -d -m 755 "${arch_source}" "${arch_input}"
 install -d -o "${arch_build_uid}" -g "${arch_build_gid}" -m 755 \
   "${arch_output}"
-# The photographs are ignored inside the package directory, so they are not
-# in the checkout the way the other sources are. Put them there before the
-# tree is copied into the build root, or kibaos-wallpapers builds without the
-# thing it exists to ship.
-"${SCRIPT_DIR}/stage-wallpapers.sh"
 
 rsync -a --delete --exclude pkg --exclude src --exclude __pycache__ \
   "${REPO_ROOT}/kibaos-account-helper" \
   "${REPO_ROOT}/kibaos-system-helper" \
   "${REPO_ROOT}/kibaos-power" \
   "${REPO_ROOT}/kibaos-hardware" \
-  "${REPO_ROOT}/kibaos-wallpapers" \
-  "${REPO_ROOT}/kibaos-boot" \
   "${REPO_ROOT}/kibaos-host-bridge" \
   "${REPO_ROOT}/kibaos-login" \
   "${REPO_ROOT}/shill-nm-adapter" \
-  "${REPO_ROOT}/kibaos-ai" \
+  "${REPO_ROOT}/kibaos-kai" \
   "${REPO_ROOT}/kibaos-android" \
   "${REPO_ROOT}/kibaos-atlas" \
   "${REPO_ROOT}/helium-browser-bin" \
@@ -139,7 +132,7 @@ rm -rf "${arch_output}/kibaos" "${arch_output}/kibaos.previous"
 "${SCRIPT_DIR}/run-in-arch-root.sh" /usr/bin/env -u GPGKEY -u GNUPGHOME \
   /usr/bin/runuser -u aurabuild -- \
   /usr/bin/bash -lc \
-  "cd /build/kibaos && KIBAOS_WALLPAPER_DIR=/build/kibaos/kibaos-wallpapers KIBAOS_RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL} REPO_DIR=/build/kibaos-output/kibaos CHROMIUMOS_ASH_PACKAGE=/build/kibaos-input/$(basename "${chrome_package}") KIBAOSFS_PACKAGE=/build/kibaos-input/$(basename "${kibaosfs_package}") ci/build-release-repo.sh"
+  "cd /build/kibaos && KIBAOS_WALLPAPER_DIR=/build/kibaos/installer/wallpapers KIBAOS_RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL} REPO_DIR=/build/kibaos-output/kibaos CHROMIUMOS_ASH_PACKAGE=/build/kibaos-input/$(basename "${chrome_package}") KIBAOSFS_PACKAGE=/build/kibaos-input/$(basename "${kibaosfs_package}") ci/build-release-repo.sh"
 
 host_staging="${OUTPUT_REPO}.staging.$$"
 host_previous="${OUTPUT_REPO}.previous"

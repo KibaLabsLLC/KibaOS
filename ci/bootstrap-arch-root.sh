@@ -58,6 +58,10 @@ PACKAGES=(
   pkgconf
   ninja
   clang
+  # kibaos-kai builds with CMake against Qt 6; neither is a base-devel or
+  # dependency-of-something package, and the package build runs with --nodeps.
+  cmake
+  qt6-base
   # llvm-ar, llvm-nm and llvm-strip come from llvm, not from clang.
   llvm
   lld
@@ -157,7 +161,7 @@ rsync -a --delete --exclude __pycache__ \
   "${REPO_ROOT}/kibaos-host-bridge" \
   "${REPO_ROOT}/kibaos-login" \
   "${REPO_ROOT}/kibaos" \
-  "${REPO_ROOT}/kibaos-ai" \
+  "${REPO_ROOT}/kibaos-kai" \
   "${REPO_ROOT}/kibaos-atlas" \
   "${REPO_ROOT}/helium-browser-bin" \
   "${REPO_ROOT}/kibaos-full" \

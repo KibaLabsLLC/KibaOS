@@ -69,7 +69,7 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
     chromiumos-ash
     kibaos-login
     kibaos-greeter
-    kibaos-ai
+    kibaos-kai
     kibaos-android
     kibaos-atlas
     helium-browser-bin
