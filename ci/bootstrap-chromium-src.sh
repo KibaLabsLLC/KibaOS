@@ -191,6 +191,34 @@ resolve_lumen_revision() {
   printf '%s\n' "${revision}"
 }
 
+# The pin can leave the remote: Lumen's branch was rewritten around one, and
+# the fetch then fails with "not our ref" before the build starts. Keep the
+# build running by following the branch HEAD, and say what happened so the pin
+# can be bumped. A checkout that already carries the commit needs no fetch.
+# Updates REVISION when it falls back.
+fetch_lumen_revision() {
+  local revision="$1"
+
+  if git -C "${SRC_DIR}" cat-file -e "${revision}^{commit}" 2>/dev/null; then
+    return 0
+  fi
+
+  if git -C "${SRC_DIR}" fetch --depth=1 origin "${revision}"; then
+    return 0
+  fi
+
+  [[ -n "${PINNED_REVISION}" ]] || return 1
+
+  echo "warning: ${LUMEN_REPO} does not serve the pinned revision ${revision}" >&2
+  echo "warning: following ${LUMEN_BRANCH} instead; bump pins/chromium.sha" >&2
+
+  REVISION="$(resolve_lumen_revision)"
+
+  echo "==> Falling back to Lumen ${LUMEN_BRANCH} at ${REVISION}" >&2
+
+  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
+}
+
 # Optional Chromium DEPS variables.
 LEAN_VARS=(
   checkout_telemetry_dependencies
@@ -315,7 +343,10 @@ elif [[ -d "${SRC_DIR}/.git" ]]; then
   echo "==> Updating existing Lumen checkout"
 
   git -C "${SRC_DIR}" remote set-url origin "${LUMEN_REPO}"
-  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
+  fetch_lumen_revision "${REVISION}" || {
+    echo "Error: could not fetch ${REVISION} from ${LUMEN_REPO}." >&2
+    exit 1
+  }
 else
   if [[ -d "${SRC_DIR}" ]] &&
      [[ -n "$(find "${SRC_DIR}" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
@@ -329,7 +360,10 @@ else
   mkdir -p "${SRC_DIR}"
   git -C "${SRC_DIR}" init
   git -C "${SRC_DIR}" remote add origin "${LUMEN_REPO}"
-  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
+  fetch_lumen_revision "${REVISION}" || {
+    echo "Error: could not fetch ${REVISION} from ${LUMEN_REPO}." >&2
+    exit 1
+  }
 fi
 
 if [[ "$(git -C "${SRC_DIR}" rev-parse HEAD 2>/dev/null)" != "${REVISION}" ]]; then
