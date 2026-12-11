@@ -67,7 +67,7 @@ jobs:
     # local disk the Chromium build needs. Its 26.04 image keeps every Docker
     # image layer twice (the containerd store holds a compressed and an
     # unpacked copy), so the builder image costs it double.
-    runs-on: blacksmith-32vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     # Six hours is also the longest a GitHub-hosted runner allows a job, so
     # this is the whole budget rather than a limit to raise: the build step
     # below is bounded under it, so the save steps after it keep the time
