@@ -2450,8 +2450,9 @@ fi
 
 LOADER_SECURE_BOOT=''
 (( SECURE_BOOT_SETUP_MODE )) && LOADER_SECURE_BOOT="secure-boot-enroll ${SECURE_BOOT_ENROLL}\\n"
+# No timeout: the default entry boots at once, with no menu.
 write_target_file /boot/loader/loader.conf 0644 \
-  "default kibaos.conf\ntimeout 4\nconsole-mode max\neditor no\n${LOADER_SECURE_BOOT}"
+  "default kibaos.conf\nconsole-mode max\neditor no\n${LOADER_SECURE_BOOT}"
 if [[ $MODE == execute ]]; then
   cpu_vendor=$(awk -F: '$1 ~ /^[[:space:]]*vendor_id[[:space:]]*$/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' /proc/cpuinfo)
   case "$cpu_vendor" in
