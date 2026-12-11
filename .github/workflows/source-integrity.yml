@@ -44,7 +44,7 @@ concurrency:
 jobs:
   integrity:
     name: Source integrity gate
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -55,7 +55,7 @@ jobs:
 
   installer:
     name: Installer suite
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 60
     steps:
       - name: Checkout repository

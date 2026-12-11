@@ -67,7 +67,7 @@ jobs:
     # and 26.04's containerd image store keeps every Docker image layer twice,
     # so the build's own images cost it several gigabytes more of a disk that
     # is only 14 GB. 24.04 is also the image this build was sized on.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-32vcpu-ubuntu-2604
     # Six hours is also the longest a GitHub-hosted runner allows a job, so
     # this is the whole budget rather than a limit to raise: the build step
     # below is bounded under it, so the save steps after it keep the time
@@ -384,7 +384,7 @@ jobs:
     name: Pick the newest x86_64 build
     needs: build_x86_64
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       actions: read
@@ -507,7 +507,7 @@ jobs:
     name: Publish to SourceForge
     needs: latest_x86_64
     if: ${{ !cancelled() && needs.latest_x86_64.result == 'success' && needs.latest_x86_64.outputs.publish_needed == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
     permissions:
       contents: read
@@ -606,7 +606,7 @@ jobs:
     name: Publish the kibaos-core repository
     needs: latest_x86_64
     if: ${{ !cancelled() && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     # The repository release is one shared target; two promotions must not
     # interleave their uploads.
@@ -665,7 +665,7 @@ jobs:
       matrix:
         fw: [uefi]
     # The KVM step below needs /dev/kvm; the boot refuses to fall back to TCG.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     permissions:
       actions: read
@@ -809,7 +809,7 @@ jobs:
       fail-fast: false
       matrix:
         fw: [uefi]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write
