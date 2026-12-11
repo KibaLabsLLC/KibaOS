@@ -1,10 +1,8 @@
 #!/bin/bash
-# Bootstrap the pinned Project Lumen source for KibaOS Arch CI.
+# Bootstrap the latest Project Lumen source for KibaOS Arch CI.
 #
-# The revision is pins/chromium.sha, the same file the cache key and the
-# release identity check read. Following the branch HEAD instead made every
-# dispatch fetch a different tree, force it over the last one and compile it
-# all again.
+# Git:
+#   Fetches and updates Project Lumen.
 #
 # ci/resolve-deps.py:
 #   Resolves DEPS git dependencies (and cipd, if available) and runs
@@ -48,10 +46,9 @@ usage() {
   cat <<'EOF'
 Usage: ci/bootstrap-chromium-src.sh [options]
 
-Bootstraps the pinned Project Lumen source for KibaOS CI.
+Bootstraps the latest Project Lumen source for KibaOS CI.
 
-Git fetches the pinned revision (pins/chromium.sha), or the configured
-branch HEAD when there is no pin, and checks it out.
+Git fetches the latest commit from the configured Lumen branch.
 ci/resolve-deps.py processes Lumen's DEPS file and executes build hooks.
 
 Options:
@@ -66,7 +63,6 @@ Environment:
   KIBAOS_DEPOT_TOOLS=/path/to/depot_tools   (optional; for cipd/vpython3)
   KIBAOS_LUMEN_REPOSITORY=https://github.com/KibaLabsLLC/Lumen.git
   KIBAOS_LUMEN_BRANCH=main
-  KIBAOS_LUMEN_REVISION=<sha>   (default: pins/chromium.sha)
   KIBAOS_BOOTSTRAP_TARGET=/mnt/build/kibaos-work/lumen-bootstrap
   KIBAOS_BOOTSTRAP_JOBS=8
   KIBAOS_LEAN_SYNC=1
@@ -81,8 +77,7 @@ KIBAOS_SYSTEM_TOOLS:
       downloads (ci/system-tools.sh); the clang toolchain stays Chromium's.
   0 = Download and use Chromium's toolchains.
 
-The revision is pins/chromium.sha. Only a tree without that file follows
-the branch HEAD, and KIBAOS_LUMEN_REVISION overrides both.
+No revision is pinned. Every run fetches the latest branch HEAD.
 
 A checkout that is already at that revision and finished its dependency sync
 is reused: it is not fetched, checked out or synced again.
@@ -163,17 +158,6 @@ RESOLVER="${SCRIPT_DIR}/resolve-deps.py"
   exit 2
 }
 
-# The pin decides what to fetch, as pins/README.md says it does.
-PIN_FILE="${REPO_ROOT}/pins/chromium.sha"
-PINNED_REVISION="${KIBAOS_LUMEN_REVISION:-}"
-if [[ -z "${PINNED_REVISION}" && -r "${PIN_FILE}" ]]; then
-  PINNED_REVISION="$(tr -d '[:space:]' <"${PIN_FILE}")"
-fi
-if [[ -n "${PINNED_REVISION}" && ! "${PINNED_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "Error: the Lumen pin is not a 40 character git revision: ${PINNED_REVISION}" >&2
-  exit 2
-fi
-
 # Resolve the latest commit on the Lumen branch.
 resolve_lumen_revision() {
   local revision
@@ -189,34 +173,6 @@ resolve_lumen_revision() {
   }
 
   printf '%s\n' "${revision}"
-}
-
-# The pin can leave the remote: Lumen's branch was rewritten around one, and
-# the fetch then fails with "not our ref" before the build starts. Keep the
-# build running by following the branch HEAD, and say what happened so the pin
-# can be bumped. A checkout that already carries the commit needs no fetch.
-# Updates REVISION when it falls back.
-fetch_lumen_revision() {
-  local revision="$1"
-
-  if git -C "${SRC_DIR}" cat-file -e "${revision}^{commit}" 2>/dev/null; then
-    return 0
-  fi
-
-  if git -C "${SRC_DIR}" fetch --depth=1 origin "${revision}"; then
-    return 0
-  fi
-
-  [[ -n "${PINNED_REVISION}" ]] || return 1
-
-  echo "warning: ${LUMEN_REPO} does not serve the pinned revision ${revision}" >&2
-  echo "warning: following ${LUMEN_BRANCH} instead; bump pins/chromium.sha" >&2
-
-  REVISION="$(resolve_lumen_revision)"
-
-  echo "==> Falling back to Lumen ${LUMEN_BRANCH} at ${REVISION}" >&2
-
-  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
 }
 
 # Optional Chromium DEPS variables.
@@ -269,11 +225,7 @@ if [[ "${SYSTEM_TOOLS}" == "1" ]]; then
 else
   echo "  tools:       Chromium's downloaded toolchains"
 fi
-if [[ -n "${PINNED_REVISION}" ]]; then
-  echo "  revision:    ${PINNED_REVISION} (pinned)"
-else
-  echo "  revision:    latest branch HEAD (no pin)"
-fi
+echo "  revision:    latest branch HEAD"
 echo
 echo "  steps:"
 echo "    1. Resolve latest Lumen commit using Git"
@@ -311,18 +263,12 @@ export GIT_LFS_SKIP_SMUDGE=1
 
 mkdir -p "${TARGET}"
 
-if [[ -n "${PINNED_REVISION}" ]]; then
-  REVISION="${PINNED_REVISION}"
+# Resolve the branch HEAD immediately before fetching.
+echo "==> Resolving latest Project Lumen commit"
 
-  echo "==> Pinned Lumen commit: ${REVISION}"
-else
-  # Resolve the branch HEAD immediately before fetching.
-  echo "==> Resolving latest Project Lumen commit"
+REVISION="$(resolve_lumen_revision)"
 
-  REVISION="$(resolve_lumen_revision)"
-
-  echo "==> Latest Lumen commit: ${REVISION}"
-fi
+echo "==> Latest Lumen commit: ${REVISION}"
 
 # A restored checkout at this revision that finished its dependency sync is
 # the tree the last run compiled. Fetching it, forcing it over the checkout
@@ -343,10 +289,7 @@ elif [[ -d "${SRC_DIR}/.git" ]]; then
   echo "==> Updating existing Lumen checkout"
 
   git -C "${SRC_DIR}" remote set-url origin "${LUMEN_REPO}"
-  fetch_lumen_revision "${REVISION}" || {
-    echo "Error: could not fetch ${REVISION} from ${LUMEN_REPO}." >&2
-    exit 1
-  }
+  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
 else
   if [[ -d "${SRC_DIR}" ]] &&
      [[ -n "$(find "${SRC_DIR}" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
@@ -360,10 +303,7 @@ else
   mkdir -p "${SRC_DIR}"
   git -C "${SRC_DIR}" init
   git -C "${SRC_DIR}" remote add origin "${LUMEN_REPO}"
-  fetch_lumen_revision "${REVISION}" || {
-    echo "Error: could not fetch ${REVISION} from ${LUMEN_REPO}." >&2
-    exit 1
-  }
+  git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
 fi
 
 if [[ "$(git -C "${SRC_DIR}" rev-parse HEAD 2>/dev/null)" != "${REVISION}" ]]; then

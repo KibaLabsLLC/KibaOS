@@ -7,13 +7,13 @@
 1. **Arch build root** — `ci/bootstrap-arch-root.sh` creates a pacman-native
    build environment from `pins/arch.snapshot`.
 2. **depot_tools + Lumen bootstrap** — `ci/bootstrap-chromium-src.sh` clones
-   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`) at `pins/chromium.sha` into
+   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`, default branch `main`) into
    the build tree, resolves its `DEPS` with `ci/resolve-deps.py`, and verifies
-      the patch series will apply. A checkout already at that pin that finished
-   its `DEPS` sync is reused rather than fetched and synced again, so the warm
-   tree stays the tree the last run compiled. `ci/system-tools.sh` links the
-   build root's
-   own `gn` and `ninja` packages into the checkout and has the resolver skip
+      the patch series will apply. A checkout already at that branch HEAD that
+   finished its `DEPS` sync is reused rather than fetched and synced again, so
+   the warm tree stays the tree the last run compiled. `ci/system-tools.sh`
+   links the build root's own `gn` and `ninja` packages into the checkout and
+   has the resolver skip
    Chromium's prebuilt copies of those two, so only tools pacman does not
    provide are downloaded; Chromium's prebuilt Clang/LLVM toolchain is always
    kept, because the tree's build config pins and asserts that exact clang, and
