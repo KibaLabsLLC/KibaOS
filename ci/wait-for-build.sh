@@ -52,6 +52,17 @@ read_state() {
     printf '%s %s\n' "$running" "$code"
 }
 
+# docker logs splits the container's two streams onto its own: the container's
+# stdout goes to this script's stdout, its stderr to this script's stderr. So
+# `2>/dev/null` does not hide an error from the docker command, it drops every
+# line the build itself wrote to stderr. That is where `set -x` traces, every
+# `echo >&2` and makepkg's own "a failure occurred in build()" go, and the log
+# printed without them ends at the last line written to stdout, which is always
+# the line just before the reason. Both streams are kept here.
+container_logs() {
+    docker logs "$@" 2>&1 || true
+}
+
 # The lines the container printed since the last window. The position is
 # written after the lines are printed, one second back so a line written
 # between the query and the write is still printed next time.
@@ -61,9 +72,9 @@ print_new_logs() {
         since=$(cat "$stamp") || since=''
     fi
     if [[ -n $since ]]; then
-        docker logs --since "$since" "$container" 2>/dev/null || true
+        container_logs --since "$since" "$container"
     else
-        docker logs "$container" 2>/dev/null || true
+        container_logs "$container"
     fi
     if [[ -n $stamp ]]; then
         { date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ >"$stamp" ||
@@ -97,7 +108,7 @@ if [[ $running == false && $exit_code != 0 && $exit_code != '?' ]]; then
     # read after a short pause has those lines.
     sleep "${KIBAOS_BUILD_TAIL_PAUSE:-2}"
     printf '\n===== tail of the build log =====\n'
-    docker logs --tail 60 "$container" 2>/dev/null || true
+    container_logs --tail 60 "$container"
     printf '::error::the build container exited with code %s; the failing step is in the log above\n' \
         "$exit_code"
 fi

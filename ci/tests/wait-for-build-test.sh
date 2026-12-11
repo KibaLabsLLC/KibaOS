@@ -35,7 +35,10 @@ case "${1:-}" in
     fi
     ;;
   logs)
+    # The build writes its errors to stderr, and docker logs puts those on the
+    # command's own stderr. Both have to come out of the helper.
     printf '%s\n' "${FAKE_DOCKER_LOG:-a compiled object}"
+    printf '%s\n' '==> ERROR: A failure occurred in build().' >&2
     ;;
   *)
     printf 'unexpected docker %s\n' "$*" >&2
@@ -71,6 +74,8 @@ grep -qx 'exit-code=7' "${tmp}/output" ||
   fail "the stopped container did not report its exit code"
 grep -q '^a compiled object$' <<<"${out}" ||
   fail "the container's log was not printed"
+grep -q '^==> ERROR: A failure occurred in build().$' <<<"${out}" ||
+  fail "the container's stderr was dropped from the log"
 
 # 2: the window ends while the container still runs, so the wait returns with
 # running=true after the minutes it was given
