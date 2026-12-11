@@ -2279,15 +2279,32 @@ if [[ -n ${LOCKED_NAMES[kibaos-greeter]:-} ]]; then
     "$MOUNTPOINT/etc/greetd/kibaos.toml"
 fi
 
-# The unlock screen: the disk passphrase asked for on a photograph, in the
-# greeter's type, instead of on a text console. It needs kibaos-boot from the
-# bundle, and plymouth in the initramfs ahead of `sd-encrypt` so the screen is
-# up before the question is. Without the package the question stays on the
-# console, which is how every encrypted install before it booted.
+# The unlock screen: the disk passphrase asked for over the image the live
+# system already draws, instead of on a text console. The screen is the image's
+# own plymouth theme, so the installed system needs that theme copied in and
+# plymouth's own initramfs hook ahead of `sd-encrypt`, so the screen is up
+# before the question is.
+#
+# A hook name with no hook file behind it stops mkinitcpio, and a disk with no
+# initramfs is a machine that cannot boot at all, so both halves are looked for
+# in the tree the installed system is copied from. An image without them keeps
+# the console question, which is how every encrypted install before it booted.
 BOOT_SCREEN=0
 BOOT_SCREEN_OPTIONS=''
 MKINITCPIO_ENV=()
-if (( LUKS )) && [[ -n ${LOCKED_NAMES[kibaos-boot]:-} ]]; then
+# The tree the installed system is copied from. KIBAOS_BOOT_SCREEN_ROOT exists
+# for the dry-run tests, which have no live image to read.
+BOOT_SCREEN_ROOT=${KIBAOS_BOOT_SCREEN_ROOT:-$LIVE_ROOTFS}
+BOOT_SCREEN_THEME_DIR=${BOOT_SCREEN_ROOT%/}/usr/share/plymouth/themes/kibaos
+# mkinitcpio reads hooks from these two directories and looks nowhere else.
+initcpio_hook_file() {
+  local hook=$1 root=${2:-$BOOT_SCREEN_ROOT} dir
+  for dir in usr/lib/initcpio/install etc/initcpio/install; do
+    [[ -r ${root%/}/$dir/$hook ]] && return 0
+  done
+  return 1
+}
+if (( LUKS )) && [[ -d $BOOT_SCREEN_THEME_DIR ]] && initcpio_hook_file plymouth; then
   BOOT_SCREEN=1
   BOOT_SCREEN_OPTIONS=' splash'
   # A keymap with no XKB layout beside it is read through the console, which
@@ -2301,38 +2318,44 @@ if (( LUKS )) && [[ -n ${LOCKED_NAMES[kibaos-boot]:-} ]]; then
 fi
 
 if (( LUKS )); then
-  luks_hooks='base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck'
-  (( BOOT_SCREEN )) &&
-    luks_hooks='base systemd autodetect microcode modconf kms keyboard sd-vconsole plymouth kibaos-boot block sd-encrypt filesystems fsck'
+  luks_hook_list=(base systemd autodetect microcode modconf kms keyboard sd-vconsole)
+  # plymouth comes before `block`, and so before `sd-encrypt`: the screen has to
+  # be up before the passphrase is asked for. It is added only when the image
+  # has the hook, because a name mkinitcpio cannot find stops the build.
+  (( BOOT_SCREEN )) && luks_hook_list+=(plymouth)
+  luks_hook_list+=(block sd-encrypt filesystems fsck)
+  luks_hooks="${luks_hook_list[*]}"
   if [[ $MODE == execute ]]; then
+    # Checked against the target itself, not the image it was copied from:
+    # what mkinitcpio reads is what is on the disk now.
+    for hook in "${luks_hook_list[@]}"; do
+      initcpio_hook_file "$hook" "$MOUNTPOINT" ||
+        die "the installed system has no mkinitcpio hook named '$hook', so HOOKS would not build an initramfs"
+    done
     sed -i -E "s|^HOOKS=.*|HOOKS=(${luks_hooks})|" "$MOUNTPOINT/etc/mkinitcpio.conf"
   else
     printf ' + configure mkinitcpio hooks: %s\n' "$luks_hooks"
   fi
   if (( BOOT_SCREEN )); then
     # The splash the live image shows, on the installed system. Plymouth packs
-    # the theme its config names out of the target's own tree, and the live
-    # image's copy does not follow an installation by itself, so it is copied
-    # in first. An image that carries no such theme keeps the package's own,
-    # because a theme name with no theme behind it is a boot screen that shows
-    # nothing.
-    _splash=/usr/share/plymouth/themes/kibaos
-    _splash_theme=kibaos
-    if [[ -d $_splash ]]; then
-      if [[ $MODE == execute ]]; then
-        install -d -m 0755 "$MOUNTPOINT$_splash"
-        cp -a "$_splash/." "$MOUNTPOINT$_splash/"
-      else
-        printf ' + copy %q into %q\n' "$_splash" "$MOUNTPOINT$_splash"
-      fi
+    # the theme its config names out of the target's own tree, so it is copied
+    # in first: a theme name with no theme behind it is a boot screen that
+    # shows nothing.
+    _splash=$BOOT_SCREEN_THEME_DIR
+    _splash_target=/usr/share/plymouth/themes/kibaos
+    log 'boot screen: the kibaos splash, from the live image'
+    if [[ $MODE == execute ]]; then
+      install -d -m 0755 "$MOUNTPOINT$_splash_target"
+      cp -a "$_splash/." "$MOUNTPOINT$_splash_target/"
     else
-      _splash_theme=kibaos-boot
-      log 'boot screen: this image carries no kibaos splash theme, so the installed system keeps kibaos-boot'
+      printf ' + copy %q into %q\n' "$_splash" "$MOUNTPOINT$_splash_target"
     fi
     # The theme scales itself to the screen. Plymouth's own device scale
     # would double it again on a high density panel, and soften every line.
     write_target_file /etc/plymouth/plymouthd.conf 0644 \
-      "[Daemon]\nTheme=$_splash_theme\nDeviceScale=1\n"
+      "[Daemon]\nTheme=kibaos\nDeviceScale=1\n"
+  else
+    log 'boot screen: no plymouth theme or hook in the image, so the passphrase is asked on the console'
   fi
 elif [[ $SWAP_SIZE == hibernate && -n $SWAP_FILE ]]; then
   # The systemd-based hook set the encrypted path uses already resumes from

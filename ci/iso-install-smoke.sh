@@ -345,8 +345,6 @@ done
 
 echo "==> the KibaOS packages are the versions this tree builds"
 packages=(chromiumos-ash kibaosfs kibaos-greeter kibaos-login)
-# An upgraded older release has no kibaos-boot; an encrypted install needs it.
-[[ -z $ENCRYPT ]] || packages+=(kibaos-boot)
 for pkg in "${packages[@]}"; do
   want="$pkg $(sed -n 's/^\tpkgver = //p' "$ROOT/$pkg/.SRCINFO" | head -1)-$(sed -n 's/^\tpkgrel = //p' "$ROOT/$pkg/.SRCINFO" | head -1)"
   got=$(sremote "pacman -Q $pkg" 2>/dev/null || true)
@@ -356,9 +354,12 @@ done
 
 if [[ -n $ENCRYPT ]]; then
   echo "==> the unlock screen is the one that asked"
-  sremote 'grep -Eq "^HOOKS=\(.* plymouth kibaos-boot .*sd-encrypt" /etc/mkinitcpio.conf' ||
+  sremote 'grep -Eq "^HOOKS=\(.* plymouth block sd-encrypt " /etc/mkinitcpio.conf' ||
     fail 'the initramfs hooks have no unlock screen ahead of sd-encrypt'
-  sremote 'grep -qx "Theme=kibaos-boot" /etc/plymouth/plymouthd.conf' || fail 'plymouth is not set to the KibaOS theme'
+  sremote 'test -r /usr/lib/initcpio/install/plymouth' ||
+    fail 'the hook the initramfs was built with is not in the installed system'
+  sremote 'grep -qx "Theme=kibaos" /etc/plymouth/plymouthd.conf' ||
+    fail 'plymouth is not set to the KibaOS theme'
   cmdline=$(sremote 'cat /proc/cmdline')
   [[ " $cmdline " == *" splash "* && $cmdline == *rd.luks.options=tries=0* ]] ||
     fail "the boot entry is not the unlock screen's: $cmdline"

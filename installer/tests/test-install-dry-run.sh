@@ -28,7 +28,6 @@ make_package() {
 
 make_package kibaos
 make_package chromiumos-ash
-make_package kibaos-boot
 {
   printf '%s\n' '# sha256 filename pkgname pkgver arch'
   LC_ALL=C sort -k3,3 "$TMP/packages.lock.unsorted"
@@ -233,6 +232,15 @@ if grep -Fq -- 'cryptsetup luksFormat' "$TMP/plain.out"; then
   exit 1
 fi
 
+# The boot screen the live image carries, in a fixture root: this machine has
+# no live image, and the installer reads the theme and the initramfs hook out
+# of the tree it copies the installed system from.
+export KIBAOS_BOOT_SCREEN_ROOT="$TMP/boot-screen"
+install -d "$KIBAOS_BOOT_SCREEN_ROOT/usr/share/plymouth/themes/kibaos" \
+  "$KIBAOS_BOOT_SCREEN_ROOT/usr/lib/initcpio/install"
+: >"$KIBAOS_BOOT_SCREEN_ROOT/usr/share/plymouth/themes/kibaos/kibaos.plymouth"
+: >"$KIBAOS_BOOT_SCREEN_ROOT/usr/lib/initcpio/install/plymouth"
+
 if ! "$ROOT/installer/bin/kibaos-install" "${common[@]}" --encrypt \
     --luks-passphrase-file "$TMP/luks.passphrase" >"$TMP/encrypted.out" 2>&1; then
   cat "$TMP/encrypted.out" >&2
@@ -242,16 +250,34 @@ grep -Fq -- '--typecode=2:8309' "$TMP/encrypted.out"
 grep -Fq -- 'cryptsetup luksFormat --type luks2 --batch-mode' "$TMP/encrypted.out"
 grep -Fq -- '/boot/kibaos-rollback/factory/initramfs-linux.img' "$TMP/encrypted.out"
 
-# The unlock screen. An encrypted install with kibaos-boot in the bundle asks
-# for the passphrase through plymouth, and asks again after a wrong one for as
-# long as it takes; an unencrypted one is left exactly as it was.
-grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole plymouth kibaos-boot block sd-encrypt filesystems fsck' "$TMP/encrypted.out"
+# The unlock screen. An encrypted install whose image carries the boot screen
+# asks for the passphrase through plymouth, and asks again after a wrong one
+# for as long as it takes; an unencrypted one is left exactly as it was.
+grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole plymouth block sd-encrypt filesystems fsck' "$TMP/encrypted.out"
+grep -Fq -- 'boot screen: the kibaos splash' "$TMP/encrypted.out"
 grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted.out"
 grep -Fq -- 'rd.luks.options=tries=0 root=/dev/mapper/kibaos-root rw rootflags=subvol=@ quiet splash' "$TMP/encrypted.out"
 grep -Fq -- 'keyboard: KEYMAP=us with XKBLAYOUT=us XKBMODEL=pc105+inet XKBOPTIONS=terminate:ctrl_alt_bksp' "$TMP/encrypted.out"
 refute grep -Fq -- 'use-legacy-input' "$TMP/encrypted.out"
 refute grep -Fq -- 'plymouth' "$TMP/plain.out"
 refute grep -Fq -- 'splash' "$TMP/plain.out"
+
+# A theme with no plymouth hook is the case that used to write a hook
+# mkinitcpio cannot find, which stops the initramfs build and leaves a disk
+# that cannot boot. The plan has to keep the console question instead.
+theme_only=$TMP/theme-only
+install -d "$theme_only/usr/share/plymouth/themes/kibaos"
+: >"$theme_only/usr/share/plymouth/themes/kibaos/kibaos.plymouth"
+if ! KIBAOS_BOOT_SCREEN_ROOT="$theme_only" "$ROOT/installer/bin/kibaos-install" \
+    "${common[@]}" --encrypt --luks-passphrase-file "$TMP/luks.passphrase" \
+    >"$TMP/encrypted-console.out" 2>&1; then
+  cat "$TMP/encrypted-console.out" >&2
+  exit 1
+fi
+grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck' "$TMP/encrypted-console.out"
+grep -Fq -- 'boot screen: no plymouth theme or hook in the image' "$TMP/encrypted-console.out"
+refute grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted-console.out"
+refute grep -Fq -- 'quiet splash' "$TMP/encrypted-console.out"
 
 # ---------------------------------------------------------------------------
 # Storage shape
