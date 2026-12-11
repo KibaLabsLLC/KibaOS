@@ -15,6 +15,10 @@ makedepends=('cmake' 'ninja' 'dbus' 'glib2')
 # build forbids. The daemon runs `kibavoice` as a child process.
 depends+=('kibavoice')
 optdepends=('pipewire-pulse: microphone and speaker through PipeWire')
+# The sources sit beside this file because makepkg only accepts a local source
+# at the top of the package directory: it takes the name after the last slash,
+# so 'src/audio.cpp' is looked for as 'audio.cpp' next to the PKGBUILD. The
+# prepare() below puts the files back into the tree CMakeLists.txt expects.
 source=(
   'CMakeLists.txt'
   'org.kibaos.Kiba1.xml'
