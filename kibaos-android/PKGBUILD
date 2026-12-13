@@ -2,7 +2,7 @@
 
 pkgname=kibaos-android
 pkgver=158.0.8115.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Android apps for KibaOS: the system service behind Ash's own ARC code"
 arch=('any')
 install=kibaos-android.install
@@ -28,4 +28,59 @@ source=(
   'release.gpg'
   'LICENSE'
 )
+
+package() {
+  # The service, its loop-device drop-in and the Waydroid patch hook. The
+  # unit starts this exact path, and the hook runs this exact path after an
+  # upgrade of the files it patches.
+  install -Dm755 "${srcdir}/kibaos-android" \
+    "${pkgdir}/usr/lib/kibaos-android/kibaos-android"
+  install -Dm755 "${srcdir}/kibaos-android-loop" \
+    "${pkgdir}/usr/lib/kibaos-android/kibaos-android-loop"
+  install -Dm755 "${srcdir}/kibaos-android-patch-waydroid" \
+    "${pkgdir}/usr/lib/kibaos-android/kibaos-android-patch-waydroid"
+  # The user-facing tools: one checks an APK before it is offered, the other
+  # installs it, and the desktop entry calls it by name.
+  install -Dm755 "${srcdir}/kibaos-apk-check" \
+    "${pkgdir}/usr/bin/kibaos-apk-check"
+  install -Dm755 "${srcdir}/kibaos-android-install" \
+    "${pkgdir}/usr/bin/kibaos-android-install"
+  install -Dm644 "${srcdir}/kibaos-android-install.desktop" \
+    "${pkgdir}/usr/share/applications/kibaos-android-install.desktop"
+
+  install -Dm644 "${srcdir}/kibaos-android.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-android.service"
+  # Android 17 mounts its APEX files through loop devices, and the container
+  # only sees the nodes that exist when it starts. The drop-in runs the helper
+  # before the service.
+  install -Dm644 "${srcdir}/kibaos-android-loop.conf" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-android.service.d/kibaos-android-loop.conf"
+  install -Dm644 "${srcdir}/kibaos-android-waydroid.hook" \
+    "${pkgdir}/usr/share/libalpm/hooks/kibaos-android-waydroid.hook"
+  install -Dm644 "${srcdir}/kibaos-android.sysusers" \
+    "${pkgdir}/usr/lib/sysusers.d/kibaos-android.conf"
+  install -Dm644 "${srcdir}/kibaos-android.tmpfiles" \
+    "${pkgdir}/usr/lib/tmpfiles.d/kibaos-android.conf"
+
+  # The name belongs to root on the system bus, and the service is activated by
+  # it; a machine without the file starts Android through nothing at all.
+  install -Dm644 "${srcdir}/org.kibaos.Android1.conf" \
+    "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.Android1.conf"
+  install -Dm644 "${srcdir}/org.kibaos.Android1.service" \
+    "${pkgdir}/usr/share/dbus-1/system-services/org.kibaos.Android1.service"
+
+  # What the service installs from and what it verifies with. Both paths are
+  # written into the daemon, so neither is a place of its own.
+  install -Dm644 "${srcdir}/kibaos-bridge.apk" \
+    "${pkgdir}/usr/share/kibaos-android/kibaos-bridge.apk"
+  install -Dm644 "${srcdir}/release.gpg" \
+    "${pkgdir}/usr/share/kibaos-android/release.gpg"
+  # The image list is read from /etc/kibaos-android/images.json, so a machine
+  # can pin an older one without the package fighting it back on an upgrade.
+  install -Dm644 "${srcdir}/images.json" \
+    "${pkgdir}/etc/kibaos-android/images.json"
+
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

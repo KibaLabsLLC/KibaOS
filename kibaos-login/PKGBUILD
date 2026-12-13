@@ -2,7 +2,7 @@
 
 pkgname=kibaos-login
 pkgver=0.2.0
-pkgrel=6
+pkgrel=7
 pkgdesc="PAM, greetd, and logind session integration for KibaOS"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -34,4 +34,37 @@ source=(
   'test-session-child'
   'test-greetd'
 )
+
+check() {
+  # The supervisor, the secondary-VT greeter and the config migration, driven
+  # for real inside bubblewrap. Each case binds a scratch /usr/bin, so this
+  # needs no installed system and touches none of this one.
+  ( cd "${srcdir}" && bash ./test-session-supervisor.sh )
+}
+
+package() {
+  install -Dm755 "${srcdir}/kibaos-session-control" \
+    "${pkgdir}/usr/bin/kibaos-session-control"
+  install -Dm755 "${srcdir}/kibaos-session-supervisor" \
+    "${pkgdir}/usr/bin/kibaos-session-supervisor"
+  # tuigreet's --session-wrapper and the graphical greeter's fallback both name
+  # this path, so it is a program of its own rather than a unit-only helper.
+  install -Dm755 "${srcdir}/kibaos-greetd-vt" \
+    "${pkgdir}/usr/lib/kibaos-login/kibaos-greetd-vt"
+  install -Dm644 "${srcdir}/kibaos-greetd.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-greetd.service"
+  install -Dm644 "${srcdir}/kibaos-greetd-vt@.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-greetd-vt@.service"
+  # The configuration the unit starts greetd with. `backup=` keeps a local
+  # edit through an upgrade, and the .install file migrates the one legacy
+  # command line that started the supervisor as the session itself.
+  install -Dm644 "${srcdir}/kibaos.toml" \
+    "${pkgdir}/etc/greetd/kibaos.toml"
+  # Switching to a fresh greeter on another VT is a systemd action, and without
+  # this rule the switch-user path is refused for the one user who needs it.
+  install -Dm644 "${srcdir}/49-kibaos-greeter-switch.rules" \
+    "${pkgdir}/usr/share/polkit-1/rules.d/49-kibaos-greeter-switch.rules"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

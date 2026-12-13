@@ -2,7 +2,7 @@
 
 pkgname=kibaos-greeter
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Graphical greeter for KibaOS, on the installer's design system"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -88,4 +88,118 @@ source=(
   'extract-copy.py'
   'kibaos-greeter.pot'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+# Everything the greeter imports, and every test its check step runs. Named
+# once here so the package, the check step and `tests/packaging_test.py` read
+# one list: a module added to `kibaos_greeter/` and not here is a greeter whose
+# first import fails, which is a black screen where the login screen was.
+_module=(
+  __init__.py
+  a11y.py
+  accounts.py
+  alerts.py
+  alertui.py
+  app.py
+  backlight.py
+  brand.py
+  copy.py
+  glass.py
+  glyphs.py
+  greeter.css
+  locate.py
+  network.py
+  nmlive.py
+  outlook.py
+  preferences.py
+  protocol.py
+  sessions.py
+  settings.py
+  shade.py
+  status.py
+  theme-dark-hc.css
+  theme-dark.css
+  theme-hc.css
+  theme-oled.css
+  theme.css
+  tokens.py
+  weather.py
+  weatherdraw.py
+  weatherui.py
+)
+_test=(
+  accounts_test.py
+  alerts_test.py
+  copy_test.py
+  glass_test.py
+  locate_test.py
+  network_test.py
+  outlook_test.py
+  packaging_test.py
+  preferences_test.py
+  protocol_test.py
+  runtime_test.py
+  sessions_test.py
+  settings_test.py
+  shade_test.py
+  shared_test.py
+  weather_test.py
+  test-runtime.sh
+)
+
+check() {
+  # Every source is flattened into ${srcdir}, and the suite expects the tree
+  # the package imports from: `kibaos_greeter/` beside `tests/`. Rebuild that
+  # from the same two arrays package() installs, so a module that is not in
+  # the package cannot pass the tests either.
+  local stage="${srcdir}/check-tree"
+  local name
+  rm -rf "${stage}"
+  install -d "${stage}/kibaos_greeter" "${stage}/tests" \
+    "${stage}/po" "${stage}/tools"
+  for name in "${_module[@]}"; do
+    install -m644 "${srcdir}/${name}" "${stage}/kibaos_greeter/${name}"
+  done
+  for name in "${_test[@]}"; do
+    install -m755 "${srcdir}/${name}" "${stage}/tests/${name}"
+  done
+  install -m755 "${srcdir}/kibaos-greeter" \
+    "${srcdir}/kibaos-greeter-session" "${srcdir}/run-tests.sh" \
+    "${stage}/"
+  install -m644 "${srcdir}/README.md" "${srcdir}/LICENSE" \
+    "${srcdir}/kibaos.toml.example" \
+    "${srcdir}/49-kibaos-greeter-network.rules" "${stage}/"
+  install -m644 "${srcdir}/kibaos-greeter.pot" "${stage}/po/"
+  install -m755 "${srcdir}/extract-copy.py" "${stage}/tools/"
+  ( cd "${stage}" && bash ./run-tests.sh )
+}
+
+package() {
+  install -Dm755 "${srcdir}/kibaos-greeter" \
+    "${pkgdir}/usr/bin/kibaos-greeter"
+  # greetd's command. It is not the greeter: it starts weston and hands the
+  # greeter to it, so it sits with the modules the launcher imports.
+  install -Dm755 "${srcdir}/kibaos-greeter-session" \
+    "${pkgdir}/usr/lib/kibaos-greeter/kibaos-greeter-session"
+  local name
+  for name in "${_module[@]}"; do
+    install -Dm644 "${srcdir}/${name}" \
+      "${pkgdir}/usr/lib/kibaos-greeter/kibaos_greeter/${name}"
+  done
+  # A polkit rule despite the name: it lets the greeter user join a network
+  # and nothing else, and system polkit reads rules from this directory.
+  install -Dm644 "${srcdir}/49-kibaos-greeter-network.rules" \
+    "${pkgdir}/usr/share/polkit-1/rules.d/49-kibaos-greeter-network.rules"
+  install -Dm644 "${srcdir}/kibaos.toml.example" \
+    "${pkgdir}/usr/share/kibaos-greeter/kibaos.toml.example"
+  install -Dm644 "${srcdir}/README.md" \
+    "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  # Written at run time as the greeter user: the account it last signed in,
+  # the forecast and the place. A directory that is not there fails the write
+  # silently, so the machine forgets the account and asks where it is on every
+  # start. The .install file hands both to the greeter user once it exists.
+  install -dm755 "${pkgdir}/var/lib/kibaos-greeter"
+  install -dm755 "${pkgdir}/var/cache/kibaos-greeter"
+}
+sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca' '116ac9ea9bb60a3daf77c8ad4754164db364b5ba4d90235da890a64af75aa980' '46b23803a9a267e5d930a13b9eb4f4e19e9451ff3b6a622dc0f3f11981498c58' '0afaae8547514a025f182225e648f46492aa606984362e2b65764ccbe8198c13' '5b68c7ce81302fe380820537df535fa736f537a469b14c371e2427a2c79c8f0f' '7210430187d72c1d837c33f4ec43505516ce4f094f1c4afb12e4c830f528771a' 'fb48b49dc3e9677c486c06490b1f15577319fe5b538effe85f0241cabecc7b01' 'a8e630fb2dba57d0350b1eab159ac2104bb9d7734322ae03933dfa4be5c172af' '6226a9df1a053df0a98c15454aa3571c356ad2198bf6a2c5f892f3bc1c8e09fe' 'eb1f322138a0666270d61ec2ed97902bf83d754cd5ae288b778369e3a0bdd90f' 'ace5f23e26aa0ba2ee58caf5c18f33e4e8844d63c326d8bc060fd3e1b35b5c1b' '30f934393f705bbcd5bed2c9e78cf8c65f5c7b842a7850dea3164e5070cd2ff3' 'b2a28a44b133867840640907da8e00d4ccd14242b79ee0ff35e98cc2834df957' '63485af437a3bef06be6035df73a30d15269ec3529d766fc89b89e2f5b48ba59' '3e1ece2eb6ac137823ddac20d11138c656db34d82bd3053cc27e5c417f63db98' 'ca8f23330611d11be362113a16545751b14aaa83fc4a437941f46b8ee4a10cf4' '981af7ffd585b440dbe18eb99ece6e4c6818c199d2feb40d4fa88691ef96395a' '4f8cc3c1a149d7faee34c846ba655e4557b0238ab223a6e20e5c22ccf769e0e7' '9b68b8ad9c56c8a260305e4da49426355072d9fb243a7e91f24408999b76bf91' '0f7ce406d3baa8ee421065f49c7e3d1ce0ffb0eeec6037a4ef256f55800f9f8f' 'c510aeb289e34c43635b7b4bd06b363de89e6e14c6ae5b4bb020a468f6ce2987' '60fe6098aa9f7d6a9c02627809a054aba2c59933f4e69613a4ec773a814f74d1' '0605f6dbbb95435445b8170a7df6a518e71d9a3d146570915d94d432ef4cfa32' '14c44f19beae46ef35cbc2d9f4fe374c2219d44b4043eeae31881098ae969d70' 'ab6f0f926c0937ae1b39711821b01512bacf538ff25b52f7f8ca0d48c2f3d910' '5618d927a64082f02554fffba9665dfbc7df57f3431b8f935eb3ac0b940ac7a8' '8ce93b2a18a865e183cecffb9416d10d24fc8a97bbf2bea28b1f4af927ddb0ae' '1feed1a10d8e67dc91a3a2dd3483f3cc4ace689b345d189352e3c189c61bd1a1' '3a4672ab6d8004ce5dd41ac2db7dc3268148f6b97989ee937293a22c8fb2265e' 'd63191dc5850595292f42b1a4d782061be5f9b06cfb19cc537f0cc47ef7ea74b' '9e1276557417c27a9438cc0746e3800cb7abf3bb1b51b814bb23e46f51d5ae36' '8952ef6064f4c5811f5b2344f1202f603e8ced5ac5bb9c04c7899d1977f85f9b' '92dc91dfee8105f9931cbf765eb6a3ea5efae2d87bfd340b3646e81d85db75eb' 'd470c06210ed66da344c64b68a2542e692e3510d46aab3b908174e2ab490f5ec' '2046e611e1216a255fdaf5131e872413b3ac8cc1360fb7b988fc34dbf4ac5f3b' '296c695cbcc3be14bbb9bedae2871cef262a98a8dd1d8b395749bbaa00ae1585' 'da412d86dc5333186b91c1a5953c7b81d9d1d078d8c9237a1fcbc98f9cccd319' 'a9b3ba5956c853e3a2232f404f873fe9eb18e383cc2a18cd34f57a6e8f973e30' '6f6567df373be9ee8a51452e6d7aaf11284f6e8907613778171736f164004cf7' '007d3ee77e16934985750346dcfac9ebf1d2e5ea972c1f5272752884c890ec09' '01696af76c97756a5729acb0aa633db3b8b94a39ba64328c1629d0dc1e3f34d4' 'de27fa0f55d5713de2bdc8341620ec23e55a1db436a35cb06fc77f992c2c88e4' '4faf0c296a15afa907d6f831dbdf51def79c59291ac5f50f86cdc717b7c9b120' '07d69d4cd4cc2af50176f11b7171a762e67907ff3dc69d2b6321346d5dc7cd3c' 'a4c567ab3f7ad0b026aa99da3b57f65794b0e05453d5de1d58f13c1263e61049' '2141c5e29d0f0ad1d5b07201b1fcc6f64a19e0f768744e101840b0bdb79b3fb9' '95d9705f436e3192287675846fc433437f661f8f66dd44129a02aed81e85e113' 'ee1393f6e03b342b33e25b4af1d57cb93a5626bb513d929bbdbc3675ffcc4c62' 'b86148d75d46e0385d8cb111bdbb5a6f97f2fe4e3578eaf9c4943d3a3f8b62ac' 'db3e0d520c6eaba629a8a6906cb8e4eb03053751d792a5047af770b3c06cd3fa' '5e20aeda756532122390d6b3145b5b572cc6c06a72d0ba0ebcfbcec9017e7dd5' '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f' '289624567d47b7084af8bc8ea93439fa3d19b8f6f91b4da735642700f87a6520' '6966b3a3d3d6b200e0d90574d59e8e848e4cb223854e44f4fc2de489622c84bf' 'e8681c810f20a8e39bab8e37618b4d1f7d4e71518daaedb3cd822685ba13bc3a' 'd2af4a5b26a9fb0cbea00da9846d36bb4ec1385ccff1414026d65a0b91288cd3' 'fd0481a3bf6cd56fc4d6ead5d280e72b1f8c1d3a2bbfcae5d2064923625f4d23')

@@ -2,7 +2,7 @@
 
 pkgname=kibaos-power
 pkgver=0.2.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Linux laptop power lifecycle service for KibaOS"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -21,3 +21,25 @@ source=(
   'LICENSE'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/kibaos-powerd" \
+    "${pkgdir}/usr/lib/kibaos/kibaos-powerd"
+  install -Dm755 "${srcdir}/kibaos-power-status" \
+    "${pkgdir}/usr/bin/kibaos-power-status"
+  # systemd runs what it finds here around sleep, as root.
+  install -Dm755 "${srcdir}/kibaos-power-sleep" \
+    "${pkgdir}/usr/lib/systemd/system-sleep/kibaos-power-sleep"
+  install -Dm644 "${srcdir}/kibaos-powerd.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-powerd.service"
+  install -Dm644 "${srcdir}/60-kibaos-laptop.conf" \
+    "${pkgdir}/etc/systemd/logind.conf.d/60-kibaos-laptop.conf"
+  install -Dm644 "${srcdir}/60-kibaos-backlight.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/60-kibaos-backlight.rules"
+  install -Dm644 "${srcdir}/org.kibaos.Power.conf" \
+    "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.Power.conf"
+  install -Dm644 "${srcdir}/kibaos-power.tmpfiles" \
+    "${pkgdir}/usr/lib/tmpfiles.d/kibaos-power.conf"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

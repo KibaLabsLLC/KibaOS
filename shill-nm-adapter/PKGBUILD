@@ -7,7 +7,7 @@
 
 pkgname=shill-nm-adapter
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="Shill-to-NetworkManager DBus bridge for ChromeOS Ash"
 install=shill-nm-adapter.install
 arch=('any')
@@ -32,3 +32,17 @@ source=(
     "LICENSE"
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  # The unit starts /usr/bin/shill-nm-adapter, so the single module is
+  # installed under that name. It imports nothing of its own.
+  install -Dm755 shill_nm_adapter.py "${pkgdir}/usr/bin/shill-nm-adapter"
+  install -Dm644 shill-nm-adapter.service \
+    "${pkgdir}/usr/lib/systemd/system/shill-nm-adapter.service"
+  # Only root may own org.chromium.flimflam on the system bus. Without this
+  # policy file the daemon starts and is refused the name, and Ash then has
+  # no network at all.
+  install -Dm644 org.chromium.flimflam.conf \
+    "${pkgdir}/usr/share/dbus-1/system.d/org.chromium.flimflam.conf"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

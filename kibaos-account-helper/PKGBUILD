@@ -2,7 +2,7 @@
 
 pkgname=kibaos-account-helper
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="PAM-backed local account helper for KibaOS"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -15,3 +15,21 @@ source=(
   'LICENSE'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+build() {
+  # PAM is linked, so this is a program rather than a script. There is no
+  # Makefile to drive; one file, one command, and the warnings are on because
+  # this helper handles passwords.
+  g++ -std=c++17 -O2 -Wall -Wextra \
+    -o kibaos-account-helper kibaos-account-helper.cc -lpam
+}
+
+package() {
+  install -Dm755 kibaos-account-helper \
+    "${pkgdir}/usr/bin/kibaos-account-helper"
+  # The helper opens its PAM stack by name: pam_start("kibaos", ...). A stack
+  # installed under any other name is not the one it reads, so every password
+  # check and every password change fails on a machine missing this file.
+  install -Dm644 kibaos.pam "${pkgdir}/etc/pam.d/kibaos"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

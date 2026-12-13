@@ -2,7 +2,7 @@
 
 pkgname=kibaos-system-helper
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Privileged system helper for KibaOS desktop integration"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -15,3 +15,18 @@ source=(
   'LICENSE'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/kibaos-system-helper" \
+    "${pkgdir}/usr/bin/kibaos-system-helper"
+  install -Dm644 "${srcdir}/org.kibaos.system-helper.policy" \
+    "${pkgdir}/usr/share/polkit-1/actions/org.kibaos.system-helper.policy"
+  # System polkit reads rules here, not from /etc. The multiple-sessions
+  # power actions are the ones greetd's leftover greeter session makes logind
+  # check, so this file is the difference between the power menu working and
+  # the call waiting for an agent nobody runs.
+  install -Dm644 "${srcdir}/49-kibaos-power.rules" \
+    "${pkgdir}/usr/share/polkit-1/rules.d/49-kibaos-power.rules"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

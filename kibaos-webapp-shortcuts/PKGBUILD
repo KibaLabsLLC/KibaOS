@@ -2,7 +2,7 @@
 
 pkgname=kibaos-webapp-shortcuts
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="KibaOS web session helper for browser and PWA shared sign-in"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -13,4 +13,14 @@ source=(
   'kibaos-web-session'
   'LICENSE'
 )
+
+package() {
+  # The desktop entries this helper opens web apps through were retired, and
+  # the .install file removes the ones an upgrade left behind. The helper is
+  # the only thing here.
+  install -Dm755 "${srcdir}/kibaos-web-session" \
+    "${pkgdir}/usr/bin/kibaos-web-session"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP')

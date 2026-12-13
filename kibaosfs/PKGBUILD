@@ -2,7 +2,7 @@
 
 pkgname=kibaosfs
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="The file service behind the KibaOS Files app"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -36,4 +36,43 @@ source=(
   'LICENSE'
   'kibaosfs.service'
 )
+
+# The workspace is the copy `ci/build-kibaosfs-package.sh` seeds beside the
+# PKGBUILD and names in KIBAOSFS_SRC, because makepkg's BUILDDIR moves
+# ${srcdir} somewhere else and a PKGBUILD that guesses reads an empty tree.
+_workspace() {
+  printf '%s\n' "${KIBAOSFS_SRC:-${srcdir}/kibaosfs-src}"
+}
+
+# One target directory for all three phases, so what package() installs is
+# the binary this build made rather than anything a developer left behind.
+_target() {
+  printf '%s\n' "${srcdir}/cargo-target"
+}
+
+prepare() {
+  cd "$(_workspace)"
+  CARGO_TARGET_DIR="$(_target)" cargo fetch --locked
+}
+
+build() {
+  cd "$(_workspace)"
+  CARGO_TARGET_DIR="$(_target)" cargo build --release --locked
+}
+
+check() {
+  cd "$(_workspace)"
+  CARGO_TARGET_DIR="$(_target)" cargo test --locked
+}
+
+package() {
+  install -Dm755 "$(_target)/release/kibaosfs" \
+    "${pkgdir}/usr/bin/kibaosfs"
+  # A user unit: this serves one person's own files, and the session starts it
+  # before the desktop so the Files app's first request is answered.
+  install -Dm644 "${srcdir}/kibaosfs.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaosfs.service"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP' 'SKIP')

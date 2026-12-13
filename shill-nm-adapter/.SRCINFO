@@ -1,7 +1,7 @@
 pkgbase = shill-nm-adapter
 	pkgdesc = Shill-to-NetworkManager DBus bridge for ChromeOS Ash
 	pkgver = 0.1.0
-	pkgrel = 9
+	pkgrel = 10
 	url = https://github.com/KibaLabsLLC/KibaDE
 	install = shill-nm-adapter.install
 	arch = any
@@ -19,5 +19,11 @@ pkgbase = shill-nm-adapter
 	source = shill-nm-adapter.install
 	source = org.chromium.flimflam.conf
 	source = LICENSE
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
 
 pkgname = shill-nm-adapter

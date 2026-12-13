@@ -2,7 +2,7 @@
 
 pkgname=kibaos-host-bridge
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc="BlueZ, udisks2, pacman, and MIME integration bridge for KibaOS"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -38,3 +38,35 @@ source=(
   'test_core.py'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  # Both the unit and the D-Bus activation files start these by name, so the
+  # modules are installed under the names those files ask for, not under the
+  # names the source tree keeps them under.
+  install -Dm755 kibaos_host_bridge.py \
+    "${pkgdir}/usr/bin/kibaos-host-bridge"
+  install -Dm755 kibaos_desktop_bridge.py \
+    "${pkgdir}/usr/bin/kibaos-desktop-bridge"
+  install -Dm755 kibaos_hostctl.py "${pkgdir}/usr/bin/kibaos-hostctl"
+  # Both daemons and the command line tool append this directory to sys.path
+  # themselves. The commands are installed under different names, so their
+  # own directory cannot hold the core they import.
+  install -Dm644 kibaos_host_bridge_core.py \
+    "${pkgdir}/usr/lib/kibaos-host-bridge/kibaos_host_bridge_core.py"
+  install -Dm644 kibaos-host-bridge.service \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-host-bridge.service"
+  # The root service is activated on the system bus; the per-user one is
+  # activated on the session bus. Each bus only reads its own directory, and
+  # a bridge with no file there is never started by the call that needs it.
+  install -Dm644 org.kibaos.HostBridge.service \
+    "${pkgdir}/usr/share/dbus-1/system-services/org.kibaos.HostBridge.service"
+  install -Dm644 org.kibaos.HostBridge.conf \
+    "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.HostBridge.conf"
+  install -Dm644 org.kibaos.DesktopBridge.service \
+    "${pkgdir}/usr/share/dbus-1/services/org.kibaos.DesktopBridge.service"
+  # Every mutating system method is authorized through these actions. A
+  # method whose action is not installed cannot be authorized at all.
+  install -Dm644 org.kibaos.host-bridge.policy \
+    "${pkgdir}/usr/share/polkit-1/actions/org.kibaos.host-bridge.policy"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

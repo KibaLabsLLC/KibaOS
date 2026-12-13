@@ -1,7 +1,7 @@
 pkgbase = kibaos-login
 	pkgdesc = PAM, greetd, and logind session integration for KibaOS
 	pkgver = 0.2.0
-	pkgrel = 6
+	pkgrel = 7
 	url = https://github.com/KibaLabsLLC/KibaDE
 	install = kibaos-login.install
 	arch = any
@@ -28,5 +28,17 @@ pkgbase = kibaos-login
 	source = test-session-supervisor.sh
 	source = test-session-child
 	source = test-greetd
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
 
 pkgname = kibaos-login

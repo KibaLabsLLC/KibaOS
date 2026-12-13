@@ -2,13 +2,14 @@
 
 pkgname=kibaos-hardware
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 _mbpfan_ver=2.4.0
 pkgdesc="Hardware support for KibaOS: Wi-Fi tuning, Surface laptops and Intel Macs"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaDE"
 license=('BSD-3-Clause' 'GPL-3.0-only')
 depends=('glibc' 'iw' 'mkinitcpio' 'systemd' 'tzdata')
+makedepends=('gcc' 'make')
 provides=('mbpfan')
 conflicts=('mbpfan')
 backup=('etc/mkinitcpio.conf.d/90-kibaos-hardware.conf'
@@ -27,4 +28,43 @@ source=(
   'test-wifi-country.sh'
   'LICENSE'
 )
+
+build() {
+  cd "${srcdir}/mbpfan-${_mbpfan_ver}"
+  make
+}
+
+package() {
+  cd "${srcdir}/mbpfan-${_mbpfan_ver}"
+  # This package provides mbpfan, so it is installed under the name the
+  # service starts and the configuration under the path backup= names.
+  install -Dm755 bin/mbpfan "${pkgdir}/usr/bin/mbpfan"
+  install -Dm644 mbpfan.conf "${pkgdir}/etc/mbpfan.conf"
+
+  # The country a Wi-Fi card may transmit in, from the machine's time zone.
+  # The udev rule starts it when a card appears, the dispatcher checks it
+  # again once a connection is up, and both name this path.
+  install -Dm755 "${srcdir}/kibaos-wifi-country" \
+    "${pkgdir}/usr/lib/kibaos/kibaos-wifi-country"
+  install -Dm644 "${srcdir}/kibaos-wifi-country.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-wifi-country.service"
+  install -Dm644 "${srcdir}/90-kibaos-wifi-country.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/90-kibaos-wifi-country.rules"
+  install -Dm755 "${srcdir}/90-kibaos-wifi-country.dispatcher" \
+    "${pkgdir}/etc/NetworkManager/dispatcher.d/90-kibaos-wifi-country"
+
+  install -Dm644 "${srcdir}/kibaos-mbpfan.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-mbpfan.service"
+
+  # The built-in keyboard at the disk unlock prompt. The rules live under
+  # /usr/lib/initcpio so installing this package rebuilds the initramfs, and
+  # the drop-in is what reads them from there.
+  install -Dm644 "${srcdir}/kibaos-hardware-initcpio.conf" \
+    "${pkgdir}/usr/lib/initcpio/kibaos-hardware.conf"
+  install -Dm644 "${srcdir}/90-kibaos-hardware.conf" \
+    "${pkgdir}/etc/mkinitcpio.conf.d/90-kibaos-hardware.conf"
+
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

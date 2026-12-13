@@ -2,7 +2,7 @@
 
 pkgname=kibaos
 pkgver=158.0.8115.0
-pkgrel=1
+pkgrel=2
 pkgdesc="ChromiumOS-style desktop environment for Arch Linux"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -48,4 +48,22 @@ source=(
     'kibaos-shell.desktop'
     'LICENSE'
 )
+
+package() {
+  # The launchers, under the names the desktop entries and the greeter use.
+  # `kibaos` is the command, and the session and shell entries are what a
+  # display manager starts, so all three have to be here.
+  install -Dm755 "${srcdir}/kibaos" "${pkgdir}/usr/bin/kibaos"
+  install -Dm755 "${srcdir}/kibaos-session" "${pkgdir}/usr/bin/kibaos-session"
+  install -Dm755 "${srcdir}/kibaos-shell" "${pkgdir}/usr/bin/kibaos-shell"
+  install -Dm755 "${srcdir}/kibaos-hardware-report" \
+    "${pkgdir}/usr/bin/kibaos-hardware-report"
+  install -Dm755 "${srcdir}/kibaos-audio" "${pkgdir}/usr/bin/kibaos-audio"
+  install -Dm644 "${srcdir}/kibaos.desktop" \
+    "${pkgdir}/usr/share/applications/kibaos.desktop"
+  install -Dm644 "${srcdir}/kibaos-shell.desktop" \
+    "${pkgdir}/usr/share/applications/kibaos-shell.desktop"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
