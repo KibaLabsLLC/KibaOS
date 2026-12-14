@@ -23,6 +23,7 @@ gn
 ninja
 curl
 wget
+ffmpeg
 rsync
 jq
 libisoburn
