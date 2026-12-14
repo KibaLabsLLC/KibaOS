@@ -1,0 +1,112 @@
+# A second, fast test: the installer medium itself, built without the
+# Chromium compile. It exists to put a bootable USB in the Air tonight, for the
+# parts that do not need the desktop: the UEFI ESP, EFI/BOOT/BOOTX64.EFI, the
+# nine kibaos.installer= entries, the partitioner, the ESP it creates, the
+# installed pci=nomsi and the bootloader.
+#
+# chromiumos-ash and the optdep packages that need their own build are
+# placeholders here, so the live desktop entry reports the desktop as not
+# present instead of starting one. The full image, with the real desktop, is
+# the KibaOS test image workflow, which is compiling.
+name: KibaOS test medium
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  medium:
+    name: Build installer-only medium
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Build the builder image
+        run: |
+          set -Eeuo pipefail
+          docker build -f ci/builder.Dockerfile -t kibaos-builder-test .
+
+      - name: Build the package set and the medium
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --privileged -v "$PWD:/w" -e RUN_NUM="$GITHUB_RUN_NUMBER" \
+            kibaos-builder-test /bin/bash -c '
+              set -Eeuo pipefail
+              repo=/w/.build/repo
+              mkdir -p "$repo"
+              # Every package the tree ships and this medium can build without
+              # a browser: scripts, the helper, the hardware pieces.
+              for name in kibaos-account-helper kibaos-greeter kibaos-hardware \
+                          kibaos-host-bridge kibaos-login kibaos-power \
+                          kibaos-system-helper kibaos-webapp-shortcuts \
+                          shill-nm-adapter kibaos kibaos-full; do
+                [ -d "/w/$name" ] || continue
+                echo "--- $name"
+                ( cd "/w/$name" && makepkg -f --nodeps --noconfirm --skipchecksums --skipinteg --noprepare >/dev/null 2>&1 ) ||
+                  echo "could not build $name"
+                find "/w/$name" -maxdepth 1 -name "*.pkg.tar.*" -exec cp -f {} "$repo/" \;
+              done
+              # The names this medium cannot build: the desktop binary (needs
+              # the Chromium link), and the optdep packages that build from
+              # their own trees. A placeholder keeps the release set complete
+              # so the ISO step runs; the desktop entry says so at boot.
+              work=/w/.build/stub
+              rm -rf "$work"; mkdir -p "$work"
+              for spec in chromiumos-ash 160.0.8157.0 1 any kibaos-atlas 0.1.0 1 any \
+                          kibaos-kai 0.1.0 1 any kibaos-android 0.1.0 1 any \
+                          kibaosfs 0.1.0 7 x86_64 helium-browser-bin 160.0.8157.0 1 x86_64; do
+                set -- $spec
+                name=$1 version=$2 rel=$3 arch=$4
+                [ -e "$repo/$name-"*.pkg.tar.zst ] 2>/dev/null && continue
+                printf "pkgname = %s\npkgbase = %s\npkgver = %s-%s\npkgdesc = placeholder: this package needs its own build\narch = %s\nlicense = GPL-3.0-only\nsize = 0\ndepend = glibc\n" \
+                  "$name" "$name" "$version" "$rel" "$arch" >"$work/.PKGINFO"
+                ( cd "$work" && bsdtar -cf /w/.build/stub.tar .PKGINFO )
+                zstd -q -f -10 /w/.build/stub.tar -o "$repo/$name-$version-$rel-$arch.pkg.tar.zst"
+                echo "placeholder $name"
+              done
+              cd "$repo"
+              rm -f kibaos-core.db.tar.gz kibaos-core.files.tar.gz
+              repo-add -q kibaos-core.db.tar.gz ./*.pkg.tar.zst
+              ls | wc -l
+              cd /w
+              KIBAOS_ARCH_SNAPSHOT="$(cat pins/arch.snapshot)" \
+              KIBAOS_REPO_DIR="$repo" \
+              KIBAOS_ALLOW_UNSIGNED=1 \
+              KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
+              KIBAOS_IMAGE_MODE=installer \
+              KIBAOS_LIVE_DESKTOP=0 \
+              KIBAOS_ISO_OUTPUT_DIR=/w \
+              KIBAOS_ISO_NAME="kibaos-v${RUN_NUM}-installer.iso" \
+                bash installer/build-iso.sh
+              ls -lh "/w/kibaos-v${RUN_NUM}-installer.iso"*
+            '
+
+      - name: Verify the medium structure
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libarchive-tools mtools squashfs-tools
+          bash ci/verify-iso-structure.sh "kibaos-v${GITHUB_RUN_NUMBER}-installer.iso" --full
+
+      - name: Attach the installer medium to a release here
+        if: ${{ success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          tag="medium-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" --title "KibaOS installer medium ${tag}" \
+            --notes "Installer-only medium: no desktop binary, so the live desktop entry reports it as absent. Unsigned; a machine without Secure Boot boots it." \
+            --prerelease || true
+          gh release upload "$tag" kibaos-v*-installer.iso* --clobber
