@@ -54,7 +54,7 @@ jobs:
       # ci/build-in-docker.sh defaults to the same name; GHCR needs the
       # lowercase owner. The package starts private: make it public for a
       # restore without a login to hit.
-      BUILDER_REGISTRY: ghcr.io/kibalabsllc/kibaos-builder
+      BUILDER_REGISTRY: ghcr.io/elicoftz/kibaos-builder
       # The release key every artifact is signed with and checked against.
       RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
     steps:

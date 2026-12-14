@@ -67,12 +67,15 @@ jobs:
       - name: Check the package list and the patch series
         run: bash ci/source-integrity-gate.sh
       # Lint: shell syntax, python syntax, the patch manifest, package metadata
-      # and whitespace. It was on no workflow at all: `ci/run.sh fast` was only
-      # ever run by a person, so a whitespace error or a missing patch could
-      # reach main. `fast` as a whole is not used here because its leak gate
-      # fails on the history that is already on main (237 blobs recorded before
-      # this branch, mostly `build.sh`), and re-recording that baseline is a
-      # decision about the published history, not a packaging change.
+      # and whitespace. It was on no workflow at all, so a whitespace error or a
+      # missing patch could reach main. `fast` as a whole is not used here
+      # because its leak gate fails on history that is already on main: the 235
+      # build.sh blobs it names are reachable from origin/main (1677 blobs
+      # there, the same number under --all, so no branch or local commit added
+      # them), and re-recording that baseline is a decision about the published
+      # history, not a packaging change.
+      - name: Lint
+        run: ci/run.sh lint
       - name: Lint
         run: ci/run.sh lint
       # ci/tests and the package fixtures. These are the checks that read every
