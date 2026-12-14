@@ -6,7 +6,7 @@ members = ["crates/kibaosfs-core", "crates/kibaosfs-daemon"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/KibaLabsLLC/KibaDE"
+repository = "https://github.com/KibaLabsLLC/KibaOS"
 
 [workspace.dependencies]
 anyhow = "1"

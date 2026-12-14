@@ -27,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUTPUT="${KIBAOS_AUR_OUTPUT:-}"
 REF="${KIBAOS_AUR_REF:-}"
-GITHUB=https://github.com/KibaLabsLLC/KibaDE
+GITHUB=https://github.com/KibaLabsLLC/KibaOS
 BIN_RELEASE=kibaos-core
 
 SOURCE_PACKAGES=(

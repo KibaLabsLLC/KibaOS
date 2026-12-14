@@ -42,7 +42,7 @@
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
-GH_REPO=${KIBAOS_GH_REPO:-KibaLabsLLC/KibaDE}
+GH_REPO=${KIBAOS_GH_REPO:-KibaLabsLLC/KibaOS}
 REPO_TAG=${KIBAOS_REPO_TAG:-kibaos-core}
 # The pacman repository the core OS ships from. Installed systems add
 # [kibaos-core] and sync it for updates.

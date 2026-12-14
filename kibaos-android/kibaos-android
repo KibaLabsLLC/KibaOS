@@ -1717,7 +1717,7 @@ MANIFEST = os.environ.get("KIBAOS_ANDROID_MANIFEST", "/etc/kibaos-android/images
 # kept in /var/lib; when there is one it wins.
 MANIFEST_URL = os.environ.get(
     "KIBAOS_ANDROID_MANIFEST_URL",
-    "https://github.com/KibaLabsLLC/KibaDE/releases/download/android-images/images.json")
+    "https://github.com/KibaLabsLLC/KibaOS/releases/download/android-images/images.json")
 MANIFEST_CACHE = "/var/lib/kibaos-android/images.json"
 # A fetched manifest is only used when it carries a detached OpenPGP signature
 # (images.json.sig next to it) made by a key in one of these keyrings: the

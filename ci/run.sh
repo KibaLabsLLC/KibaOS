@@ -190,7 +190,7 @@ job_hosted() {
 # container that is deliberately not pinned, and fails on anything that no
 # longer resolves, so the rebuild happens before somebody's update.
 DRIFT_IMAGE=docker.io/library/archlinux:base-devel
-HOSTED_REPO=https://github.com/KibaLabsLLC/KibaDE/releases/download/kibaos-core
+HOSTED_REPO=https://github.com/KibaLabsLLC/KibaOS/releases/download/kibaos-core
 job_drift() {
   if [[ -n ${KIBAOS_IN_CI_CONTAINER:-} ]]; then
     drift_in_container

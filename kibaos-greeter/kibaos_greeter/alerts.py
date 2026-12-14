@@ -36,7 +36,7 @@ EAS = "EAS"
 #: VTEC actions that end an event rather than continue it.
 FINISHED = ("CAN", "EXP", "UPG")
 
-AGENT = ("KibaOS-greeter (https://github.com/KibaLabsLLC/KibaDE, "
+AGENT = ("KibaOS-greeter (https://github.com/KibaLabsLLC/KibaOS, "
          "weather@kibaos.invalid)")
 
 

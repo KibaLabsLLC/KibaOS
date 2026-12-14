@@ -5,7 +5,7 @@ pkgver=0.2.0
 pkgrel=1
 pkgdesc="Gummi voice assistant daemon for the KibaDE shell (port of kAI)"
 arch=('x86_64' 'aarch64')
-url="https://github.com/KibaLabsLLC/KibaDE"
+url="https://github.com/KibaLabsLLC/KibaOS"
 # kAI is GPL-3.0-or-later; the daemon is derived from it.
 license=('GPL-3.0-or-later')
 depends=('qt6-base' 'alsa-utils' 'curl' 'systemd')

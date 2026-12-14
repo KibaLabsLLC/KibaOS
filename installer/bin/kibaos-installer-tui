@@ -2902,7 +2902,7 @@ build_failure_options() {
 #: Where the project lives, and where people are. The first is what the QR
 #: code carries; the second is short enough to read off a screen and type on
 #: a phone, which is the only reason it is not a second code.
-KIBAOS_HELP_URL=${KIBAOS_HELP_URL:-https://github.com/KibaLabsLLC/KibaDE}
+KIBAOS_HELP_URL=${KIBAOS_HELP_URL:-https://github.com/KibaLabsLLC/KibaOS}
 KIBAOS_HELP_CHAT=${KIBAOS_HELP_CHAT:-https://discord.gg/vkZ7CSMG5}
 
 #: The QR matrix, one row of ones and zeroes per line, generated once by

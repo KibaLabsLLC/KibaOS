@@ -1,6 +1,6 @@
 [Unit]
 Description=KibaOS file service
-Documentation=https://github.com/KibaLabsLLC/KibaDE
+Documentation=https://github.com/KibaLabsLLC/KibaOS
 PartOf=graphical-session.target
 After=graphical-session.target
 

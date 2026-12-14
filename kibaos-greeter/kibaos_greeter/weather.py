@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 # The NWS requires a descriptive user agent.
 AGENT = os.environ.get(
     "KIBAOS_WEATHER_AGENT",
-    "KibaOS-greeter/1.0 (https://github.com/KibaLabsLLC/KibaDE)")
+    "KibaOS-greeter/1.0 (https://github.com/KibaLabsLLC/KibaOS)")
 
 # Cache the last good response so the panel can start without a network.
 CACHE = os.environ.get(

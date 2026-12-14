@@ -5,7 +5,7 @@ pkgver=0.1.0
 pkgrel=7
 pkgdesc="The file service behind the KibaOS Files app"
 arch=('x86_64')
-url="https://github.com/KibaLabsLLC/KibaDE"
+url="https://github.com/KibaLabsLLC/KibaOS"
 license=('MIT')
 # libgit2 is linked, not vendored, and was missing here: the binary shipped
 # with a DT_NEEDED on libgit2.so.1.9 that nothing declared, so it installed

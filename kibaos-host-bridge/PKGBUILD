@@ -5,7 +5,7 @@ pkgver=0.1.0
 pkgrel=5
 pkgdesc="BlueZ, udisks2, pacman, and MIME integration bridge for KibaOS"
 arch=('any')
-url="https://github.com/KibaLabsLLC/KibaDE"
+url="https://github.com/KibaLabsLLC/KibaOS"
 license=('BSD-3-Clause')
 depends=(
   'archlinux-appstream-data'

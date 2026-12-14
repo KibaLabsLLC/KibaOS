@@ -1,6 +1,6 @@
 [Unit]
 Description=KibaOS Android service
-Documentation=https://github.com/KibaLabsLLC/KibaDE
+Documentation=https://github.com/KibaLabsLLC/KibaOS
 
 [Service]
 Type=dbus

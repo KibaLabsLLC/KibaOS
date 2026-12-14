@@ -18,7 +18,7 @@ FRESH = 24 * 3600
 # Network lookups must not hold up the login screen.
 TIMEOUT = 8.0
 
-AGENT = ("KibaOS-greeter (https://github.com/KibaLabsLLC/KibaDE, "
+AGENT = ("KibaOS-greeter (https://github.com/KibaLabsLLC/KibaOS, "
          "weather@kibaos.invalid)")
 
 

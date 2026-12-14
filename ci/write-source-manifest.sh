@@ -24,7 +24,7 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
   echo "# KibaOS Source Manifest"
   echo
   echo "- Generated UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "- KibaOS repository: https://github.com/KibaLabsLLC/KibaDE"
+  echo "- KibaOS repository: https://github.com/KibaLabsLLC/KibaOS"
   if git -C "${REPO_ROOT}" rev-parse HEAD >/dev/null 2>&1; then
     echo "- KibaOS commit: $(git -C "${REPO_ROOT}" rev-parse HEAD)"
   else

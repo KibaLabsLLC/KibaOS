@@ -11,7 +11,7 @@ pkgrel=10
 pkgdesc="Shill-to-NetworkManager DBus bridge for ChromeOS Ash"
 install=shill-nm-adapter.install
 arch=('any')
-url="https://github.com/KibaLabsLLC/KibaDE"
+url="https://github.com/KibaLabsLLC/KibaOS"
 license=('BSD-3-Clause')
 depends=(
     'dbus'

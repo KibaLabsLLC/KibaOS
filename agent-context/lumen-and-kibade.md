@@ -178,7 +178,7 @@ UI. Everything KibaDE-specific that Ash needs is delivered through the glue
 layer (`kibaos_shell_glue`, `kibaos_paths`, `kibaos_environment`) and through
 KibaOS patches, never through a browser. Release packaging for the desktop is
 handled from this repository (see `kibaos-full/` and `ci/release.sh`, which
-publishes to `KibaLabsLLC/KibaDE`).
+publishes to `KibaLabsLLC/KibaOS`).
 
 ## How KibaOS Builds It
 

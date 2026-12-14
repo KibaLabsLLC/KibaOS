@@ -23,7 +23,7 @@ ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 OLD_ISO=${1:?usage: $0 OLD_ISO [NEW_REPO_DIR] [WORKDIR]}
 NEW_REPO=${2:-}
 WORK=${3:-${TMPDIR:-/var/tmp}/kibaos-iso-upgrade-smoke}
-HOSTED=https://github.com/KibaLabsLLC/KibaDE/releases/download/kibaos-core
+HOSTED=https://github.com/KibaLabsLLC/KibaOS/releases/download/kibaos-core
 OVMF_CODE=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}
 
 fail() { echo "iso upgrade smoke: $*" >&2; exit 1; }

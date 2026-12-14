@@ -5,7 +5,7 @@ pkgver=0.2.0
 pkgrel=7
 pkgdesc="PAM, greetd, and logind session integration for KibaOS"
 arch=('any')
-url="https://github.com/KibaLabsLLC/KibaDE"
+url="https://github.com/KibaLabsLLC/KibaOS"
 license=('BSD-3-Clause')
 depends=(
   'bash'

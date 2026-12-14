@@ -2,7 +2,7 @@ pkgbase = kibaos
 	pkgdesc = ChromiumOS-style desktop environment for Arch Linux
 	pkgver = 158.0.8115.0
 	pkgrel = 2
-	url = https://github.com/KibaLabsLLC/KibaDE
+	url = https://github.com/KibaLabsLLC/KibaOS
 	arch = any
 	license = BSD-3-Clause
 	depends = chromiumos-ash>=158.0.8115.0
