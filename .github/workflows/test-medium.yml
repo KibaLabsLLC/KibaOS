@@ -35,12 +35,12 @@ jobs:
       - name: Build the builder image
         run: |
           set -Eeuo pipefail
-          # The base image is the digest the release pins: builder.Dockerfile
-          # takes it as ARCH_IMAGE and has no default, so a build without it
-          # stops at "base name should not be blank" (run 49240717985).
+          # The context is ci/, where builder.Dockerfile copies
+          # host-packages.txt from: a build with the repository root as the
+          # context stops at "host-packages.txt: not found".
           docker build -f ci/builder.Dockerfile \
             --build-arg ARCH_IMAGE=docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3 \
-            -t kibaos-builder-test .
+            -t kibaos-builder-test ci
 
       - name: Build the package set and the medium
         run: |
