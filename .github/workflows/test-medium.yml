@@ -119,7 +119,7 @@ jobs:
             KIBAOS_REPO_DIR="$repo" \
             KIBAOS_ALLOW_UNSIGNED=1 \
             # The live wl module is built for Broadcom chips that need
-            # Broadcom's own driver. This medium is for a 2011 Air, whose
+            # the vendor driver. This medium is for a 2011 Air, whose
             # BCM43224 is driven by brcmsmac, and the build needs pahole for
             # BTF, which the builder image does not carry (run 49250304603).
             KIBAOS_LIVE_WL=0 \
