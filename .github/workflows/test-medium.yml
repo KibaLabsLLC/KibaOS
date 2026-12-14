@@ -85,18 +85,21 @@ jobs:
             # Chromium link) and the optdep packages that build from their own
             # trees. A placeholder keeps the release set complete so the ISO
             # step runs; the desktop entry says so at boot.
-            for spec in chromiumos-ash 160.0.8157.0 1 any kibaos-atlas 0.1.0 1 any \
-                        kibaos-kai 0.1.0 1 any kibaos-android 0.1.0 1 any \
-                        kibaosfs 0.1.0 7 x86_64 helium-browser-bin 160.0.8157.0 1 x86_64; do
-              set -- $spec
+            stub() {
               name=$1 version=$2 rel=$3 arch=$4
-              ls "$repo/$name-"*.pkg.tar.zst >/dev/null 2>&1 && continue
+              ls "$repo/$name-"*.pkg.tar.zst >/dev/null 2>&1 && return 0
               printf "pkgname = %s\npkgbase = %s\npkgver = %s-%s\npkgdesc = placeholder: this package needs its own build\narch = %s\nlicense = GPL-3.0-only\nsize = 0\ndepend = glibc\n" \
                 "$name" "$name" "$version" "$rel" "$arch" >"$work/.PKGINFO"
               ( cd "$work" && bsdtar -cf /w/.build/stub.tar .PKGINFO )
               zstd -q -f -10 /w/.build/stub.tar -o "$repo/$name-$version-$rel-$arch.pkg.tar.zst"
               echo "placeholder $name"
-            done
+            }
+            stub chromiumos-ash 160.0.8157.0 1 any
+            stub kibaos-atlas 0.1.0 1 any
+            stub kibaos-kai 0.1.0 1 any
+            stub kibaos-android 0.1.0 1 any
+            stub kibaosfs 0.1.0 7 x86_64
+            stub helium-browser-bin 160.0.8157.0 1 x86_64
             cd "$repo"
             rm -f kibaos-core.db.tar.gz kibaos-core.files.tar.gz
             repo-add -q kibaos-core.db.tar.gz ./*.pkg.tar.zst
