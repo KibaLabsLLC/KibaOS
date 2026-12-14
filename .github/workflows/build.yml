@@ -114,7 +114,7 @@ jobs:
           rm_cmd: "rmz"
           rmz_version: "3.1.1"
       # The workspace is on the runner's root disk, which is small. The
-      # restored Chromium tree, its out tree and the chrome link are tens of
+      # Chromium tree, its out tree and the chrome link are tens of
       # gigabytes, and a disk that fills during that link stops the build with
       # no room left to write down why: the log ends at the link and the
       # container exits with makepkg's code for a failed function. /mnt is the
@@ -201,30 +201,18 @@ jobs:
       # earlier image that tag described alone rather than replacing it.
       - name: Publish the builder image
         run: docker push "${{ steps.builder.outputs.tag }}"
-      # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
-      # carried between runs through the Actions cache. Restore and save are
-      # separate, and the saves below run even when the build fails, so a
-      # failed compile still keeps its progress. The bootstrap fetches the
-      # latest Lumen HEAD over the restored checkout and ninja rebuilds only
-      # what changed. Note the repository-wide cache limit is 10 GB; anything
-      # over that is evicted, oldest first.
+      # The Chromium tree is not cached. With its out/Ash Ninja tree it is
+      # 8.8 GB, and the repository cache holds 10 GB in all, so its entry
+      # pushed out the builder image layers and the depot_tools checkout the
+      # next build needed: each dispatch wrote a new entry, and the eviction
+      # policy dropped the oldest, which was the previous run's own copy.
+      # Every build fetches the tree for the pin from scratch instead, and the
+      # run's own disk keeps it until the job ends.
       #
-      # The key names the pin, not the run. A key per run wrote a new 8.8 GB
-      # entry on every dispatch, and the space for it came from the cache the
-      # next build needed: the eviction policy drops the least recently used
-      # entry, and the run's own bootstrap entry was the oldest one there.
-      # Tied to the pin, the entry is written once per pinned tree and restored
-      # from then on, so a dispatch adds no new entry at all.
-      - name: Restore the Chromium bootstrap checkout
-        id: restore-bootstrap
-        uses: actions/cache/restore@v4
-        with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
-          restore-keys: chromium-bootstrap-x86_64-
-          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
-      # depot_tools moves on its own, so its entry is keyed on its name alone
-      # and rewritten only when a run finds none: whatever it holds is a
-      # checkout the build fast-forwards anyway.
+      # depot_tools is a few hundred MB, so it stays cached. It moves on its
+      # own, so its entry is keyed on its name alone and rewritten only when a
+      # run finds none: whatever it holds is a checkout the build fast-forwards
+      # anyway.
       - name: Restore depot_tools
         id: restore-depot-tools
         uses: actions/cache/restore@v4
@@ -240,7 +228,7 @@ jobs:
             "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
             "$KIBAOS_BUILD_DISK/depot_tools"
       # The build user takes the runner's uid, so what it writes to the cached
-      # directories stays owned by the same uid from run to run.
+      # depot_tools directory stays owned by the same uid from run to run.
       - name: Start the build in Docker
         run: |
           docker run --detach \
@@ -354,15 +342,8 @@ jobs:
             exit 1
           fi
       # Saved only when the run did not already have the entry it would write:
-      # a save that lands beside an unchanged one is another 8.8 GB the cache
-      # limit has to find room for.
-      - name: Save the Chromium bootstrap checkout
-        if: ${{ always() && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/chromium.sha') }}
-          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
+      # a save that lands beside an unchanged one is space the cache limit has
+      # to find room for.
       - name: Save depot_tools
         if: ${{ always() && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
         continue-on-error: true

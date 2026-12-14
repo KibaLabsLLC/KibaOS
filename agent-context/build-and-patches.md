@@ -36,9 +36,10 @@
    The Ash package compiles the Lumen tree via `build-chromeos-ash.sh` /
    GN into the desktop binary and resources. The compile is not cached: GN gets
    no `cc_wrapper`, so every object is compiled in the build that needs it.
-   What CI carries between runs is the Chromium checkout and depot_tools, both
-   keyed on the pin rather than on the run, so a dispatch adds no new entry and
-   the 10 GB repository cache limit holds them. The build runs in a container
+   What CI carries between runs is depot_tools alone. The Chromium checkout,
+   8.8 GB with its out tree, is not cached: it is fetched for the pin on every
+   run, because it does not fit the 10 GB repository cache limit beside the
+   builder image layers and its entries evicted one another. The build runs in a container
    the job starts detached and waits on (`ci/wait-for-build.sh`), so a job that
    is cancelled does not take the compile with it, but nothing of the compile
    survives the run.
