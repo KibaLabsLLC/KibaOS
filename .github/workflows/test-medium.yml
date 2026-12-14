@@ -26,6 +26,8 @@ jobs:
     name: Build installer-only medium
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,63 +41,78 @@ jobs:
           # host-packages.txt from: a build with the repository root as the
           # context stops at "host-packages.txt: not found".
           docker build -f ci/builder.Dockerfile \
-            --build-arg ARCH_IMAGE=docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3 \
+            --build-arg ARCH_IMAGE="$ARCH_IMAGE" \
             -t kibaos-builder-test ci
 
-      - name: Build the package set and the medium
+      - name: Build the packages as an unprivileged user
         run: |
           set -Eeuo pipefail
-          docker run --rm --privileged -v "$PWD:/w" -e RUN_NUM="$GITHUB_RUN_NUMBER" \
-            kibaos-builder-test /bin/bash -c '
+          # makepkg refuses to run as root, so the packages are built as a
+          # user that owns the workspace. This was the whole of run
+          # 49241216684: every recipe "could not build" in forty
+          # milliseconds.
+          docker run --rm --privileged -v "$PWD:/w" kibaos-builder-test /bin/bash -c '
+            set -Eeuo pipefail
+            id builder >/dev/null 2>&1 || useradd -m -u 1001 builder
+            chown -R 1001:1001 /w
+            runuser -u builder -- bash -c "
               set -Eeuo pipefail
               repo=/w/.build/repo
-              mkdir -p "$repo"
-              # Every package the tree ships and this medium can build without
-              # a browser: scripts, the helper, the hardware pieces.
+              mkdir -p \"\$repo\"
               for name in kibaos-account-helper kibaos-greeter kibaos-hardware \
                           kibaos-host-bridge kibaos-login kibaos-power \
                           kibaos-system-helper kibaos-webapp-shortcuts \
                           shill-nm-adapter kibaos kibaos-full; do
-                [ -d "/w/$name" ] || continue
-                echo "--- $name"
-                ( cd "/w/$name" && makepkg -f --nodeps --noconfirm --skipchecksums --skipinteg --noprepare >/dev/null 2>&1 ) ||
-                  echo "could not build $name"
-                find "/w/$name" -maxdepth 1 -name "*.pkg.tar.*" -exec cp -f {} "$repo/" \;
+                [ -d \"/w/\$name\" ] || continue
+                echo \"--- \$name\"
+                ( cd \"/w/\$name\" && makepkg -f --nodeps --noconfirm --skipchecksums --skipinteg --noprepare >/dev/null 2>&1 ) ||
+                  echo \"could not build \$name\"
+                find \"/w/\$name\" -maxdepth 1 -name \"*.pkg.tar.*\" -exec cp -f {} \"\$repo/\" \;
               done
-              # The names this medium cannot build: the desktop binary (needs
-              # the Chromium link), and the optdep packages that build from
-              # their own trees. A placeholder keeps the release set complete
-              # so the ISO step runs; the desktop entry says so at boot.
-              work=/w/.build/stub
-              rm -rf "$work"; mkdir -p "$work"
-              for spec in chromiumos-ash 160.0.8157.0 1 any kibaos-atlas 0.1.0 1 any \
-                          kibaos-kai 0.1.0 1 any kibaos-android 0.1.0 1 any \
-                          kibaosfs 0.1.0 7 x86_64 helium-browser-bin 160.0.8157.0 1 x86_64; do
-                set -- $spec
-                name=$1 version=$2 rel=$3 arch=$4
-                [ -e "$repo/$name-"*.pkg.tar.zst ] 2>/dev/null && continue
-                printf "pkgname = %s\npkgbase = %s\npkgver = %s-%s\npkgdesc = placeholder: this package needs its own build\narch = %s\nlicense = GPL-3.0-only\nsize = 0\ndepend = glibc\n" \
-                  "$name" "$name" "$version" "$rel" "$arch" >"$work/.PKGINFO"
-                ( cd "$work" && bsdtar -cf /w/.build/stub.tar .PKGINFO )
-                zstd -q -f -10 /w/.build/stub.tar -o "$repo/$name-$version-$rel-$arch.pkg.tar.zst"
-                echo "placeholder $name"
-              done
-              cd "$repo"
-              rm -f kibaos-core.db.tar.gz kibaos-core.files.tar.gz
-              repo-add -q kibaos-core.db.tar.gz ./*.pkg.tar.zst
-              ls | wc -l
-              cd /w
-              KIBAOS_ARCH_SNAPSHOT="$(cat pins/arch.snapshot)" \
-              KIBAOS_REPO_DIR="$repo" \
-              KIBAOS_ALLOW_UNSIGNED=1 \
-              KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
-              KIBAOS_IMAGE_MODE=installer \
-              KIBAOS_LIVE_DESKTOP=0 \
-              KIBAOS_ISO_OUTPUT_DIR=/w \
-              KIBAOS_ISO_NAME="kibaos-v${RUN_NUM}-installer.iso" \
-                bash installer/build-iso.sh
-              ls -lh "/w/kibaos-v${RUN_NUM}-installer.iso"*
-            '
+              ls \"\$repo\" | wc -l
+            "
+          '
+
+      - name: Build the medium as root
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --privileged -v "$PWD:/w" -e RUN_NUM="$GITHUB_RUN_NUMBER" kibaos-builder-test /bin/bash -c '
+            set -Eeuo pipefail
+            repo=/w/.build/repo
+            work=/w/.build/stub
+            rm -rf "$work"; mkdir -p "$work"
+            # The names this medium cannot build: the desktop binary (needs the
+            # Chromium link) and the optdep packages that build from their own
+            # trees. A placeholder keeps the release set complete so the ISO
+            # step runs; the desktop entry says so at boot.
+            for spec in chromiumos-ash 160.0.8157.0 1 any kibaos-atlas 0.1.0 1 any \
+                        kibaos-kai 0.1.0 1 any kibaos-android 0.1.0 1 any \
+                        kibaosfs 0.1.0 7 x86_64 helium-browser-bin 160.0.8157.0 1 x86_64; do
+              set -- $spec
+              name=$1 version=$2 rel=$3 arch=$4
+              ls "$repo/$name-"*.pkg.tar.zst >/dev/null 2>&1 && continue
+              printf "pkgname = %s\npkgbase = %s\npkgver = %s-%s\npkgdesc = placeholder: this package needs its own build\narch = %s\nlicense = GPL-3.0-only\nsize = 0\ndepend = glibc\n" \
+                "$name" "$name" "$version" "$rel" "$arch" >"$work/.PKGINFO"
+              ( cd "$work" && bsdtar -cf /w/.build/stub.tar .PKGINFO )
+              zstd -q -f -10 /w/.build/stub.tar -o "$repo/$name-$version-$rel-$arch.pkg.tar.zst"
+              echo "placeholder $name"
+            done
+            cd "$repo"
+            rm -f kibaos-core.db.tar.gz kibaos-core.files.tar.gz
+            repo-add -q kibaos-core.db.tar.gz ./*.pkg.tar.zst
+            echo "packages in the repository: $(ls | wc -l)"
+            cd /w
+            KIBAOS_ARCH_SNAPSHOT="$(cat pins/arch.snapshot)" \
+            KIBAOS_REPO_DIR="$repo" \
+            KIBAOS_ALLOW_UNSIGNED=1 \
+            KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
+            KIBAOS_IMAGE_MODE=installer \
+            KIBAOS_LIVE_DESKTOP=0 \
+            KIBAOS_ISO_OUTPUT_DIR=/w \
+            KIBAOS_ISO_NAME="kibaos-v${RUN_NUM}-installer.iso" \
+              bash installer/build-iso.sh
+            ls -lh "/w/kibaos-v${RUN_NUM}-installer.iso"*
+          '
 
       - name: Verify the medium structure
         run: |
