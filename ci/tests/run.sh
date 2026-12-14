@@ -41,6 +41,34 @@ if [[ ${#tests[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# A narrowed run, for a job that is responsible for a subset of this tree and
+# cannot yet take the whole directory. Space-separated shell patterns, matched
+# against the fixture name: the push gate runs the packaging fixtures, whose
+# subject is the recipes, while the rest stay on the hand-run `ci/run.sh
+# fixtures` until they are green on a runner. An unset or empty value runs
+# everything, which is what every local and full run does.
+if [[ -n ${KIBAOS_TESTS:-} ]]; then
+  read -r -a patterns <<<"${KIBAOS_TESTS}"
+  selected=()
+  for test in "${tests[@]}"; do
+    name=$(basename "$test")
+    for pattern in "${patterns[@]}"; do
+      # shellcheck disable=SC2053 # a pattern from the caller, by design
+      if [[ $name == $pattern ]]; then
+        selected+=("$test")
+        break
+      fi
+    done
+  done
+  (( ${#selected[@]} > 0 )) || {
+    echo "run: KIBAOS_TESTS=${KIBAOS_TESTS} matched no fixture" >&2
+    exit 1
+  }
+  tests=("${selected[@]}")
+  printf 'run: KIBAOS_TESTS=%s selected %s of the fixtures\n' \
+    "${KIBAOS_TESTS}" "${#tests[@]}"
+fi
+
 failed=()
 started=$(date +%s)
 for test in "${tests[@]}"; do

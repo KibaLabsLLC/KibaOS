@@ -1,0 +1,618 @@
+# A test build only: an unsigned image attached to a release in this
+# repository, and nothing else. It never reaches SourceForge, the kibaos-core
+# feed, the installed-system update path or last-iso-build-number, and it has no
+# signing step because an unsigned image has nothing to sign with.
+name: KibaOS test image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:  test_iso:
+    name: Build unsigned test x86_64 ISO
+    # This is a GitHub-hosted ubuntu-latest: four vCPUs, 16 GB of memory and
+    # one 145 GB disk that /mnt sits on as well, so "the runner's scratch
+    # disk" below is the same disk as the workspace. The compile of about
+    # 20,700 targets takes three to four hours here, which is the whole reason
+    # the windows below are bounded as tightly as they are. To compile on a
+    # bigger machine, change this one line to that runner's label: every other
+    # job already runs on blacksmith-4vcpu-ubuntu-2404, and a label no runner
+    # in Settings -> Actions -> Runners answers leaves the job queued forever
+    # instead of failing, so it is not changed here on a guess.
+    runs-on: ubuntu-latest
+    # Six hours is also the longest a GitHub-hosted runner allows a job, so
+    # this is the whole budget rather than a limit to raise: the build step
+    # below is bounded under it, so the save steps after it keep the time
+    # they need instead of being cut off.
+    timeout-minutes: 360
+    # The builder image is published to GHCR, which needs the job's own
+    # packages: write; nothing else here is written outside the repository.
+    permissions:
+      contents: read
+      packages: write
+    # A newer dispatch on the same branch supersedes a build still running.
+    # Only the build is cancelled: an older run's publish jobs are never cut
+    # off halfway through an upload.
+    concurrency:
+      group: build-x86_64-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      # By digest, so a new upload under the same tag cannot change what builds.
+      ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
+      # ARCH_IMAGE with ci/host-packages.txt preinstalled (ci/builder.Dockerfile).
+      BUILDER_IMAGE: kibaos-builder:ci
+      # Where that image is published under its digest tag, so a local
+      # ci/build-in-docker.sh restores it instead of rebuilding the toolchain.
+      # ci/build-in-docker.sh defaults to the same name; GHCR needs the
+      # lowercase owner. The package starts private: make it public for a
+      # restore without a login to hit.
+      BUILDER_REGISTRY: ghcr.io/kibalabsllc/kibaos-builder
+      # The release key every artifact is signed with and checked against.
+      RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      # The release key is read from two names, and neither is assumed: the
+      # repository carries OTA_SIGNING_KEY, the name the key had while the
+      # kibaos-core repository was an OTA feed, and KIBAOS_RELEASE_SIGNING_KEY
+      # is the name this workflow documents. A run given neither is not
+      # stopped here: the compile is what the next dispatch needs to reach, and
+      # the chromiumos-ash build artifact is kept whatever happens below. What
+      # it is told here is that no key means no signature, so the ISO cannot
+      # be published, and that is said in a minute instead of after four hours
+      # of compiling. A key that is set but is not the key in
+      # pins/kibaos-release.gpg does stop the run here: every artifact it
+      # would make is one no installed system and no publish job accepts, so
+      # the compile would be spent to sign with a key nothing verifies.
+      - name: Free disk space
+        continue-on-error: true
+        uses: endersonmenezes/free-disk-space@v3
+        with:
+          remove_android: true
+          remove_dotnet: true
+          remove_haskell: true
+          remove_tool_cache: true
+          remove_swap: true
+          remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox postgresql* temurin-* *llvm* mysql* dotnet-sdk-*"
+          remove_packages_one_command: true
+          remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell"
+          rm_cmd: "rmz"
+          rmz_version: "3.1.1"
+      # The workspace is on the runner's root disk, which is small. The
+      # restored Chromium tree, its out tree and the chrome link are tens of
+      # gigabytes, and a disk that fills during that link stops the build with
+      # no room left to write down why: the log ends at the link and the
+      # container exits with makepkg's code for a failed function. /mnt is the
+      # runner's large scratch disk, so the build work goes there.
+      - name: Prepare the build disk
+        run: |
+          set -Eeuo pipefail
+          base=/mnt/kibaos-build
+          if sudo mkdir -p "$base" && sudo chown "$(id -u):$(id -g)" "$base"; then
+            # The image ships Docker images this job never uses, and Docker
+            # keeps them on the same small root disk as everything else.
+            docker image prune -af >/dev/null 2>&1 || true
+            # Chromium's final link is the largest memory step in the build,
+            # and this image runs without swap. A swap file turns an
+            # out-of-memory kill during the link into a slower link.
+            if sudo fallocate -l 8G /mnt/kibaos-swap &&
+               sudo chmod 600 /mnt/kibaos-swap &&
+               sudo mkswap /mnt/kibaos-swap >/dev/null &&
+               sudo swapon /mnt/kibaos-swap; then
+              echo 'swap: 8G on /mnt'
+            else
+              echo 'swap: none'
+            fi
+          else
+            base="$PWD/.build"
+            mkdir -p "$base"
+          fi
+          printf 'KIBAOS_BUILD_DISK=%s\n' "$base" >> "$GITHUB_ENV"
+          echo "build disk: $base"
+          df -h "$base" "$PWD" || true
+          free -h || true
+      - name: Set up the Docker builder
+        uses: docker/setup-buildx-action@v3
+      # The published tag comes from the script instead of a second copy of
+      # the hash in this file, so the name pushed here is the one a local
+      # ci/build-in-docker.sh restores by, and a changed input gives the same
+      # new tag in both places.
+      - name: Name the builder image
+        id: builder
+        run: |
+          tag=$(KIBAOS_ARCH_IMAGE="$ARCH_IMAGE" \
+            KIBAOS_BUILDER_REGISTRY="$BUILDER_REGISTRY" \
+            ci/build-in-docker.sh --print-tag)
+          # A tag without the registry resolves to Docker Hub, where this
+          # token has no scope: that is where the first run went, asking
+          # library/kibaos-builder for access it did not have.
+          [[ $tag == "$BUILDER_REGISTRY":* ]] || {
+            printf '::error::%s is not a %s reference\n' "$tag" "$BUILDER_REGISTRY"
+            exit 1
+          }
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      # Logged in before the build, because the cache below is read from and
+      # written to the same private registry as the image.
+      - name: Log in to the container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The build runs every time, as it has to for the Dockerfile to be
+      # exercised, but it does not start from nothing: the cache for these
+      # inputs is restored from GHCR under the "<digest>-cache" tag beside the
+      # image. A run whose inputs have not changed matches every layer there,
+      # and a changed input finds no cache for its new tag and starts from the
+      # base image. Both names are attached, so the run below keeps using
+      # BUILDER_IMAGE.
+      #
+      # The layers are not also exported to the Actions cache. That store is
+      # repository-wide and limited to 10 GB, and the Chromium bootstrap
+      # checkout below is a single 8.4 GB entry in it: a second copy of these
+      # layers, written on every call of this step, is what the eviction policy
+      # would take the bootstrap entry for, and the run that lost it then
+      # bootstraps the whole tree from the network. The registry cache already
+      # makes a repeat build cheap, so nothing is given up by leaving it out.
+      - name: Build the builder image
+        uses: docker/build-push-action@v6
+        with:
+          context: ci
+          file: ci/builder.Dockerfile
+          build-args: ARCH_IMAGE=${{ env.ARCH_IMAGE }}
+          tags: |
+            ${{ env.BUILDER_IMAGE }}
+            ${{ steps.builder.outputs.tag }}
+          load: true
+          cache-from: |
+            type=registry,ref=${{ steps.builder.outputs.tag }}-cache
+          cache-to: |
+            type=registry,ref=${{ steps.builder.outputs.tag }}-cache,mode=max
+      # Published after the build, so a run whose build failed leaves the
+      # earlier image that tag described alone rather than replacing it.
+      #
+      # A push this token cannot make is not a failed build: the image is on
+      # this machine already, and the run below uses it from there. Only the
+      # next dispatch, on another machine, finds nothing to restore.
+      - name: Publish the builder image
+        continue-on-error: true
+        run: docker push "${{ steps.builder.outputs.tag }}"
+      # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
+      # carried between runs through the Actions cache. Restore and save are
+      # separate, and the saves below run even when the build fails, so a
+      # failed compile still keeps its progress. The bootstrap checks the
+      # restored checkout out at pins/lumen.sha, and reuses it when it is
+      # already there with a finished DEPS sync, so ninja rebuilds only what
+      # changed. Note the repository-wide cache limit is 10 GB; anything over
+      # that is evicted, oldest first.
+      #
+      # The key names the Lumen pin (`pins/lumen.sha`, which stays) and nothing
+      # else. A key per run wrote a new 8.8 GB entry on every dispatch, and
+      # the space for it came from the cache the next build needed: the
+      # eviction policy drops the least recently used entry, and the run's own
+      # bootstrap entry was the oldest one there. Tied to the pin, the entry is
+      # written once per pinned tree and restored from then on, so a dispatch
+      # adds no new entry at all.
+      #
+      # A restore that fails is not a failed build: the checkout is a cache, and
+      # the bootstrap clones what is missing. Failing here would stop a run in
+      # its third minute that would otherwise have bootstrapped the tree itself.
+      #
+      # The pin has to be there for the key below. hashFiles returns an empty
+      # string for a file that is not there, and "chromium-bootstrap-x86_64-"
+      # is then both the key and the restore-keys prefix: every run restores
+      # that one entry and saves under it, which is the entry-per-run this key
+      # exists to prevent. The Chromium pins (pins/chromium.sha,
+      # pins/chromium.version and pins/chromium.provenance) are gone and are
+      # named nowhere here; pins/lumen.sha names the Lumen tree, and the
+      # bootstrap reads it for the revision it checks out.
+      #
+      # Without it the build still runs: the bootstrap follows the Lumen branch
+      # HEAD, which no file names, so there is no key for the tree it
+      # compiles. Then the cache is left alone for this run rather than
+      # written under the prefix, and the run says so.
+      - name: Check the Lumen pin the cache entry is named by
+        id: lumen-pin
+        run: |
+          if [ -s pins/lumen.sha ]; then
+            printf 'have-pin=true\n' >>"$GITHUB_OUTPUT"
+            printf 'Lumen pin: %s\n' "$(cat pins/lumen.sha)"
+            exit 0
+          fi
+          printf 'have-pin=false\n' >>"$GITHUB_OUTPUT"
+          echo "::warning::pins/lumen.sha is missing. The bootstrap follows the Lumen branch HEAD, and no pin names the tree it compiles, so this run neither restores nor saves the cached checkout: a key without the pin is the restore-keys prefix, and an entry written under it is one every later run restores whatever it compiles."
+      - name: Restore the Chromium bootstrap checkout
+        id: restore-bootstrap
+        if: ${{ steps.lumen-pin.outputs['have-pin'] == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}
+          restore-keys: chromium-bootstrap-x86_64-
+          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
+      # depot_tools moves on its own, so its entry is keyed on its name alone
+      # and rewritten only when a run finds none: whatever it holds is a
+      # checkout the build fast-forwards anyway. It is a cache as well:
+      # build-kibaos.sh clones depot_tools when the directory is not a checkout.
+      - name: Restore depot_tools
+        id: restore-depot-tools
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: depot-tools-x86_64-v1
+          restore-keys: depot-tools-x86_64-
+          path: ${{ env.KIBAOS_BUILD_DISK }}/depot_tools
+      - name: Hand the build directories to the runner user
+        run: |
+          mkdir -p "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
+            "$KIBAOS_BUILD_DISK/depot_tools"
+          sudo chown "$(id -u):$(id -g)" "$KIBAOS_BUILD_DISK" \
+            "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
+            "$KIBAOS_BUILD_DISK/depot_tools"
+      # The build user takes the runner's uid, so what it writes to the cached
+      # directories stays owned by the same uid from run to run.
+      #
+      # KIBAOS_SKIP_ISO: build-kibaos.sh builds the packages and the
+      # kibaos-core repository, and then makes an ISO of its own from a grub
+      # profile it stages itself (build-kibaos.sh:1266-1502). That image has a
+      # grub menu, no systemd-boot loader, no Apple ESP path and no live
+      # desktop, so it cannot pass ci/verify-iso-structure.sh and is not the
+      # medium this workflow publishes. installer/build-iso.sh writes that one,
+      # from the repository this container leaves behind, in the step below.
+      # Exactly one ISO builder runs, and it is the gated one.
+      #
+      # The stamp is what tells that step whether the chrome on the disk was
+      # linked by this run or is left over in the restored checkout: a restored
+      # tree carries an out/Ash/chrome from whichever run built it, and
+      # packaging that one would publish an older desktop as a new ISO.
+      - name: Start the build in Docker
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$KIBAOS_BUILD_DISK/build-started-at"
+          docker run --detach \
+            --name kibaos-build \
+            --privileged \
+            -v "$PWD:/w" \
+            -v "$KIBAOS_BUILD_DISK:/w/.build" \
+            -e RUN_NUM="$GITHUB_RUN_NUMBER" \
+            -e KIBA_ARCH="x86_64" \
+            -e KIBAOS_SKIP_ISO=1 \
+            -e HOST_UID="$(id -u)" \
+            "$BUILDER_IMAGE" \
+            /bin/bash -c 'useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && exec bash /w/build-kibaos.sh'
+          docker ps --filter 'name=^kibaos-build$' \
+            --format 'build container: {{.ID}} {{.Status}}'
+      # A foreground step would hold the job for the whole compile, and a job
+      # cancelled or forced to stop there takes the compile with it. Detached,
+      # the build keeps compiling while the job waits here and its log is
+      # printed as it goes.
+      #
+      # The window is bounded under the job's six hours, which leaves the
+      # steps with if: always() five minutes to run. The build is never
+      # stopped from here: one still compiling when the window ends has no
+      # ISO to collect on this run, and the container it runs in goes away
+      # with the runner.
+      - name: Wait for the build
+        id: build-wait
+        timeout-minutes: 350
+        run: bash ci/wait-for-build.sh kibaos-build 340
+      # The compile is the long part, and the ISO step after it can fail for
+      # its own reasons. The built chrome and, when the package step got that
+      # far, the package are published on their own artifact, so a failed ISO
+      # collection does not take the browser binary with it.
+      - name: Upload the Chromium build
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromiumos-ash-build
+          path: |
+            ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap/src/out/Ash/chrome
+            ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap/src/out/Ash/chrome_sandbox
+            ${{ env.KIBAOS_BUILD_DISK }}/current-package/pkgdest/chromiumos-ash-*.pkg.tar.*
+          if-no-files-found: warn
+          retention-days: 7
+      # The windowed log above prints what the container wrote, but a killed
+      # process loses the block still in its buffer, and that block holds the
+      # reason the build stopped: the log then ends at the LINK line and the
+      # only verdict left is an exit code. On failure, the exit code, the end
+      # of the container log and the machine's disk and memory state go into
+      # the run's summary, which is readable without the job log.
+      - name: Record how the build ended
+        if: ${{ always() }}
+        run: |
+          set -Eeuo pipefail
+          code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-build 2>/dev/null || echo '?')
+          tail_log="${RUNNER_TEMP:-/tmp}/kibaos-build-tail.log"
+          docker logs --tail 120 kibaos-build >"$tail_log" 2>&1 || true
+          {
+            printf '### The build container ended with exit code %s\n\n' "$code"
+            printf '```\n'
+            tail -n 120 "$tail_log" || true
+            printf '```\n\n### Build disk and memory\n\n```\n'
+            df -h "$KIBAOS_BUILD_DISK" "$PWD" || true
+            free -h || true
+            printf '```\n\n### Kernel messages about memory, the link or free space\n\n```\n'
+            sudo dmesg 2>/dev/null | grep -Ei 'oom|killed process|out of memory|no space left' | tail -n 20 || true
+            printf '```\n'
+          } >>"$GITHUB_STEP_SUMMARY"
+      # Saved here, before the image is made: the checkout and depot_tools are
+      # final once the build container has stopped, and the image step below
+      # changes neither of them but can hold the job for half an hour. A save
+      # that lands after it competes with that window, and the run that loses
+      # it re-downloads the tree next time.
+      #
+      # Saved only when the run did not already have the entry it would write:
+      # a save that lands beside an unchanged one is another 8.8 GB the cache
+      # limit has to find room for.
+      - name: Save the Chromium bootstrap checkout
+        if: ${{ always() && steps.lumen-pin.outputs['have-pin'] == 'true' && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}
+          path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
+      - name: Save depot_tools
+        if: ${{ always() && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: depot-tools-x86_64-v1
+          path: ${{ env.KIBAOS_BUILD_DISK }}/depot_tools
+      # The ISO, from the repository the build container left behind.
+      #
+      # installer/build-iso.sh is the only ISO builder this workflow runs. It
+      # stages installer/archiso, names the medium through KIBAOS_ISO_NAME, and
+      # writes the UEFI medium the checks below and every released image
+      # describe: a systemd-boot loader in an EFI system partition that Apple
+      # firmware starts, the kibaos.installer= entries beside it, and the live
+      # desktop in the squashfs. build-kibaos.sh's own grub image is not made
+      # (KIBAOS_SKIP_ISO=1 above), because it carries none of that and cannot
+      # pass ci/verify-iso-structure.sh.
+      #
+      # It is built from the packages the container promoted into
+      # .build/private-repo, and signed while it is made: the repository key
+      # is the build's own key, written by build-kibaos.sh into
+      # .build/kibaos-release.gpg, and every package signature is checked
+      # against it before the desktop is installed into the image. The release
+      # key signs the finished image afterwards, in the step below.
+      #
+      # This step runs whether or not the container succeeded:
+      #
+      #   * it succeeded: the packages and the repository are on the disk, so
+      #     only the image is left to build;
+      #   * it stopped after the compile, once chrome was linked: the
+      #     chromiumos-ash package and the repository are built here first,
+      #     with KIBAOS_SKIP_CHROMIUM_BUILD=1, and the image follows. That
+      #     compile is not redone;
+      #   * it stopped before chrome: there is nothing to package, and this
+      #     step says so instead of staging an image nobody built.
+      #
+      # "Produced no chrome" includes "found an older one": the checkout is
+      # restored from the cache, so out/Ash/chrome usually exists before this
+      # run starts, and it is the chrome of whichever run built it then. Only a
+      # chrome newer than the stamp written when the build container started is
+      # this run's, and only that one may be packaged into a new ISO.
+      - name: Make the ISO from the built repository
+        id: build-iso
+        if: ${{ always() && steps['build-wait'].outputs['running'] == 'false' }}
+        timeout-minutes: 150
+        run: |
+          set -Eeuo pipefail
+          out="$KIBAOS_BUILD_DISK/chromium-bootstrap/src/out/Ash"
+          started="$KIBAOS_BUILD_DISK/build-started-at"
+          if [ ! -x "$out/chrome" ] || [ ! -x "$out/chrome_sandbox" ]; then
+            echo "::error::the build stopped before Lumen produced chrome; there is no finished build to make an ISO from"
+            exit 1
+          fi
+          if [ ! -f "$started" ] || [ ! "$out/chrome" -nt "$started" ]; then
+            echo "::error::the chrome at $out/chrome was not linked by this run, only left in the restored checkout; packaging it would publish an older desktop as this build's ISO. The compile has to reach LINK ./chrome in this run first."
+            exit 1
+          fi
+          # A container that stopped with a code has built the compile, not
+          # necessarily the package. The same entry point then runs before the
+          # image, in the same container: KIBAOS_SKIP_CHROMIUM_BUILD=1 packs
+          # out/Ash/chrome as it is, and KIBAOS_SKIP_ISO=1 stops it at the
+          # signed repository the image is installed from. One container, one
+          # window, and one verdict, because both halves are what the image
+          # needs and only the second one writes it.
+          code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-build 2>/dev/null || echo '?')
+          packaging=()
+          iso_cmd='exec bash /w/installer/build-iso.sh'
+          if [ "$code" != 0 ]; then
+            echo "the build container ended with exit code ${code}; finishing the package and the repository before the image"
+            packaging=(-e KIBAOS_SKIP_CHROMIUM_BUILD=1 -e KIBAOS_SKIP_ISO=1)
+            iso_cmd='useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && bash /w/build-kibaos.sh && exec bash /w/installer/build-iso.sh'
+          fi
+          repo="$KIBAOS_BUILD_DISK/private-repo"
+          if [ ! -d "$repo" ]; then
+            echo "::error::the build produced no package repository at $repo, so there is nothing to install the image from"
+            exit 1
+          fi
+          # The fingerprint is read from the key itself, never typed: it is the
+          # build's own key, made inside the container, and the one every
+          # package signature in that repository was made with.
+          if ! command -v gpg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -q --no-install-recommends gnupg
+          fi
+          keyring="$KIBAOS_BUILD_DISK/kibaos-release.gpg"
+          if [ ! -s "$keyring" ]; then
+            echo "::error::the build left no repository key at $keyring; the image would embed a key nothing signed"
+            exit 1
+          fi
+          # || true, because an unreadable key is the case the message below
+          # is for, and set -e would stop on the pipeline first.
+          fingerprint=$(gpg --batch --with-colons --show-keys "$keyring" 2>/dev/null |
+            awk -F: '$1 == "fpr" {print $10; exit}' || true)
+          if [ -z "$fingerprint" ]; then
+            echo "::error::could not read a fingerprint from $keyring"
+            exit 1
+          fi
+          # The desktop on this medium is counted twice: once inside the
+          # squashfs and once as the package files the squashfs beside it
+          # installs the desktop from. 4 GiB is build-iso.sh's default for a
+          # medium without it, and a live desktop image is larger than that.
+          # KIBAOS_LIVE_DESKTOP=0 builds the medium without the desktop and
+          # fits the default; this ceiling is what stops a runaway image from
+          # filling the runner's disk instead.
+          docker rm -f kibaos-iso >/dev/null 2>&1 || true
+          docker run --detach \
+            --name kibaos-iso \
+            --privileged \
+            -v "$PWD:/w" \
+            -v "$KIBAOS_BUILD_DISK:/w/.build" \
+            "${packaging[@]}" \
+            -e RUN_NUM="$GITHUB_RUN_NUMBER" \
+            -e KIBA_ARCH="x86_64" \
+            -e HOST_UID="$(id -u)" \
+            -e KIBAOS_IMAGE_MODE=installer \
+            -e KIBAOS_ISO_OUTPUT_DIR=/w \
+            -e "KIBAOS_ISO_NAME=kibaos-v${GITHUB_RUN_NUMBER}.iso" \
+            -e KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
+            -e KIBAOS_REPO_DIR=/w/.build/private-repo \
+            -e KIBAOS_ALLOW_UNSIGNED=1 \
+            -e KIBAOS_MAX_ISO_BYTES=8589934592 \
+            "$BUILDER_IMAGE" \
+            /bin/bash -c "$iso_cmd"
+          # A stamp of its own: the first wait already moved the shared one
+          # past the start of this container, and its log would not be printed.
+          KIBAOS_BUILD_LOG_STAMP="${RUNNER_TEMP:-/tmp}/kibaos-iso-log-stamp" \
+            bash ci/wait-for-build.sh kibaos-iso 140
+          # The wait step above only reports; this step's own verdict comes
+          # from the container, so an image that failed is named here instead
+          # of surfacing as an empty dist/ in Collect ISO.
+          running=$(docker inspect -f '{{.State.Running}}' kibaos-iso 2>/dev/null || echo true)
+          code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-iso 2>/dev/null || echo '?')
+          if [ "$running" != false ] || [ "$code" != 0 ]; then
+            echo "::error::the ISO container did not finish: running=$running exit-code=$code"
+            exit 1
+          fi
+          iso="kibaos-v${GITHUB_RUN_NUMBER}.iso"
+          if [ ! -s "$iso" ]; then
+            echo "::error::installer/build-iso.sh finished but wrote no $iso"
+            ls -lh "$KIBAOS_BUILD_DISK"/iso-work/output/*.iso 2>/dev/null || true
+            exit 1
+          fi
+          ls -lh "$iso" "$iso".*
+      - name: Collect ISO
+        run: |
+          # The build work is on the runner's scratch disk and already the
+          # runner's; only what lands in the workspace is walked here.
+          #
+          # -h, because makepkg puts each local source into its build tree as
+          # a symlink to the path it had inside the container (/w/...). On the
+          # runner those targets do not exist, and a chown that dereferences
+          # them fails on every one with "cannot dereference". The link itself
+          # is what has to change hands here.
+          sudo find . -path ./.build -prune -o \
+            -exec chown -h "$(id -u):$(id -g)" {} +
+          mkdir -p dist
+          # The name is the build number, and it is checked before anything is
+          # moved: a run that produced no ISO must not have a later step read
+          # whatever else is on this disk, and the number it would publish is
+          # the number this file has to carry. Nothing below runs if this fails,
+          # so a failed run neither collects an ISO nor reaches the publish
+          # jobs, which read this job's result.
+          iso="kibaos-v${GITHUB_RUN_NUMBER}.iso"
+          if [ ! -s "$iso" ]; then
+            echo "::error::the build produced no ${iso}; the step that failed is above, and this run publishes no build number"
+            ls -lh ./*.iso ./*.iso.sha256 2>/dev/null || true
+            exit 1
+          fi
+          # installer/build-iso.sh writes the image and, beside it, what
+          # ci/verify-iso-artifacts.sh reads: the checksum, the SBOM and the
+          # build info. All three are named here, because an image that
+          # travels without them cannot be checked by whoever receives it.
+          for sidecar in "${iso}.sha256" "${iso}.sbom.spdx.json" "${iso}.build-info"; do
+            if [ ! -s "$sidecar" ]; then
+              echo "::error::${iso} has no $(basename "$sidecar") beside it; refusing to sign or publish an image whose provenance is incomplete"
+              exit 1
+            fi
+          done
+          mv "$iso" "${iso}.sha256" "${iso}.sbom.spdx.json" "${iso}.build-info" dist/
+          # The build's own ISO signature and the public half of the key that
+          # made it. The release key replaces the signature below, and the
+          # signing key stays with the image so the signature that arrives with
+          # it can be checked before that happens.
+          for sidecar in "${iso}.sig" "${iso}.signing-key.gpg" "${iso}.sbom.spdx.json.sig"; do
+            [ -e "$sidecar" ] || continue
+            mv "$sidecar" dist/
+          done
+          ls -lh dist
+      # The gate that decides whether the image is the medium this project
+      # ships: an EFI system partition Apple firmware starts, the systemd-boot
+      # entries in it, and the live payload inside the squashfs. It runs on the
+      # image as collected, before the signing pass: a signature says nothing
+      # about the layout, and a structurally wrong image must not cost a signing
+      # step to find out.
+      #
+      # --full reads the squashfs (and needs the packages.lock inside it to
+      # match the archives beside it). --require-gui is added when the image
+      # itself says it carries the graphical installer, which is what
+      # build-info's gui_release records: a text-only build is not asked for a
+      # GUI it never had, and a GUI build cannot ship without one.
+      - name: Check the ISO structure
+        run: |
+          set -Eeuo pipefail
+          # bsdtar reads the ISO tree, mtools lists the EFI system partition
+          # and unsquashfs reads the payload: three tools the runner image
+          # does not carry.
+          sudo apt-get update -qq
+          sudo apt-get install -y -q --no-install-recommends \
+            libarchive-tools mtools squashfs-tools
+          iso="dist/kibaos-v${GITHUB_RUN_NUMBER}.iso"
+          gui=0
+          if [ -s "${iso}.build-info" ]; then
+            gui=$(sed -n 's/^gui_release=//p' "${iso}.build-info" | head -1)
+          fi
+          if [ "$gui" = 1 ]; then
+            bash ci/verify-iso-structure.sh "$iso" --require-gui
+          else
+            bash ci/verify-iso-structure.sh "$iso" --full
+          fi
+      # Isolation: the build container had no key. It signs here, over finished
+      # files, in a second container whose only extra input is the key. The
+      # compile stage, the package build and every hook they ran are already
+      # over, so none of that code ever held the key.
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kibaos-build-x86_64
+          path: |
+            dist/*.iso
+            dist/*.iso.sig
+            dist/*.iso.sha256
+            dist/*.iso.sha256.sig
+            dist/*.iso.sbom.spdx.json
+            dist/*.iso.sbom.spdx.json.sig
+            dist/*.iso.build-info
+            dist/*.iso.signing-key.gpg
+            dist/kibaos-release.gpg
+            dist/kibaos-core-repository.tar.gz
+            dist/kibaos-core-repository.tar.gz.sig
+          retention-days: 7
+      - name: Attach the test ISO to a release in this repository
+        if: ${{ success() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          tag="test-${GITHUB_RUN_NUMBER}"
+          # A test image belongs to this repository and nothing else: no
+          # SourceForge, no kibaos-core feed, no installed system. It is
+          # unsigned, and the only machine that boots it is one without
+          # Secure Boot.
+          gh release create "$tag" \
+            --title "KibaOS test image $tag" \
+            --notes "Unsigned test image built from ${GITHUB_SHA}. Not a release: never published to SourceForge or to the kibaos-core feed." \
+            --prerelease || true
+          gh release upload "$tag" \
+            kibaos-v*.iso kibaos-v*.iso.sha256 kibaos-v*.iso.sbom.spdx.json kibaos-v*.iso.build-info \
+            --clobber
+

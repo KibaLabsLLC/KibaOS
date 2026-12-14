@@ -57,6 +57,11 @@ on:
         required: false
         type: boolean
         default: false
+      unsigned_test_image:
+        description: 'Build an unsigned ISO for hardware testing: a machine without Secure Boot boots it, and it is never published'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -129,6 +134,15 @@ jobs:
           OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
         run: |
           set -Eeuo pipefail
+          # A test image is not a release: it is built to be put in a machine
+          # that has no Secure Boot, it is uploaded as an artifact only, and it
+          # is never signed, published or recorded as a build number. The key
+          # check exists to stop a release being compiled for a key that
+          # verifies nothing; an unsigned test run has no key to check.
+          if [ "${{ inputs.unsigned_test_image }}" = "true" ]; then
+            echo "::warning::unsigned test image: the release signing key is not checked, and this run publishes nothing"
+            exit 0
+          fi
           key=${RELEASE_SIGNING_KEY:-${OTA_SIGNING_KEY:-}}
           name=KIBAOS_RELEASE_SIGNING_KEY
           [ -n "${RELEASE_SIGNING_KEY:-}" ] || name=OTA_SIGNING_KEY

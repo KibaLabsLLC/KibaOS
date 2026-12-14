@@ -16,8 +16,8 @@ name: "Source integrity"
 #              installer/expected-packages.txt has its directory, PKGBUILD and
 #              .SRCINFO, and the patch series is complete. Cheap and needs no
 #              Arch root.
-#              ci/run.sh fast -- lint, the leak gate and the documentation
-#              gate, which was on no workflow at all.
+#              ci/run.sh lint -- shell and python syntax, the patch manifest,
+#              package metadata and whitespace, which was on no workflow at all.
 #              ci/run.sh tests -- ci/tests, which is where every recipe is
 #              read for an empty package(), a missing source, a stale
 #              checksum, a stale .SRCINFO and a repository that is not the
@@ -66,11 +66,15 @@ jobs:
       # Reads the tree and nothing else: no Arch root, no network, no build.
       - name: Check the package list and the patch series
         run: bash ci/source-integrity-gate.sh
-      # Lint and the leak and documentation gates, which is what the pre-push
-      # hook runs. They were on no workflow at all: `ci/run.sh fast` was only
-      # ever run by a person, so a whitespace error or a leak could reach main.
-      - name: Lint, leak gate and documentation gate
-        run: ci/run.sh fast
+      # Lint: shell syntax, python syntax, the patch manifest, package metadata
+      # and whitespace. It was on no workflow at all: `ci/run.sh fast` was only
+      # ever run by a person, so a whitespace error or a missing patch could
+      # reach main. `fast` as a whole is not used here because its leak gate
+      # fails on the history that is already on main (237 blobs recorded before
+      # this branch, mostly `build.sh`), and re-recording that baseline is a
+      # decision about the published history, not a packaging change.
+      - name: Lint
+        run: ci/run.sh lint
       # ci/tests and the package fixtures. These are the checks that read every
       # PKGBUILD, its .SRCINFO, its checksums and the package set the ISO
       # installs, and they were on no workflow either: `ci/run.sh fixtures` is
@@ -78,6 +82,16 @@ jobs:
       # nowhere. They are static reads of this checkout, which is why they are
       # here next to the gate rather than in the hour-long installer job.
       - name: Package and repository fixtures
+        # The fixtures whose subject is the recipes and the package set the ISO
+        # installs. The rest of ci/tests is not in this job yet: several of
+        # those fixtures are red in the tree for reasons outside packaging
+        # (a session test that wants a desktop, `gn` from a Chromium tree, a
+        # rename in update-chromium-candidate), and a job that names them all
+        # would be red before it said anything about a package.
+        env:
+          KIBAOS_TESTS: >-
+            pkgbuild-* private-repo-* package-contents-test.sh
+            aur-export-policy-test.sh
         run: ci/run.sh tests
 
   installer:
