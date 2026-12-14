@@ -2,7 +2,10 @@
 
 pkgname=kibaos-host-bridge
 pkgver=0.1.0
-pkgrel=4
+# 5: package() added. 4 built an empty metapackage, so the two bridges, the
+# client, their D-Bus activation files and the polkit policy were installed on
+# no machine at all, and every host integration call had nowhere to go.
+pkgrel=5
 pkgdesc="BlueZ, udisks2, pacman, and MIME integration bridge for KibaOS"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -38,3 +41,53 @@ source=(
   'test_core.py'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  # The three commands. kibaos-host-bridge.service starts the daemon from
+  # /usr/bin/kibaos-host-bridge, the D-Bus activation file under
+  # system-services starts the same path, and ci/vm-smoke.sh asks pacman
+  # which package owns /usr/bin/kibaos-hostctl. The session service file
+  # starts /usr/bin/kibaos-desktop-bridge, and the README documents the same
+  # name for the client.
+  install -Dm755 "${srcdir}/kibaos_host_bridge.py" \
+    "${pkgdir}/usr/bin/kibaos-host-bridge"
+  install -Dm755 "${srcdir}/kibaos_desktop_bridge.py" \
+    "${pkgdir}/usr/bin/kibaos-desktop-bridge"
+  install -Dm755 "${srcdir}/kibaos_hostctl.py" \
+    "${pkgdir}/usr/bin/kibaos-hostctl"
+
+  # The shared code all three import. Each of them appends
+  # /usr/lib/kibaos-host-bridge to sys.path and imports this module from
+  # there, so it is a library and not a script: 0644, and the directory name
+  # is the one in that sys.path line.
+  install -Dm644 "${srcdir}/kibaos_host_bridge_core.py" \
+    "${pkgdir}/usr/lib/kibaos-host-bridge/kibaos_host_bridge_core.py"
+
+  # The system unit, and the two activation files. org.kibaos.HostBridge is on
+  # the system bus and org.kibaos.DesktopBridge on the session bus, which is
+  # what puts them in system-services and services respectively.
+  install -Dm644 "${srcdir}/kibaos-host-bridge.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-host-bridge.service"
+  install -Dm644 "${srcdir}/org.kibaos.HostBridge.service" \
+    "${pkgdir}/usr/share/dbus-1/system-services/org.kibaos.HostBridge.service"
+  install -Dm644 "${srcdir}/org.kibaos.DesktopBridge.service" \
+    "${pkgdir}/usr/share/dbus-1/services/org.kibaos.DesktopBridge.service"
+
+  # Who may own and talk to org.kibaos.HostBridge on the system bus.
+  install -Dm644 "${srcdir}/org.kibaos.HostBridge.conf" \
+    "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.HostBridge.conf"
+
+  # The actions the mutating methods check. The README says every mutating
+  # system method authorizes its caller through polkit, and these are the
+  # action ids it names.
+  install -Dm644 "${srcdir}/org.kibaos.host-bridge.policy" \
+    "${pkgdir}/usr/share/polkit-1/actions/org.kibaos.host-bridge.policy"
+
+  # The API document and the licence. The README is in source= and describes
+  # the methods and the boundaries, so it is installed where an administrator
+  # looking at an installed machine can read it.
+  install -Dm644 "${srcdir}/README.md" \
+    "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

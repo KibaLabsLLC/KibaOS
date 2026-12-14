@@ -9,19 +9,25 @@ name: "Source integrity"
 # build. A whole directory could be missing from `main` and every run stayed
 # green, because no run ever looked at it.
 #
-# So this workflow runs on every push to `main` and does the two things that
+# So this workflow runs on every push to `main` and does the checks that
 # would have caught it:
 #
 #   integrity  ci/source-integrity-gate.sh -- every package in
 #              installer/expected-packages.txt has its directory, PKGBUILD and
 #              .SRCINFO, and the patch series is complete. Cheap and needs no
 #              Arch root.
+#              ci/run.sh fast -- lint, the leak gate and the documentation
+#              gate, which was on no workflow at all.
+#              ci/run.sh tests -- ci/tests, which is where every recipe is
+#              read for an empty package(), a missing source, a stale
+#              checksum, a stale .SRCINFO and a repository that is not the
+#              package set the ISO installs. It was on no workflow either.
 #   installer  installer/tests/run.sh -- the installer suite, which reads the
 #              archiso profile, the boot entries and the programs in
 #              usr/local/sbin, and fails when one of them is absent.
 #
 # The two are separate jobs so a broken test does not hide a broken package
-# list, and the fast one reports in seconds.
+# list, and the integrity job stays cheap enough to run beside the suite.
 # ---------------------------------------------------------------------------
 
 on:
@@ -45,13 +51,34 @@ jobs:
   integrity:
     name: Source integrity gate
     runs-on: blacksmith-4vcpu-ubuntu-2604
-    timeout-minutes: 10
+    # The gate is seconds. The fixtures behind it read every recipe and unpack
+    # a package per package, and the lint job walks the history for the leak
+    # gate, so this is no longer a one-minute job.
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      # The distribution packages the fixtures below unpack archives with. The
+      # fast checks need none of them, and an install of packages that are
+      # already in the image is a no-op, so this is one step either way.
+      - name: Install the packages the fixtures need
+        run: ci/run.sh setup-ubuntu
       # Reads the tree and nothing else: no Arch root, no network, no build.
       - name: Check the package list and the patch series
         run: bash ci/source-integrity-gate.sh
+      # Lint and the leak and documentation gates, which is what the pre-push
+      # hook runs. They were on no workflow at all: `ci/run.sh fast` was only
+      # ever run by a person, so a whitespace error or a leak could reach main.
+      - name: Lint, leak gate and documentation gate
+        run: ci/run.sh fast
+      # ci/tests and the package fixtures. These are the checks that read every
+      # PKGBUILD, its .SRCINFO, its checksums and the package set the ISO
+      # installs, and they were on no workflow either: `ci/run.sh fixtures` is
+      # only called by hand, so the fixtures that catch an empty package ran
+      # nowhere. They are static reads of this checkout, which is why they are
+      # here next to the gate rather than in the hour-long installer job.
+      - name: Package and repository fixtures
+        run: ci/run.sh tests
 
   installer:
     name: Installer suite

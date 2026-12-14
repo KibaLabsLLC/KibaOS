@@ -22,5 +22,6 @@ disagree, trust the code and raise the discrepancy.
   Never copy GPL code into Lumen patch content or Chromium-derived files.
 - Never commit secrets, credentials, tokens, or local configuration values.
 - Do not edit files under `patches/generated/` by hand; they are produced by CI tooling.
-- Do not bump `pins/chromium.sha` or `pins/chromium.version` casually; see
-  [build-and-patches.md](build-and-patches.md) for the update procedure.
+- Do not bump `pins/lumen.sha` casually; see
+  [build-and-patches.md](build-and-patches.md) for the update procedure. There
+  is no Chromium pin: the tree carries its own version.

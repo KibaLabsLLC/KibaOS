@@ -17,6 +17,16 @@ KIBAD_PID=""
 KIBAD_UNIT=""
 EXO_SOCKET_NAME="${KIBAOS_EXO_SOCKET:-wayland-0}"
 EXO_SOCKET_TIMEOUT="${KIBAOS_EXO_SOCKET_TIMEOUT:-10}"
+# How much the desktop says about itself. The session wrapper sets this for a
+# boot whose kernel command line asked for kibaos.session=safe or
+# kibaos.session=verbose, and it is passed to the desktop as arguments rather
+# than through the environment: the launcher already takes extra flags as
+# arguments, and a second way to set them would be a second place for them to
+# disagree.
+VERBOSE_FLAGS=()
+if [ "${KIBAOS_SESSION_VERBOSE:-0}" = "1" ]; then
+    VERBOSE_FLAGS=(--v=2 --enable-logging=stderr)
+fi
 
 # Record the original parent. The runtime check reads /proc because $PPID is
 # updated by the shell.
@@ -25,7 +35,11 @@ PARENT_PID="${PPID:-0}"
 report_session_failure() {
     local detail="$1"
     if [ -x "${SESSION_ERROR}" ]; then
-        "${SESSION_ERROR}" compositor-failed "${detail}" || true
+        # The reporter keeps the last lines of the desktop's own log with the
+        # record, so the reason and the screen that produced it survive
+        # together.
+        KIBAOS_SESSION_OUTPUT_LOG="${KIBAOS_SESSION_OUTPUT_LOG:-${KIBAOS_LOG}}" \
+            "${SESSION_ERROR}" compositor-failed "${detail}" || true
     else
         printf '%s\n' "KibaOS desktop session failed: ${detail}" >&2
     fi
@@ -380,10 +394,11 @@ while :; do
         fi
         printf '=== KibaOS desktop starting %s ===\n' "$(date -Is 2>/dev/null || date)" \
             >>"${KIBAOS_LOG}" 2>/dev/null || true
-        "${CHROME_COMMAND}" "$@" >>"${KIBAOS_LOG}" 2>&1
+        "${CHROME_COMMAND}" ${VERBOSE_FLAGS[@]+"${VERBOSE_FLAGS[@]}"} "$@" \
+            >>"${KIBAOS_LOG}" 2>&1
         STATUS="$?"
     else
-        "${CHROME_COMMAND}" "$@"
+        "${CHROME_COMMAND}" ${VERBOSE_FLAGS[@]+"${VERBOSE_FLAGS[@]}"} "$@"
         STATUS="$?"
     fi
     stop_x11_bridge

@@ -18,7 +18,9 @@ done <"$ROOT/installer/expected-packages.txt"
 
 # Assembling the image needs a network, an Arch root and an hour. Everything
 # this test is about happens after that finishes, so the assembler is a stand-in
-# that writes the one file the rest of the script looks for.
+# that writes the one file the rest of the script looks for. xorriso is stood in
+# for beside it because build-iso refuses a builder without it before staging,
+# and this test never gets as far as running it.
 install -d "$TMP/bin"
 cat >"$TMP/bin/mkarchiso" <<'STUB'
 #!/usr/bin/env bash
@@ -34,6 +36,8 @@ done
 printf 'KibaOS fixture image\n' >"$out/kibaos-fixture-x86_64.iso"
 STUB
 chmod 0755 "$TMP/bin/mkarchiso"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$TMP/bin/xorriso"
+chmod 0755 "$TMP/bin/xorriso"
 
 build() {
   local work=$1
@@ -42,6 +46,8 @@ build() {
     KIBAOS_REPO_DIR="$TMP/repo" \
     KIBAOS_ALLOW_UNSIGNED=1 \
     KIBAOS_LIVE_WL=0 \
+    KIBAOS_SKIP_SNAPSHOT_CHECK=1 \
+    KIBAOS_ISO_NAME=kibaos-v7.iso \
     KIBAOS_INSTALLER_WORK_ROOT="$work" \
     "$ROOT/installer/build-iso.sh" >"$work.out" 2>&1 || {
     printf '%s\n' 'build-iso.sh failed:' >&2
@@ -54,8 +60,15 @@ fingerprint_of() {
   awk -F= '$1 == "iso_signing_fingerprint" {print $2; exit}' "$1.build-info"
 }
 
+# The name the pipeline publishes, not the one mkarchiso writes. Every sidecar
+# and every gate below reads this name, so a rename after the checksum would
+# leave a checksum describing a file that is no longer the one published.
 build "$TMP/work"
-iso=$TMP/work/output/kibaos-fixture-x86_64.iso
+iso=$TMP/work/output/kibaos-v7.iso
+[[ ! -e $TMP/work/output/kibaos-fixture-x86_64.iso ]] || {
+  echo 'the build kept the profile name as well as the published one' >&2
+  exit 1
+}
 for sidecar in .sha256 .sbom.spdx.json .sbom.spdx.json.sig .sig .build-info .signing-key.gpg; do
   [[ -s $iso$sidecar ]] || { echo "missing sidecar: $sidecar" >&2; exit 1; }
 done
@@ -86,7 +99,7 @@ GNUPGHOME="$TMP/empty-gnupg" "$ROOT/ci/verify-iso-artifacts.sh" "$iso" --require
 
 # Each build signs with its own key, not with one kept between builds.
 build "$TMP/work-second"
-second_iso=$TMP/work-second/output/kibaos-fixture-x86_64.iso
+second_iso=$TMP/work-second/output/kibaos-v7.iso
 second_fingerprint=$(fingerprint_of "$second_iso")
 [[ $second_fingerprint =~ ^[0-9A-F]{40,64}$ ]]
 [[ $second_fingerprint != "$fingerprint" ]] || {

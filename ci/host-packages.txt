@@ -33,3 +33,16 @@ mtools
 dosfstools
 gnupg
 weston
+# kibaosfs's cover test makes its fixtures by re-encoding a picture, and says
+# "ffmpeg is needed to make the fixtures" when there is none. ffmpeg is an
+# optdepend of the package at runtime, but this is the build machine: makepkg
+# runs with --nodeps, so neither depends nor makedepends is installed for it,
+# and a host tool a check needs has to be in this list. Without it the whole
+# build stops in kibaosfs's check(), four minutes in and hours before the
+# compile it exists to reach.
+ffmpeg
+# Broadcom's wl, which is how most Intel Macs have Wi-Fi at all, is built for
+# the image's own kernel by installer/build-live-wl.sh. That script reads the
+# module's kernel version back with modinfo before the module goes on the
+# image, so a builder without it builds the driver and then refuses it.
+kmod

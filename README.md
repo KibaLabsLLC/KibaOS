@@ -77,6 +77,10 @@ A clean, familiar desktop that is easy to find your way around.
 | Memory | About 4 GB. On a computer with less, the installer shows text, not windows |
 | Screen | Any monitor that works with your computer |
 
+An Intel Mac works too. The [2011 11-inch MacBook Air
+guide](docs/macbook-air-2011.md) says what that machine needs, and it is the
+place to look before a Mac does something the table above does not describe.
+
 ## Try it before you install it
 
 The KibaOS download is a live system. Start your computer from the USB drive and
@@ -100,7 +104,8 @@ All releases are on [SourceForge](https://sourceforge.net/projects/kibaos/).
 ## Install KibaOS
 
 1. Download the latest file and write it to a USB drive.
-2. Start your computer from the USB drive.
+2. Start your computer from the USB drive. On an Intel Mac, hold **Option** while
+   it starts and choose **EFI Boot**.
 3. Try the desktop. When you are ready, open the installer.
 4. Answer the questions: language, keyboard, disk, account, and options.
 5. Wait for the install to finish. The screen tells you what it does at each step.
@@ -113,6 +118,11 @@ All releases are on [SourceForge](https://sourceforge.net/projects/kibaos/).
 
 Each question on the installer screen has a short explanation under it. Read
 that line before you answer.
+
+> [!NOTE]
+> On a Mac, the first start after the install may go back to macOS. Hold
+> **Option** again, choose **EFI Boot**, and hold **Ctrl** while you choose it to
+> make it the one the Mac starts by itself.
 
 ## Tips
 
@@ -161,7 +171,8 @@ that line before you answer.
 
 ## Get help
 
-- [Support](SUPPORT.md) — how to get help.
+- [Support](SUPPORT.md) — how to get help, and the
+  [guides](docs/README.md) for a particular computer.
 - [GitHub Issues](https://github.com/KibaLabsLLC/KibaOS/issues) — report a bug or
   ask for a change. Search first, and add your hardware and whether you were in
   the live session or an installed system.

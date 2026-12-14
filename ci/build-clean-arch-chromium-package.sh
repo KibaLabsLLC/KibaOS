@@ -141,21 +141,32 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
       "
     fi
     if grep -Eq "^[[:space:]]*google_(api_key|default_client_id|default_client_secret)[[:space:]]*=[[:space:]]*\"[^\"]+\"" /build/chromium-clean-out/Ash/args.gn; then
-      echo 'No-key KibaOS build contains a Google credential' >&2
+      echo "No-key KibaOS build contains a Google credential" >&2
       exit 1
     fi
-    # -fsyntax-only over every translation unit before ninja starts; the
-    # commands are the ones the gn gen above recorded. Only a tree whose
-    # fast_build.sh has the --check-tree mode can run it: an older script takes
-    # the unknown word as a target and rebuilds with its own args.gn instead,
-    # which still sets enable_nacl and stops gn gen there.
+    # -fsyntax-only over the Lumen sources before ninja starts; the flags are
+    # the ones the gn gen above recorded. Lumen has --check FILE, not the
+    # --check-tree this used to ask for: the probe never matched, so the check
+    # was skipped on every build. This runs inside the Arch root, where the
+    # repository ci directory is not mounted, so the classification that
+    # ci/chromiumos-ash-build-gate.sh makes (a generated header the build has
+    # not written yet is not a defect) is not here: a file that needs one is
+    # named and skipped by the check itself, and the rest still fail.
     echo "==> tree check"
-    if grep -q -- '--check-tree' tools/lumen/fast_build.sh 2>/dev/null; then
-      OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh --check-tree || exit 1
+    if grep -q -- "--check" tools/lumen/fast_build.sh 2>/dev/null; then
+      shopt -s nullglob
+      lumen_sources=(lumen/*.cc)
+      shopt -u nullglob
+      if [ "${#lumen_sources[@]}" -eq 0 ]; then
+        echo "warning: no lumen/*.cc in this checkout; the check is skipped" >&2
+      else
+        OUT_DIR=/build/chromium-clean-out/Ash tools/lumen/fast_build.sh \
+          --check "${lumen_sources[@]}" || exit 1
+      fi
     else
-      echo 'warning: this checkout has no tools/lumen/fast_build.sh with the' >&2
-      echo '         --check-tree mode, so the syntax check is skipped; refresh' >&2
-      echo '         the checkout to get the check back' >&2
+      echo "warning: this checkout has no fast_build.sh with the --check" >&2
+      echo "         mode, so the syntax check is skipped; refresh the" >&2
+      echo "         checkout to get the check back" >&2
     fi
     ninja -C /build/chromium-clean-out/Ash -j"$(nproc)" chrome chrome_sandbox
   '

@@ -14,6 +14,15 @@ set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 fail() { echo "pkgbuild checksum test: $*" >&2; exit 1; }
 
+# A skip that says what is missing, because "no output" and "all good" look the
+# same on a log. The check runs on the CI runner, which has python3; a machine
+# without a working one (a store alias that is not Python, for instance) says so
+# here instead of reporting a syntax error it did not find.
+if ! python3 -B -c 'import sys' >/dev/null 2>&1; then
+  echo 'pkgbuild checksum test: SKIP (no working python3 to hash with)'
+  exit 0
+fi
+
 python3 - "$ROOT" <<'PY'
 import hashlib
 import io

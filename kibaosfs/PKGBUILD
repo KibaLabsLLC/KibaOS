@@ -2,7 +2,10 @@
 
 pkgname=kibaosfs
 pkgver=0.1.0
-pkgrel=6
+# 7: build() and package() added. 6 built an empty metapackage, so the service,
+# its user unit, its documentation and its licence were installed on no machine
+# at all, and the Files app had no backend anywhere.
+pkgrel=7
 pkgdesc="The file service behind the KibaOS Files app"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -37,3 +40,63 @@ source=(
   'kibaosfs.service'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+# The Cargo workspace, which is not a source: ci/build-kibaosfs-package.sh
+# copies it here and names it with KIBAOSFS_SRC, because makepkg's ${srcdir}
+# sits under BUILDDIR and the copy the script seeds sits beside the PKGBUILD.
+# The literal ${srcdir}/kibaosfs-src below is also what ci/export-aur-bundles.sh
+# rewrites into the unpacked tag's own path, so it stays as one string.
+_workspace() {
+  printf '%s\n' "${KIBAOSFS_SRC:-${srcdir}/kibaosfs-src}"
+}
+
+_cargo() {
+  local tree
+  tree="$(_workspace)"
+  if [[ ! -f "${tree}/Cargo.toml" ]]; then
+    echo "ERROR: ${tree} is not the kibaosfs workspace." >&2
+    echo "       Build with ci/build-kibaosfs-package.sh, or set KIBAOSFS_SRC." >&2
+    return 1
+  fi
+  # The target directory is beside the sources rather than inside the
+  # workspace, so a seeded copy that came with a target directory cannot be
+  # mistaken for this build's output.
+  cd "${tree}"
+  CARGO_TARGET_DIR="${srcdir}/target" cargo "$@"
+}
+
+prepare() {
+  # Everything Cargo.lock pins, fetched once, so the build below can be the
+  # compiler rather than the network.
+  _cargo fetch --locked
+}
+
+build() {
+  # Release, because this is the binary an installed system runs.
+  _cargo build --release --locked
+}
+
+check() {
+  # The workspace's own tests, which draw their fixtures rather than carry
+  # binary files.
+  _cargo test --locked
+}
+
+package() {
+  # The daemon, at the path kibaosfs.service starts it from. The port in that
+  # unit is written there rather than inherited from the daemon's default,
+  # because the shipped page asks a different port than the parity suite uses.
+  install -Dm755 "${srcdir}/target/release/kibaosfs" \
+    "${pkgdir}/usr/bin/kibaosfs"
+
+  # A user unit: the unit itself says so, and it is wanted by
+  # graphical-session.target, which only a user manager has.
+  install -Dm644 "${srcdir}/kibaosfs.service" \
+    "${pkgdir}/usr/lib/systemd/user/kibaosfs.service"
+
+  # What it serves and why, and the licence.
+  install -Dm644 "${srcdir}/README.md" \
+    "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

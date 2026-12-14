@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install KibaOS
+GenericName=Install KibaOS
+Comment=Install KibaOS on this computer's disk. The installer takes over the screen, and the live desktop and everything in it are temporary.
+Exec=kibaos-installer-launch
+Icon=/usr/local/share/kibaos/kibaos-mark.png
+Keywords=install;setup;disk;erase;
+Categories=System;
+Terminal=false
+StartupNotify=false

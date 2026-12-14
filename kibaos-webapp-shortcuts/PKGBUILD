@@ -2,7 +2,9 @@
 
 pkgname=kibaos-webapp-shortcuts
 pkgver=0.1.0
-pkgrel=9
+# 10: package() added. 9 built an empty metapackage, so the helper the web
+# app shortcuts run was on no machine at all.
+pkgrel=10
 pkgdesc="KibaOS web session helper for browser and PWA shared sign-in"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -14,3 +16,18 @@ source=(
   'LICENSE'
 )
 sha256sums=('SKIP' 'SKIP')
+
+package() {
+  # One command and nothing else. The package used to ship launchers, and its
+  # installer script now removes them; what is left is the helper, whose own
+  # usage text asks for it by name:
+  #
+  #   kibaos-web-session connect google
+  #
+  # so it is a command on PATH.
+  install -Dm755 "${srcdir}/kibaos-web-session" \
+    "${pkgdir}/usr/bin/kibaos-web-session"
+
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

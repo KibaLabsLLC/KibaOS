@@ -172,45 +172,6 @@ index d3297417bb..e7cbcca8e8 100644
  TEST(SharedMemoryRegionWrapperTest, MultiPlaneY_UV_420) {
    constexpr gfx::Size size(100, 100);
    constexpr viz::SharedImageFormat format = viz::MultiPlaneFormat::kNV12;
-diff --git a/ui/base/clipboard/BUILD.gn b/ui/base/clipboard/BUILD.gn
-index 793c31c161..55cb8edabb 100644
---- a/ui/base/clipboard/BUILD.gn
-+++ b/ui/base/clipboard/BUILD.gn
-@@ -65,7 +65,7 @@ component("clipboard_types") {
-   }
- }
- 
--if (is_linux && use_dbus) {
-+if ((is_linux || is_chromeos) && use_dbus) {
-   source_set("clipboard_util_linux") {
-     sources = [
-       "clipboard_util_linux.cc",
-diff --git a/ui/base/ime/linux/BUILD.gn b/ui/base/ime/linux/BUILD.gn
-index aa6e9f2437..919d01bbbf 100644
---- a/ui/base/ime/linux/BUILD.gn
-+++ b/ui/base/ime/linux/BUILD.gn
-@@ -4,7 +4,7 @@
- 
- import("//build/config/linux/pangocairo/pangocairo.gni")
- 
--assert(is_linux)
-+assert(is_linux || is_chromeos)
- 
- component("linux") {
-   output_name = "ui_base_ime_linux"
-diff --git a/ui/linux/BUILD.gn b/ui/linux/BUILD.gn
-index 0860b167ee..1fb77e9b28 100644
---- a/ui/linux/BUILD.gn
-+++ b/ui/linux/BUILD.gn
-@@ -7,7 +7,7 @@ import("//build/config/linux/gtk/gtk.gni")
- import("//build/config/ui.gni")
- import("//ui/qt/qt.gni")
- 
--assert(is_linux)
-+assert(is_linux || is_chromeos)
- 
- config("linux_key_bindings_handler_config") {
-   if (use_glib && use_gio) {
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 index cc2520526c..1f56a9eb04 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
@@ -227,28 +188,6 @@ index cc2520526c..1f56a9eb04 100644
    delegate_ = nullptr;
  }
  
-diff --git a/ui/ozone/platform/wayland/BUILD.gn b/ui/ozone/platform/wayland/BUILD.gn
-index cf9205976a..20b45a1ba1 100644
---- a/ui/ozone/platform/wayland/BUILD.gn
-+++ b/ui/ozone/platform/wayland/BUILD.gn
-@@ -9,7 +9,7 @@ import("//gpu/vulkan/features.gni")
- import("//testing/libfuzzer/fuzzer_test.gni")
- import("//ui/ozone/platform/wayland/wayland.gni")
- 
--assert(is_linux)
-+assert(is_linux || is_chromeos)
- 
- source_set("common") {
-   sources = [
-@@ -324,7 +324,7 @@ source_set("wayland") {
-     "//ui/platform_window/wm",
-   ]
- 
--  if (use_dbus) {
-+  if (use_dbus && !is_chromeos) {
-     sources += [
-       "host/org_gnome_mutter_idle_monitor.cc",
-       "host/org_gnome_mutter_idle_monitor.h",
 diff --git a/ui/ozone/platform/wayland/gpu/wayland_buffer_manager_gpu.cc b/ui/ozone/platform/wayland/gpu/wayland_buffer_manager_gpu.cc
 index 3afc74aa0c..5c8903b946 100644
 --- a/ui/ozone/platform/wayland/gpu/wayland_buffer_manager_gpu.cc
@@ -280,73 +219,3 @@ index 3afc74aa0c..5c8903b946 100644
      return;
    }
    native_display_ = gl::EGLDisplayPlatform(
-diff --git a/ui/ozone/platform/wayland/host/wayland_screen.cc b/ui/ozone/platform/wayland/host/wayland_screen.cc
-index b4dbb3865e..565f6a514f 100644
---- a/ui/ozone/platform/wayland/host/wayland_screen.cc
-+++ b/ui/ozone/platform/wayland/host/wayland_screen.cc
-@@ -43,7 +43,7 @@
- #include "ui/ozone/platform/wayland/host/wayland_wp_color_management_output.h"
- #include "ui/ozone/platform/wayland/host/zwp_idle_inhibit_manager.h"
- 
--#if BUILDFLAG(USE_DBUS)
-+#if BUILDFLAG(USE_DBUS) && !BUILDFLAG(IS_CHROMEOS)
- #include "ui/ozone/platform/wayland/host/org_gnome_mutter_idle_monitor.h"
- #endif
- 
-@@ -504,7 +504,7 @@ base::TimeDelta WaylandScreen::CalculateIdleTime() const {
-       return *idle_time;
-   }
- 
--#if BUILDFLAG(USE_DBUS)
-+#if BUILDFLAG(USE_DBUS) && !BUILDFLAG(IS_CHROMEOS)
-   // Try the org.gnome.Mutter.IdleMonitor D-Bus service (Mutter).
-   if (!org_gnome_mutter_idle_monitor_)
-     org_gnome_mutter_idle_monitor_ =
-@@ -512,7 +512,7 @@ base::TimeDelta WaylandScreen::CalculateIdleTime() const {
-   const auto idle_time = org_gnome_mutter_idle_monitor_->GetIdleTime();
-   if (idle_time)
-     return *idle_time;
--#endif  // BUILDFLAG(USE_DBUS)
-+#endif  // BUILDFLAG(USE_DBUS) && !BUILDFLAG(IS_CHROMEOS)
- 
-   NOTIMPLEMENTED_LOG_ONCE();
- 
-diff --git a/ui/ozone/platform/wayland/host/wayland_screen.h b/ui/ozone/platform/wayland/host/wayland_screen.h
-index d8a84e7c7d..ff7ff5b0f0 100644
---- a/ui/ozone/platform/wayland/host/wayland_screen.h
-+++ b/ui/ozone/platform/wayland/host/wayland_screen.h
-@@ -138,7 +138,7 @@ class WaylandScreen : public PlatformScreen, public DeviceScaleFactorObserver {
-   std::optional<viz::SharedImageFormat> image_format_no_alpha_;
-   std::optional<viz::SharedImageFormat> image_format_hdr_;
- 
--#if BUILDFLAG(USE_DBUS)
-+#if BUILDFLAG(USE_DBUS) && !BUILDFLAG(IS_CHROMEOS)
-   mutable std::unique_ptr<OrgGnomeMutterIdleMonitor>
-       org_gnome_mutter_idle_monitor_;
- #endif
-diff --git a/ui/platform_window/platform_window_delegate.cc b/ui/platform_window/platform_window_delegate.cc
-index a02290e4d1..dee3346f7a 100644
---- a/ui/platform_window/platform_window_delegate.cc
-+++ b/ui/platform_window/platform_window_delegate.cc
-@@ -62,7 +62,7 @@ gfx::Insets PlatformWindowDelegate::CalculateInsetsInDIP(
-   return gfx::Insets();
- }
- 
--#if BUILDFLAG(IS_LINUX)
-+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
- void PlatformWindowDelegate::OnWindowTiledStateChanged(
-     WindowTiledEdges new_tiled_edges) {}
- #endif
-diff --git a/ui/platform_window/platform_window_delegate.h b/ui/platform_window/platform_window_delegate.h
-index 8163250339..e2efa87ce7 100644
---- a/ui/platform_window/platform_window_delegate.h
-+++ b/ui/platform_window/platform_window_delegate.h
-@@ -147,7 +147,7 @@ class COMPONENT_EXPORT(PLATFORM_WINDOW) PlatformWindowDelegate {
-   virtual void OnWindowStateChanged(PlatformWindowState old_state,
-                                     PlatformWindowState new_state) = 0;
- 
--#if BUILDFLAG(IS_LINUX)
-+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-   // Notifies the delegate that the tiled state of the window edges has changed.
-   virtual void OnWindowTiledStateChanged(WindowTiledEdges new_tiled_edges);
- #endif

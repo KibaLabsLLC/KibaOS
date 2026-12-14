@@ -1,7 +1,7 @@
 # Maintainer: KibaOS Contributors
 
 pkgname=kibaos-full
-pkgver=158.0.8115.0
+pkgver=160.0.8157.0
 pkgrel=3
 pkgdesc="Complete KibaDE desktop environment meta package with local AI"
 arch=('any')

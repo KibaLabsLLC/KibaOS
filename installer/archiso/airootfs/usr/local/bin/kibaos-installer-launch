@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Open the KibaOS installer from the live desktop.
+#
+# This is what the desktop's "Install KibaOS" entry runs. What it opens is the
+# same installer the boot menu opens - kibaos-installer-start, on the console,
+# as root - and the only thing this file decides is how a session with no login
+# asks for it.
+#
+# It is not the thing that needs root. The desktop stays the unprivileged live
+# account the whole time; the installer is a root program because it writes
+# disks, and asking for it is the one privileged step on this medium. That
+# request goes through polkit as a system unit, which is the mechanism this
+# repository already uses for privileged desktop actions (see
+# kibaos-system-helper and kibaos-login): the rule in
+# /etc/polkit-1/rules.d/49-kibaos-live-installer.rules grants exactly one
+# action on exactly one unit, and nothing else. There is no sudoers rule here
+# and no password to type: this medium has one account, and it is the person at
+# the keyboard.
+#
+# Once the unit starts, the desktop ends: it is the same console, and the
+# person asked for an installer.
+set -Eeuo pipefail
+
+UNIT=${KIBAOS_LIVE_INSTALLER_UNIT:-kibaos-live-installer.service}
+SYSTEMCTL=${KIBAOS_SYSTEMCTL:-systemctl}
+CONSOLE=${KIBAOS_LIVE_CONSOLE:-/dev/tty1}
+
+# The refusal, in the voice of installer/UI_CONTRACT.md: what did not happen,
+# and one thing to do next. On the console as well as in the journal, because
+# the desktop covers the console here - the journal is what survives - and the
+# console write is for a desktop that has already gone.
+#
+# The system manager's own words are not in it. They name units and verbs, and
+# they go to the journal above this, for whoever reads the log afterwards.
+refuse() { # what did not happen
+  local text
+  text=$(printf '\nThe installer did not start\n\n%s\n\nRestart this computer and choose KibaOS from the boot menu: that entry starts the same installer, and it does not need this desktop.\n\n' "$1")
+  printf '%s' "$text" >&2
+  if command -v logger >/dev/null 2>&1; then
+    logger -t kibaos-installer-launch -- "$1" 2>/dev/null || true
+  fi
+  if [[ -w $CONSOLE ]]; then
+    printf '\033[2J\033[H%s' "$text" >>"$CONSOLE" 2>/dev/null || true
+  fi
+  exit 1
+}
+
+command -v "$SYSTEMCTL" >/dev/null 2>&1 ||
+  refuse 'There is no system manager on this computer to start the installer with.'
+
+# `--no-ask-password` because a polkit call that is not authorized can sit
+# waiting for an authentication agent that no session on this medium provides,
+# and the desktop above it would just stay there. A refusal is something that
+# can be read; a wait cannot.
+if output=$("$SYSTEMCTL" --no-ask-password start "$UNIT" 2>&1); then
+  exit 0
+fi
+printf 'kibaos-installer-launch: %s\n' "$output" >&2
+refuse 'The system manager would not start it.'

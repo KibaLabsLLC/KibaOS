@@ -1,25 +1,118 @@
 #!/usr/bin/env bash
-# One Chromium, said the same way everywhere.
+# One Lumen tree, one version, and a package that carries it.
 #
-# The revision, the version and the package all describe the same thing, and
-# they lived in three files that nothing compared. They drifted: the pin held
-# a 152 revision, the package declared 154.0.8015.0, and the tree that was
-# actually built was a third thing. Anybody following the documented build
-# path would have synced 152 and packaged it as 154, and the artifact would
-# not have been traceable to any source at all.
+# There used to be a second pin in this directory: pins/chromium.sha, a
+# Chromium revision, with pins/chromium.version and pins/chromium.provenance
+# beside it. Lumen is not a Chromium checkout any more: it deletes chrome/ and
+# the rest of the browser tree, so a Chromium revision names a tree this build
+# never fetches, and the two pins were free to drift while nothing compared
+# them. They did: a 152 revision sat next to a 154 package and a third tree was
+# actually built. The fork carries its own version now, so the version is read
+# from the tree, the only pin is pins/lumen.sha, and nothing here asks for a
+# Chromium revision.
 #
-# This is the comparison. It needs no network, no checkout and no build, so
-# there is no excuse for it not to run on every change.
+# What is checked:
+#
+#   1. pins/lumen.sha is forty hex characters. It is the one file that decides
+#      which tree a build compiles, and a build without it follows a branch,
+#      which is the failure this check exists to stop. Absent or malformed is a
+#      failure, never a skip.
+#   2. chromiumos-ash's PKGBUILD declares a real dotted version, and the
+#      generated .SRCINFO declares the same one. Both files are in this tree,
+#      so this half always runs.
+#   3. When a tree is given, it has to prove the pin and the version:
+#        - it is a git checkout,
+#        - its HEAD is pins/lumen.sha,
+#        - it carries VERSION or chrome/VERSION, and it is a real version.
+#      A tree named with --tree must be there: a named tree that is absent is a
+#      failure. A tree that is only implied by the environment and is not there
+#      yet is the state before the bootstrap, and that is skipped by name.
+#
+#      chrome/VERSION is what the series adds (patches/0170) and what the built
+#      binary and the package carry; the root VERSION is the version the fork's
+#      upstream history is at. When both exist and differ the package is
+#      versioned by chrome/VERSION and the difference is printed as a note,
+#      because a tree ahead of its pin is what a pin bump is for.
+#   4. When the tree carries a version, no document in this repository may
+#      name a different one: a version in prose is a claim somebody believes.
+#
+# The patch series is not verified here. ci/verify-patch-series.sh is that
+# check, it reads patches/STATUS to tell a patch that is already carried or
+# obsolete from one that has quietly stopped applying, and it is run against the
+# bootstrapped tree by ci/bootstrap-chromium-src.sh --verify-series.
 set -Eeuo pipefail
 
 # Overridable so the gate can be pointed at a fixture tree. A gate nobody can
 # aim at a broken repository is a gate nobody has watched fail.
 ROOT=${KIBAOS_IDENTITY_ROOT:-$(cd -- "$(dirname -- "$0")/.." && pwd -P)}
 FAILURES=0
+TREE=""
+TREE_EXPLICIT=0
+
+usage() {
+  cat <<'EOF'
+Usage: ci/verify-release-identity.sh [options]
+
+Checks that pins/lumen.sha, the version the tree carries and the package
+version all describe the same build. Exits 0 when they agree, 1 when they do
+not, 2 on a usage error.
+
+Options:
+  --tree PATH     Tree to check. Default: $KIBAOS_LUMEN_TREE, else
+                  $KIBAOS_CHROMIUM_SRC, else $KIBAOS_BOOTSTRAP_TARGET/src,
+                  else no tree, and the tree checks are skipped by name.
+                  A tree given here has to exist.
+  -h, --help      Show this help.
+
+Environment:
+  KIBAOS_IDENTITY_ROOT=/path/to/tree   (a fixture tree for the gate's own test)
+  KIBAOS_LUMEN_TREE=/path/to/src
+  KIBAOS_CHROMIUM_SRC=/path/to/src     (the name this script used before the
+                                        tree it is given became a Lumen one)
+  KIBAOS_BOOTSTRAP_TARGET=/path/to/bootstrap
+EOF
+}
+
+while [[ "$#" -gt 0 ]]; do
+  case "$1" in
+    --tree)
+      if [[ "$#" -lt 2 || -z "${2:-}" ]]; then
+        echo "--tree needs a path" >&2
+        exit 2
+      fi
+      TREE="$2"
+      TREE_EXPLICIT=1
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -z ${TREE} ]]; then
+  if [[ -n ${KIBAOS_LUMEN_TREE:-} ]]; then
+    TREE=${KIBAOS_LUMEN_TREE}
+  elif [[ -n ${KIBAOS_CHROMIUM_SRC:-} ]]; then
+    TREE=${KIBAOS_CHROMIUM_SRC}
+  elif [[ -n ${KIBAOS_BOOTSTRAP_TARGET:-} ]]; then
+    TREE=${KIBAOS_BOOTSTRAP_TARGET}/src
+  fi
+fi
 
 fail() {
   printf 'release identity: %s\n' "$1" >&2
   FAILURES=$((FAILURES + 1))
+}
+
+note() {
+  printf 'release identity: note: %s\n' "$1" >&2
 }
 
 read_pin() {
@@ -28,174 +121,124 @@ read_pin() {
   tr -d '[:space:]' < "${file}"
 }
 
-revision=$(read_pin chromium.sha || true)
-version=$(read_pin chromium.version || true)
-
-# One digest over the whole patch series.
-#
-# The point is not integrity, it is staleness. The record below says a series
-# was checked against a revision; if any patch has changed since, that check
-# no longer covers what is in the tree and the record has to be earned again.
-series_digest() {
-  local dir="${ROOT}/patches"
-  [[ -d ${dir} ]] || { printf 'no-patches'; return; }
-  {
-    cat "${dir}/SERIES" 2>/dev/null
-    while IFS= read -r name; do
-      [[ -n ${name} ]] || continue
-      # Hash each patch by its content and its name in the series, never by the
-      # absolute path it sits at. sha256sum echoes back the path it is handed,
-      # so hashing "${dir}/${name}" folded the checkout location into the digest,
-      # and a record earned in one tree never matched the same tree checked out
-      # anywhere else, which is what every CI run is.
-      if [[ -f "${dir}/${name}" ]]; then
-        printf '%s  %s\n' "$(sha256sum <"${dir}/${name}" | cut -d" " -f1)" "${name}"
-      else
-        printf 'missing %s\n' "${name}"
-      fi
-    done < <(sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' "${dir}/SERIES" 2>/dev/null)
-  } | sha256sum | cut -d" " -f1
+# The dotted version a VERSION file carries, or nothing.
+read_version_file() {
+  local file=$1
+  [[ -r ${file} ]] || return 1
+  local version
+  version=$(awk -F= '/^MAJOR/{a=$2} /^MINOR/{b=$2} /^BUILD/{c=$2} /^PATCH/{d=$2}
+           END{printf "%s.%s.%s.%s", a, b, c, d}' "${file}")
+  [[ ${version} =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s\n' "${version}"
 }
 
-# --- record mode -----------------------------------------------------------
-#
-# Binding a revision to a version needs the checkout, and most runs do not
-# have one. So the binding is recorded once, against a real tree, and every
-# later run checks the pin against that record. Changing either half of the
-# pin without re-recording fails, which is the exact failure this gate exists
-# for: a 152 revision sitting next to a 154 version, both well formed, with
-# nothing in the repository able to notice.
-if [[ ${1:-} == --record ]]; then
-  src=${KIBAOS_CHROMIUM_SRC:-}
-  [[ -n ${src} && -d ${src} ]] || {
-    echo "release identity: --record needs KIBAOS_CHROMIUM_SRC pointing at a checkout" >&2
-    exit 2
-  }
-  tree_version=$(
-    awk -F= '/^MAJOR/{a=$2} /^MINOR/{b=$2} /^BUILD/{c=$2} /^PATCH/{d=$2}
-             END{printf "%s.%s.%s.%s", a, b, c, d}' "${src}/chrome/VERSION"
-  )
-  tree_revision=$(git -C "${src}" rev-parse HEAD)
+# A package version, or nothing.
+read_pkgver() {
+  local file=$1 key=$2 value
+  [[ -r ${file} ]] || return 1
+  value=$(sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\(.*\)$/\1/p" \
+    "${file}" | head -1)
+  [[ ${value} =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s\n' "${value}"
+}
 
-  # The series has to apply to the revision being recorded.
-  #
-  # This is the check that was missing. The gate compared the pin against the
-  # package, the documentation and the checkout, and passed for weeks on a
-  # branch whose patch series did not apply to the revision it pinned at all,
-  # because nothing ever asked. An artifact is only traceable to a source if
-  # the source can be rebuilt from what is written down.
-  if [[ -x ${ROOT}/ci/verify-patch-series.sh ]]; then
-    printf 'release identity: checking the series against %s\n' "${tree_revision:0:12}"
-    if ! CHROME_SRC="${src}" "${ROOT}/ci/verify-patch-series.sh" >/dev/null 2>&1; then
-      echo "release identity: the patch series does not apply to ${tree_revision:0:12}; nothing recorded" >&2
-      exit 1
-    fi
-  fi
+# --- the Lumen pin ---------------------------------------------------------
 
-  cat > "${ROOT}/pins/chromium.provenance" <<PROV
-revision=${tree_revision}
-version=${tree_version}
-series=$(series_digest)
-verified=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-PROV
-  printf 'release identity: recorded %s at %s\n' "${tree_version}" "${tree_revision:0:12}"
-  exit 0
+lumen_revision=$(read_pin lumen.sha || true)
+if [[ -n ${lumen_revision} && ! ${lumen_revision} =~ ^[0-9a-f]{40}$ ]]; then
+  fail "pins/lumen.sha is not a 40 character git revision: '${lumen_revision}'"
 fi
 
-# --- the pin is well formed ------------------------------------------------
-
-if [[ ! ${revision} =~ ^[0-9a-f]{40}$ ]]; then
-  fail "pins/chromium.sha is not a 40 character git revision: '${revision}'"
-fi
-if [[ ! ${version} =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  fail "pins/chromium.version is not a Chromium version: '${version}'"
-fi
-
-# --- the revision and the version were seen together, once, on a real tree -
-
-provenance="${ROOT}/pins/chromium.provenance"
-if [[ -r ${provenance} ]]; then
-  recorded_revision=$(sed -n 's/^revision=//p' "${provenance}" | head -1)
-  recorded_version=$(sed -n 's/^version=//p' "${provenance}" | head -1)
-  if [[ ${recorded_revision} != "${revision}" ]]; then
-    fail "the pinned revision ${revision:0:12} was never checked against a tree; the record is for ${recorded_revision:0:12}"
-  fi
-  if [[ ${recorded_version} != "${version}" ]]; then
-    fail "the pinned version ${version} was never seen on that revision; the record says ${recorded_version}"
-  fi
-  recorded_series=$(sed -n 's/^series=//p' "${provenance}" | head -1)
-  current_series=$(series_digest)
-  if [[ -z ${recorded_series} ]]; then
-    fail "the record predates series checking, so nothing has confirmed the patches apply to this revision"
-  elif [[ ${recorded_series} != "${current_series}" ]]; then
-    fail "the patch series has changed since it was last checked against ${revision:0:12}; re-record with --record"
-  fi
-else
-  fail "pins/chromium.provenance is missing, so nothing has ever confirmed that this revision carries this version"
-fi
-
-# --- the package says the same thing --------------------------------------
+# --- the package -----------------------------------------------------------
 
 pkgbuild="${ROOT}/chromiumos-ash/PKGBUILD"
-if [[ -r ${pkgbuild} ]]; then
-  pkgver=$(sed -n 's/^pkgver=\(.*\)$/\1/p' "${pkgbuild}" | head -1)
-  if [[ ${pkgver} != "${version}" ]]; then
-    fail "chromiumos-ash/PKGBUILD declares pkgver=${pkgver}, the pin says ${version}"
-  fi
-else
+if [[ ! -r ${pkgbuild} ]]; then
   fail "chromiumos-ash/PKGBUILD is missing"
+  pkgver=""
+else
+  pkgver=$(read_pkgver "${pkgbuild}" pkgver || true)
+  if [[ -z ${pkgver} ]]; then
+    fail "chromiumos-ash/PKGBUILD declares no dotted version in pkgver"
+  fi
 fi
 
 srcinfo="${ROOT}/chromiumos-ash/.SRCINFO"
-if [[ -r ${srcinfo} ]]; then
-  srcver=$(sed -n 's/^[[:space:]]*pkgver = \(.*\)$/\1/p' "${srcinfo}" | head -1)
-  if [[ ${srcver} != "${version}" ]]; then
-    fail "chromiumos-ash/.SRCINFO declares pkgver = ${srcver}, the pin says ${version}"
+if [[ ! -r ${srcinfo} ]]; then
+  fail "chromiumos-ash/.SRCINFO is missing"
+else
+  srcver=$(read_pkgver "${srcinfo}" pkgver || true)
+  if [[ -z ${srcver} ]]; then
+    fail "chromiumos-ash/.SRCINFO declares no dotted version in pkgver"
+  elif [[ -n ${pkgver} && ${srcver} != "${pkgver}" ]]; then
+    fail "chromiumos-ash/.SRCINFO declares pkgver = ${srcver}, PKGBUILD declares ${pkgver}"
   fi
 fi
 
-# --- and so does the checkout, when there is one --------------------------
-#
-# Optional on purpose. A source tree is gigabytes and most changes do not have
-# one to hand, but when it is there it is the only thing that can prove the
-# pin describes a revision that exists and carries the version claimed for it.
+# --- the tree, when there is one -------------------------------------------
 
-src=${KIBAOS_CHROMIUM_SRC:-}
-if [[ -n ${src} && -d ${src} ]]; then
-  if [[ -r ${src}/chrome/VERSION ]]; then
-    tree_version=$(
-      awk -F= '/^MAJOR/{a=$2} /^MINOR/{b=$2} /^BUILD/{c=$2} /^PATCH/{d=$2}
-               END{printf "%s.%s.%s.%s", a, b, c, d}' "${src}/chrome/VERSION"
-    )
-    if [[ ${tree_version} != "${version}" ]]; then
-      fail "the checkout is ${tree_version}, the pin says ${version}"
-    fi
+tree_summary="skipped, no tree was given (--tree, KIBAOS_LUMEN_TREE, or KIBAOS_BOOTSTRAP_TARGET/src)"
+tree_version=""
+
+if [[ -n ${TREE} && ! -d ${TREE} ]]; then
+  if (( TREE_EXPLICIT )); then
+    fail "${TREE} was given with --tree, but it is not there"
+  fi
+  tree_summary="skipped, ${TREE} does not exist yet"
+elif [[ -n ${TREE} ]]; then
+  if ! git -C "${TREE}" rev-parse --git-dir >/dev/null 2>&1; then
+    fail "${TREE} was given as the tree, but it is not a git checkout"
+    tree_summary="skipped, ${TREE} is not a git checkout"
   else
-    fail "KIBAOS_CHROMIUM_SRC has no chrome/VERSION"
-  fi
-  if tree_revision=$(git -C "${src}" rev-parse HEAD 2>/dev/null); then
-    if [[ ${tree_revision} != "${revision}" ]]; then
-      fail "the checkout is at ${tree_revision:0:12}, the pin says ${revision:0:12}"
+    tree_head=$(git -C "${TREE}" rev-parse HEAD 2>/dev/null || true)
+    tree_parts=("Lumen checkout at ${tree_head:0:12}")
+    if [[ ${tree_head} != "${lumen_revision}" ]]; then
+      fail "the Lumen checkout is at ${tree_head:0:12}, pins/lumen.sha says ${lumen_revision:0:12}"
     fi
+
+    chrome_version=$(read_version_file "${TREE}/chrome/VERSION" || true)
+    root_version=$(read_version_file "${TREE}/VERSION" || true)
+    tree_version=${chrome_version:-${root_version}}
+
+    if [[ -z ${tree_version} ]]; then
+      fail "${TREE} carries neither a usable VERSION nor a usable chrome/VERSION"
+      tree_summary="$(printf '%s; ' "${tree_parts[@]}")no version file"
+    else
+      tree_parts+=("version ${tree_version}")
+      if [[ -n ${chrome_version} && -n ${root_version} && ${chrome_version} != "${root_version}" ]]; then
+        note "the tree's VERSION is ${root_version} and its chrome/VERSION is ${chrome_version}; the series writes chrome/VERSION, so that is the version the binary and the package carry"
+      fi
+      if [[ -z ${chrome_version} ]]; then
+        note "the tree has no chrome/VERSION (patches/0170 adds it), so its VERSION ${root_version} is what was checked"
+      fi
+      if [[ -n ${pkgver} && ${tree_version} != "${pkgver}" ]]; then
+        fail "the tree carries version ${tree_version}, PKGBUILD declares ${pkgver}"
+      fi
+    fi
+
+    tree_summary=$(printf '%s; ' "${tree_parts[@]}")
+    tree_summary=${tree_summary%; }
   fi
 fi
 
-# --- nothing else in the tree names a different Chromium ------------------
+# --- nothing else in the tree names a different version ---------------------
 #
-# A version in prose is a claim somebody will believe. When it disagrees with
-# the pin it is worse than no claim, because it is specific.
+# Only possible once the tree has said which version this is. Without one there
+# is nothing to compare a document against, and the skip is named rather than
+# read as a pass.
 
-if [[ -n ${version} ]]; then
+if [[ -n ${tree_version} ]]; then
   stray=$(
     grep -rIn --exclude-dir=.git --exclude-dir=patches \
       --include='*.md' -oE '\b1[0-9]{2}\.0\.[0-9]{4}\.[0-9]+\b' "${ROOT}" 2>/dev/null \
-      | grep -v ":${version}\$" || true
+      | grep -v ":${tree_version}\$" || true
   )
   if [[ -n ${stray} ]]; then
     while IFS= read -r line; do
-      fail "a document names a different Chromium: ${line#"${ROOT}/"}"
+      fail "a document names a version the tree does not carry: ${line#"${ROOT}/"}"
     done <<< "${stray}"
   fi
+else
+  note "no tree version is known, so no document could be checked against one"
 fi
 
 if (( FAILURES > 0 )); then
@@ -204,4 +247,5 @@ if (( FAILURES > 0 )); then
   exit 1
 fi
 
-printf 'release identity: PASS (Chromium %s at %s)\n' "${version}" "${revision:0:12}"
+printf 'release identity: PASS (version %s; Lumen %s; tree: %s)\n' \
+  "${tree_version:-unknown}" "${lumen_revision:0:12}" "${tree_summary}"

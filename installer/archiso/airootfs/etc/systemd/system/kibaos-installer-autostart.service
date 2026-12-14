@@ -8,6 +8,14 @@ Before=getty@tty1.service
 # The serial entry runs the other unit. Exactly one of the two claims a
 # console, whichever the boot menu asked for.
 ConditionKernelCommandLine=!kibaos.installer=serial
+# And the desktop entry runs neither of them. It starts a user session on this
+# same console - a compositor rather than a program that draws an installer -
+# and kibaos-live-desktop.service is the unit that starts it. Two units that
+# both replaced the getty on tty1 would take turns holding it, so this is what
+# keeps the installer off the desktop's console. The script answers the request
+# as well, for anyone who runs it by hand, but the condition is what decides
+# it on a boot.
+ConditionKernelCommandLine=!kibaos.installer=desktop
 Conflicts=getty@tty1.service
 
 [Service]

@@ -243,14 +243,55 @@ copy_live_rootfs() {
 
 scrub_live_identity() {
   if [[ $MODE == dry-run ]]; then
-    printf ' + remove live-session files, the live account and archiso tooling from %q\n' "$MOUNTPOINT"
+    printf ' + remove the live session, its account, its desktop launcher, the installer that starts itself at boot and the archiso tooling from %q\n' "$MOUNTPOINT"
     printf ' + set the stock mkinitcpio hooks, then rebuild the pacman keyring inside %q\n' "$MOUNTPOINT"
     return 0
   fi
   local path
+  # The live session's own files, and the one that matters most is the first
+  # of the KibaOS ones below.
+  #
+  # /etc/sysusers.d/kibaos-live.conf is an account and not a login: liveuser
+  # is in wheel, nothing on the medium asks for a password, and
+  # systemd-sysusers creates it at every boot. Left in the copied root, every
+  # installed KibaOS makes that account again on every boot, beside the
+  # account the install just asked for - an unauthenticated local account in
+  # wheel that nobody chose, on a machine somebody else may use.
+  #
+  # The rest go with it. tmpfiles.d creates the home that account had; the
+  # polkit rule is what lets that account start the installer unit as root,
+  # and the desktop entry is the only thing that starts the rule; the two
+  # units are the session and the installer it starts, and the .wants link is
+  # what starts the session at boot. An installed system keeps none of them:
+  # it has its own session, started by the session manager, with an account
+  # somebody made.
+  #
+  # The installer's own autostart goes for a different reason, and it is the
+  # one that reaches a screen. It is enabled in multi-user.target, its
+  # conditions are "the command line does not say serial" and "the command
+  # line does not say desktop" - both true of an installed system, whose
+  # command line carries no kibaos.installer= at all - and it takes
+  # /dev/tty1, which is the terminal greetd draws the login screen on
+  # (/etc/greetd/kibaos.toml, vt = 1). What it runs answers an empty
+  # request by leaving the console alone, so it is not an installer on that
+  # screen; it is a unit that resets and hangs up the login terminal at
+  # every boot.
   for path in etc/hostname etc/motd etc/issue root/.automated_script.sh \
     root/customize_airootfs.sh etc/sudoers.d/g_wheel \
-    etc/systemd/system/getty@tty1.service.d etc/mkinitcpio.conf.d/archiso.conf; do
+    etc/systemd/system/getty@tty1.service.d etc/mkinitcpio.conf.d/archiso.conf \
+    etc/sysusers.d/kibaos-live.conf etc/tmpfiles.d/kibaos-live.conf \
+    etc/polkit-1/rules.d/49-kibaos-live-installer.rules \
+    etc/systemd/system/kibaos-live-desktop.service \
+    etc/systemd/system/kibaos-live-installer.service \
+    etc/systemd/system/kibaos-installer-autostart.service \
+    etc/systemd/system/kibaos-installer-serial.service \
+    etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service \
+    etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service \
+    etc/systemd/system/multi-user.target.wants/kibaos-installer-serial.service \
+    usr/local/sbin/kibaos-live-desktop \
+    usr/local/sbin/kibaos-installer-autostart \
+    usr/local/bin/kibaos-installer-launch \
+    usr/share/applications/kibaos-installer.desktop; do
     rm -rf -- "$MOUNTPOINT/$path"
   done
   find "$MOUNTPOINT/etc/systemd/system" \( -name '*archiso*' -o -name 'choose-mirror*' \) \
@@ -1113,6 +1154,43 @@ largest_free_bytes() {
   printf '%s' "$(( (last - first + 1) * sector ))"
 }
 
+# Bytes left in the file system mounted at this path, or 0 when the question
+# cannot be answered. `df -B1` is the reader because it is the one tool that is
+# on every image and reports bytes rather than blocks.
+esp_free_bytes() {
+  local path=$1 bytes
+  bytes=$(df -B1 --output=avail "$path" 2>/dev/null | awk 'NR == 2 { print $1; exit }')
+  [[ $bytes =~ ^[0-9]+$ ]] || { printf '0'; return 1; }
+  printf '%s' "$bytes"
+}
+
+# Whether the ESP `alongside` shares with whatever is already on the disk has
+# room for what this install puts on it.
+#
+# A Mac that still has macOS keeps the ~200 MB ESP the firmware made, and
+# everything that boots KibaOS goes on that same partition: the kernel, a
+# microcode image, the initramfs, and a copy of all three that the rollback
+# entry boots. An install that fills it does not fail while it is copying the
+# root file system; it fails at mkinitcpio or at bootctl, after the whole
+# system is on the disk, with the ESP left half written. The number is the
+# only thing that decides it, and Arch's own guidance is at least 512 MiB for
+# firmware that is not generous (ArchWiki EFI system partition, "Create the
+# partition"), so the floor is that.
+alongside_esp_room() {
+  local path=$1 free_bytes
+  local floor=${KIBAOS_ALONGSIDE_ESP_MIN_BYTES:-536870912}
+  if [[ $MODE == dry-run ]]; then
+    printf ' + require at least %s bytes free on the EFI system partition at %q\n' \
+      "$floor" "$path"
+    return 0
+  fi
+  free_bytes=$(esp_free_bytes "$path") ||
+    die "the EFI system partition at $path could not be measured, so there is no way to tell whether this install fits on it"
+  (( free_bytes >= floor )) ||
+    die "the EFI system partition this install shares with what is already on the disk has ${free_bytes} bytes free and needs ${floor}: the kernel, the microcode, the initramfs and the copy of them the rollback entry boots all go on it. Remove what you do not need, or make that partition bigger, and run the install again"
+  log "alongside: the shared EFI system partition has ${free_bytes} bytes free"
+}
+
 # The swap file's size in MiB, or 0 for no swap file. `hibernate` needs room
 # for every page of RAM plus headroom; `auto` is the usual compromise that
 # keeps a desktop responsive under pressure without eating the disk.
@@ -1844,6 +1922,13 @@ else
   run install -d -m 0755 "$MOUNTPOINT/boot" "$MOUNTPOINT/var/cache/kibaos/repo"
   run mount "$ESP_PART" "$MOUNTPOINT/boot"
 fi
+# The ESP is mounted now, and on a disk that already had an operating system
+# its room is what decides whether the rest of the install fits. Checked here,
+# before anything is copied: the root partition is empty and nothing has been
+# written to it yet.
+if [[ $LAYOUT == alongside ]]; then
+  alongside_esp_room "$MOUNTPOINT/boot"
+fi
 kibaos_journal_ok mount
 
 # Swap, before pacstrap so the file is part of the filesystem the rest of the
@@ -2471,13 +2556,19 @@ if [[ -n $MICROCODE_IMAGE ]]; then
 fi
 ROOT_FLAGS=
 [[ $FILESYSTEM != btrfs ]] || ROOT_FLAGS=' rootflags=subvol=@'
+# What this machine needs on the kernel command line, from the same detection
+# that chose the drivers to install: hardware that needs an option to work is
+# the same hardware that needs a package. Empty on every machine that needs
+# none, which is all of them but the two 2011 Airs.
+HW_OPTIONS=
+[[ -z ${HW_KERNEL_OPTIONS[*]:-} ]] || HW_OPTIONS=" ${HW_KERNEL_OPTIONS[*]}"
 # The kernel command line, in the log. It is the single line that decides
 # whether the installed system finds its root, unlocks its disk and resumes
 # from hibernation, and until now the only way to see it was to boot the
 # result and read it off the running system.
-log "boot options: ${ROOT_OPTIONS}${ROOT_FLAGS} quiet${BOOT_SCREEN_OPTIONS}"
-normal_entry+="initrd /initramfs-linux.img\noptions ${ROOT_OPTIONS}${ROOT_FLAGS} quiet${BOOT_SCREEN_OPTIONS}\n"
-rollback_entry+="initrd /kibaos-rollback/factory/initramfs-linux.img\noptions ${ROOT_OPTIONS} rootflags=subvol=@snapshots/0/snapshot systemd.unit=multi-user.target\n"
+log "boot options: ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}"
+normal_entry+="initrd /initramfs-linux.img\noptions ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}\n"
+rollback_entry+="initrd /kibaos-rollback/factory/initramfs-linux.img\noptions ${ROOT_OPTIONS}${HW_OPTIONS} rootflags=subvol=@snapshots/0/snapshot systemd.unit=multi-user.target\n"
 write_target_file /boot/loader/entries/kibaos.conf 0644 "$normal_entry"
 BOOT_ARTIFACTS=(vmlinuz-linux initramfs-linux.img)
 [[ -z $MICROCODE_IMAGE ]] || BOOT_ARTIFACTS=(vmlinuz-linux "$MICROCODE_IMAGE" initramfs-linux.img)

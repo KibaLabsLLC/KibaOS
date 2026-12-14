@@ -1,5 +1,24 @@
 #!/usr/bin/env bash
-# Report a session-start failure without hiding it behind a blank compositor.
+# Report a session-start failure where somebody can actually read it.
+#
+# This runs at the moment a session gives up, and everything about it is
+# shaped by that moment. greetd starts the greeter again as soon as the
+# session command exits, so a message written only to the screen is painted
+# over a second later. And the person it failed for is not signed in yet, so a
+# message written only into their home is unreadable to the screen that comes
+# back. Three destinations, for three readers:
+#
+#   the screen   the session's own VT, for the seconds before greetd takes it
+#   the report   the session's state directory, which survives the reboot and
+#                is read once the person is signed in again
+#   the note     /dev/shm/kibaos-session/last-attempt, which the login screen
+#                reads when greetd starts it again. It is the only one of the
+#                three the greeter user may read, and the only one that turns
+#                "back at the login screen" into a sentence with a reason in
+#                it.
+#
+# The screen is held for a moment, when it is a real terminal, because a
+# message painted for one second is a message nobody read.
 set -u
 
 error_kind="${1:-session-failed}"
@@ -7,16 +26,53 @@ detail="${2:-}"
 state_dir="${KIBAOS_ERROR_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/kibaos}"
 report="${state_dir}/session-error.txt"
 tmp_report="${report}.$$"
+#: Where the login screen looks. A shared directory rather than the state
+#: directory, because the greeter is a different user with no business in the
+#: failed session's home.
+note_file="${KIBAOS_SESSION_FAILURE_FILE:-/dev/shm/kibaos-session/last-attempt}"
+#: Where a machine keeps the account of every attempt, so the one that failed
+#: is still there after the greeter has restarted and after a reboot.
+session_log="${KIBAOS_SESSION_LOG:-${state_dir}/session.log}"
+#: The desktop's own log, whose last lines are the screen the person saw.
+output_log="${KIBAOS_SESSION_OUTPUT_LOG:-}"
+hold_seconds="${KIBAOS_ERROR_HOLD_SECONDS:-12}"
 
-# Details normally come from bounded status/runtime fields, but this helper is
-# also a public package entry point. Keep untrusted diagnostics on one line and
-# cap their size so a malformed caller cannot inject extra report fields or
-# terminal control sequences into the failure surface.
-detail=${detail//$'\r'/ }
-detail=${detail//$'\n'/ }
-detail=${detail//$'\t'/ }
-detail=${detail//$'\e'/ }
-detail=${detail:0:256}
+# One line of somebody else's words, made safe for a key=value file. Details
+# normally come from bounded status/runtime fields, but this helper is also a
+# public package entry point: a caller must not be able to inject a report
+# field, a newline, or a terminal control sequence into the failure surface.
+one_line() {
+  local text="${1:-}"
+  text=${text//$'\r'/ }
+  text=${text//$'\n'/ }
+  text=${text//$'\t'/ }
+  text=${text//$'\e'/ }
+  printf '%s' "${text:0:${2:-256}}"
+}
+
+# The last lines of the desktop's log, indented under the record. Bounded in
+# both directions: a crash loop can write a log faster than anybody reads it.
+tail_of() {
+  local path="$1" line
+  [[ -n "${path}" && -r "${path}" ]] || return 0
+  while IFS= read -r line; do
+    printf '  %s\n' "$(one_line "${line}" 200)"
+  done < <(tail -n 20 -- "${path}" 2>/dev/null)
+}
+
+# The same lines as one field, for the screen that has a line rather than a
+# page. Six lines and half a kilobyte: enough to name the failure, short
+# enough to sit under a login screen.
+excerpt_of() {
+  local path="$1" text="" line
+  [[ -n "${path}" && -r "${path}" ]] || return 0
+  while IFS= read -r line; do
+    text+="${text:+ | }$(one_line "${line}" 120)"
+  done < <(tail -n 6 -- "${path}" 2>/dev/null)
+  printf '%s' "${text:0:512}"
+}
+
+detail=$(one_line "${detail}")
 
 case "${error_kind}" in
   missing-render)
@@ -61,6 +117,8 @@ case "${error_kind}" in
     ;;
 esac
 
+# The report, in the session's own state directory. This is the one that
+# survives the reboot and the one somebody reads once they are back in.
 mkdir -p "${state_dir}" 2>/dev/null || true
 if [[ -d "${state_dir}" && ! -L "${state_dir}" ]]; then
   umask 077
@@ -74,6 +132,9 @@ if [[ -d "${state_dir}" && ! -L "${state_dir}" ]]; then
     printf 'user=%s\n' "${USER:-unknown}"
     printf 'uid=%s\n' "$(id -u 2>/dev/null || printf unknown)"
     printf 'session=%s\n' "${XDG_SESSION_ID:-unknown}"
+    if [[ -n "${output_log}" ]]; then
+      printf 'output_log=%s\n' "${output_log}"
+    fi
     printf 'render_nodes='
     for node in /dev/dri/renderD*; do
       [[ -e "${node}" ]] || continue
@@ -82,6 +143,71 @@ if [[ -d "${state_dir}" && ! -L "${state_dir}" ]]; then
     printf '\n'
   } >"${tmp_report}" 2>/dev/null && mv -fT "${tmp_report}" "${report}" 2>/dev/null || rm -f "${tmp_report}"
 fi
+
+# The note the login screen reads. Key=value, one boot's worth, and readable
+# by any account because the greeter is not this session's user. The write is
+# atomic and the file is dropped rather than left half written: a half written
+# note is a login screen that says something nobody wrote.
+publish_note() {
+  local dir tmp now epoch boot
+  dir="$(dirname -- "${note_file}")"
+  [[ -n "${note_file}" ]] || return 0
+  mkdir -p -- "${dir}" 2>/dev/null || true
+  chmod 1777 -- "${dir}" 2>/dev/null || true
+  [[ -d "${dir}" && ! -L "${dir}" && -w "${dir}" ]] || return 0
+  now="$(date -Is 2>/dev/null || date)"
+  epoch="$(date +%s 2>/dev/null || printf 0)"
+  boot="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf unknown)"
+  tmp="${note_file}.$$"
+  {
+    printf 'time=%s\n' "${now}"
+    printf 'epoch=%s\n' "${epoch}"
+    printf 'boot=%s\n' "${boot}"
+    printf 'title=%s\n' "${title}"
+    printf 'reason=%s\n' "${reason}"
+    printf 'advice=%s\n' "${advice}"
+    printf 'kind=%s\n' "${error_kind}"
+    [[ -n "${detail}" ]] && printf 'detail=%s\n' "${detail}"
+    printf 'user=%s\n' "$(one_line "${USER:-unknown}" 64)"
+    printf 'session=%s\n' "$(one_line "${XDG_SESSION_ID:-unknown}" 64)"
+    [[ -n "${output_log}" ]] && printf 'output_log=%s\n' "$(one_line "${output_log}" 200)"
+    [[ -n "${session_log}" ]] && printf 'log=%s\n' "$(one_line "${session_log}" 200)"
+    printf 'text=%s\n' "$(excerpt_of "${output_log}")"
+  } >"${tmp}" 2>/dev/null || {
+    rm -f -- "${tmp}" 2>/dev/null || true
+    return 0
+  }
+  chmod 0644 -- "${tmp}" 2>/dev/null || true
+  mv -fT -- "${tmp}" "${note_file}" 2>/dev/null || rm -f -- "${tmp}" 2>/dev/null || true
+}
+publish_note
+
+# The account of every attempt, so the reason survives the greeter restarting
+# and the machine rebooting. A log too large to append to is not a reason to
+# lose this one, so a failure here is dropped rather than reported.
+publish_log() {
+  local dir
+  [[ -n "${session_log}" ]] || return 0
+  dir="$(dirname -- "${session_log}")"
+  [[ -d "${dir}" ]] || return 0
+  {
+    printf '=== KibaOS session failed %s ===\n' "$(date -Is 2>/dev/null || date)"
+    printf 'kind=%s\n' "${error_kind}"
+    printf 'reason=%s\n' "${reason}"
+    printf 'advice=%s\n' "${advice}"
+    printf 'detail=%s\n' "${detail:-none}"
+    printf 'user=%s\n' "${USER:-unknown}"
+    printf 'uid=%s\n' "$(id -u 2>/dev/null || printf unknown)"
+    printf 'session=%s\n' "${XDG_SESSION_ID:-unknown}"
+    [[ -n "${output_log}" ]] && printf 'output_log=%s\n' "${output_log}"
+    if [[ -n "${output_log}" && -r "${output_log}" ]]; then
+      printf -- '--- %s ---\n' "${output_log}"
+      tail_of "${output_log}"
+    fi
+    printf '\n'
+  } >>"${session_log}" 2>/dev/null || true
+}
+publish_log
 
 message=$(printf '\n%s\n\n%s\n%s\n\nReport: %s\n\n' \
   "${title}" "${reason}" "${advice}" "${report}")
@@ -93,12 +219,22 @@ fi
 # The greeter/session normally owns the active VT. A best-effort write makes
 # this visible during a compositor failure; the state file and stderr remain
 # available when the VT is not writable.
+#
+# Held only when the write reached a real terminal: the login screen comes
+# back a second after this returns, and the whole point is that somebody reads
+# the reason before that happens. A regular file, which is what a test passes
+# in, is written and never waited on.
 for tty_path in "${KIBAOS_ERROR_TTY:-}" /dev/tty /dev/console /dev/tty1; do
   [[ -n "${tty_path}" && -w "${tty_path}" ]] || continue
   {
     printf '\033[2J\033[H'
     printf '%s' "${message}"
-  } >"${tty_path}" 2>/dev/null && break
+  } >"${tty_path}" 2>/dev/null || continue
+  if [[ -c "${tty_path}" ]] && [[ "${hold_seconds}" =~ ^[0-9]+$ ]] &&
+      (( hold_seconds > 0 )); then
+    sleep "${hold_seconds}"
+  fi
+  break
 done
 
 case "${error_kind}" in

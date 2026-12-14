@@ -30,3 +30,27 @@ This package does not switch the greeter. `kibaos.toml.example` is the greetd
 configuration that uses it, and copying it over `/etc/greetd/kibaos.toml` is a
 deliberate act. Keep `greetd-tuigreet` installed: it is the way in when the
 graphical greeter will not start.
+
+## When a sign in does not reach the desktop
+
+greetd answers a sign in request with success as soon as the session command is
+started, so the exit status of a desktop that died never reaches this screen.
+What does reach it is a note the session writes before it exits, and that note
+is the reason shown under the account list. Without it the screen after a failed
+sign in is identical to the screen before it, which is a person retyping a
+correct password until the machine locks them out.
+
+The note lives in `/dev/shm/kibaos-session/last-attempt`, because the greeter
+is not the user whose session failed and cannot read that user's home. It is one
+boot's worth and it is ignored once it is a quarter of an hour old, so a machine
+that works is never accused of a failure from yesterday. The same reason, with
+the last lines of the desktop's own log, is appended to
+`~/.local/state/kibaos/session.log` for the person whose session it was.
+
+## When the desktop will not start at all
+
+Add `kibaos.session=safe` to the kernel command line. The session wrapper reads
+it (the same way the installer reads `kibaos.installer=`), asks Weston to
+composite in software, and asks the desktop to keep a verbose log, which is
+what says why on a machine whose GPU or driver the desktop cannot use.
+`kibaos.session=verbose` keeps the GPU and only turns the logging up.

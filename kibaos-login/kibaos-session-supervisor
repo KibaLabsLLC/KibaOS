@@ -1,5 +1,17 @@
 #!/bin/bash
 # Supervise the complete Weston/KibaOS session so it can restart as a unit.
+#
+# This is the first process a sign in to KibaOS actually runs, which makes it
+# the only one that can see how the desktop ended. greetd does not: it answers
+# a sign in request with success as soon as the command is started, and when
+# that command exits it starts the greeter again. So a desktop that dies on
+# its first start returns somebody to an identical login screen with no reason
+# on it, unless the reason is written down here before this returns.
+#
+# Every way out of this file therefore leaves an account of itself in two
+# places: the session log, which survives the greeter and the reboot, and the
+# note the login screen reads, which is the only one of the two the greeter
+# user may read.
 set -u
 
 runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -44,7 +56,20 @@ stop_grace_seconds="${KIBAOS_SUPERVISOR_STOP_GRACE_SECONDS:-15}"
 stop_kill_seconds="${KIBAOS_SUPERVISOR_STOP_KILL_SECONDS:-5}"
 max_session_failures="${KIBAOS_SUPERVISOR_MAX_SESSION_FAILURES:-3}"
 retry_delay_seconds="${KIBAOS_SUPERVISOR_RETRY_DELAY_SECONDS:-2}"
+max_retry_delay_seconds="${KIBAOS_SUPERVISOR_MAX_RETRY_DELAY_SECONDS:-30}"
 session_error_command="${KIBAOS_SESSION_ERROR_COMMAND:-/usr/bin/kibaos-session-error}"
+#: The account of every attempt. Named by KIBAOS_SESSION_LOG, or the directory
+#: the session child already keeps its own logs in, which is why this never
+#: creates one: a supervisor that invents a directory in somebody's home is a
+#: supervisor that leaves one behind for every person who ever signs in.
+session_log="${KIBAOS_SESSION_LOG:-}"
+#: Where the login screen looks. A shared directory rather than the state
+#: directory, because the greeter is a different user with no business in the
+#: failed session's home, and one boot's worth rather than permanent, because
+#: a note from yesterday would accuse a machine that works today.
+failure_file="${KIBAOS_SESSION_FAILURE_FILE:-/dev/shm/kibaos-session/last-attempt}"
+#: The desktop's own log, whose last lines are the screen the person saw.
+desktop_log="${KIBAOS_SESSION_OUTPUT_LOG:-${XDG_STATE_HOME:-${HOME:-/tmp}/.local/state}/kibaos/ash.log}"
 for duration in "${stop_grace_seconds}" "${stop_kill_seconds}"; do
   if [[ ! "${duration}" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "kibaos-session-supervisor: invalid stop timeout" >&2
@@ -52,7 +77,8 @@ for duration in "${stop_grace_seconds}" "${stop_kill_seconds}"; do
   fi
 done
 if [[ ! "${max_session_failures}" =~ ^[1-9][0-9]*$ ||
-      ! "${retry_delay_seconds}" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+      ! "${retry_delay_seconds}" =~ ^[0-9]+([.][0-9]+)?$ ||
+      ! "${max_retry_delay_seconds}" =~ ^[1-9][0-9]*$ ]]; then
   echo "kibaos-session-supervisor: invalid session retry policy" >&2
   exit 2
 fi
@@ -62,8 +88,154 @@ child_pid=""
 session_failures=0
 pid_tmp="${pid_file}.$$"
 
+# -- saying why, somewhere that outlives the attempt ---------------------------
+#
+# The screen is not one of them. greetd starts the greeter again the moment
+# this exits, and the greeter paints over whatever was on the VT, so anything
+# written only to the screen lasts about a second. These are the two places
+# that do last: the session log, for the person whose session it was, and the
+# note, for the login screen that comes back.
+
+# One line of somebody else's words, safe for a key=value file. The same rule
+# kibaos-session-error applies, for the same reason: a caller's detail must
+# not be able to add a field or a terminal control sequence to the record.
+one_line() {
+  local text="${1:-}"
+  text=${text//$'\r'/ }
+  text=${text//$'\n'/ }
+  text=${text//$'\t'/ }
+  text=${text//$'\e'/ }
+  printf '%s' "${text:0:${2:-256}}"
+}
+
+# The last lines of the desktop's log, indented under a record. Bounded in
+# both directions: a crash loop writes a log faster than anybody reads it.
+tail_of() {
+  local path="$1" line
+  [[ -n "${path}" && -r "${path}" ]] || return 0
+  while IFS= read -r line; do
+    printf '  %s\n' "$(one_line "${line}" 200)"
+  done < <(tail -n 20 -- "${path}" 2>/dev/null)
+}
+
+# The same lines as one field, for the login screen that has a line rather
+# than a page: enough to name the failure, short enough to sit under it.
+excerpt_of() {
+  local path="$1" text="" line
+  [[ -n "${path}" && -r "${path}" ]] || return 0
+  while IFS= read -r line; do
+    text+="${text:+ | }$(one_line "${line}" 120)"
+  done < <(tail -n 6 -- "${path}" 2>/dev/null)
+  printf '%s' "${text:0:512}"
+}
+
+# The log a failure goes to, or nothing when there is nowhere to put it. The
+# directory is never created here: it belongs to the session child, which makes
+# it for every session that got far enough to start a desktop.
+failure_log_file() {
+  if [[ -n "${session_log}" ]]; then
+    printf '%s\n' "${session_log}"
+    return 0
+  fi
+  local dir="${XDG_STATE_HOME:-${HOME:-/tmp}/.local/state}/kibaos"
+  [[ -d "${dir}" && ! -L "${dir}" ]] || return 0
+  printf '%s\n' "${dir}/session.log"
+}
+
+# The note the login screen reads, in a directory any account may write.
+publish_note() {
+  local kind="${1:-}" reason="${2:-}" advice="${3:-}" detail="${4:-}"
+  local dir note tmp epoch boot
+  note="${failure_file}"
+  [[ -n "${note}" ]] || return 0
+  dir="$(dirname -- "${note}")"
+  mkdir -p -- "${dir}" 2>/dev/null || true
+  # Shared, because the greeter is not this session's user, and sticky, so
+  # one account cannot replace another account's note on a shared machine.
+  chmod 1777 -- "${dir}" 2>/dev/null || true
+  [[ -d "${dir}" && ! -L "${dir}" && -w "${dir}" ]] || return 0
+  epoch="$(date +%s 2>/dev/null || printf 0)"
+  boot="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf unknown)"
+  tmp="${note}.$$"
+  {
+    printf 'time=%s\n' "$(date -Is 2>/dev/null || date)"
+    printf 'epoch=%s\n' "${epoch}"
+    printf 'boot=%s\n' "${boot}"
+    printf 'reason=%s\n' "$(one_line "${reason}" 200)"
+    printf 'advice=%s\n' "$(one_line "${advice}" 200)"
+    printf 'kind=%s\n' "$(one_line "${kind}" 64)"
+    [[ -n "${detail}" ]] && printf 'detail=%s\n' "$(one_line "${detail}" 256)"
+    printf 'user=%s\n' "$(one_line "${USER:-unknown}" 64)"
+    printf 'session=%s\n' "$(one_line "${XDG_SESSION_ID:-unknown}" 64)"
+    printf 'command=%s\n' "$(one_line "${session_command[*]}" 200)"
+    printf 'log=%s\n' "$(one_line "${desktop_log}" 200)"
+    printf 'text=%s\n' "$(excerpt_of "${desktop_log}")"
+  } >"${tmp}" 2>/dev/null || {
+    rm -f -- "${tmp}" 2>/dev/null || true
+    return 0
+  }
+  chmod 0644 -- "${tmp}" 2>/dev/null || true
+  mv -fT -- "${tmp}" "${note}" 2>/dev/null || rm -f -- "${tmp}" 2>/dev/null || true
+}
+
+publish_failure() {
+  local kind="${1:-session-failed}" reason="${2:-}" advice="${3:-}"
+  local detail="${4:-}" log
+  log="$(failure_log_file)"
+  if [[ -n "${log}" ]]; then
+    {
+      printf '=== KibaOS session failed %s ===\n' "$(date -Is 2>/dev/null || date)"
+      printf 'kind=%s\n' "${kind}"
+      printf 'reason=%s\n' "${reason}"
+      printf 'advice=%s\n' "${advice}"
+      printf 'detail=%s\n' "${detail:-none}"
+      printf 'user=%s\n' "$(one_line "${USER:-unknown}" 64)"
+      printf 'session=%s\n' "$(one_line "${XDG_SESSION_ID:-unknown}" 64)"
+      printf 'command=%s\n' "$(one_line "${session_command[*]}" 200)"
+      if [[ -r "${desktop_log}" ]]; then
+        printf -- '--- %s ---\n' "${desktop_log}"
+        tail_of "${desktop_log}"
+      fi
+      printf '\n'
+    } >>"${log}" 2>/dev/null || true
+  fi
+  publish_note "${kind}" "${reason}" "${advice}" "${detail}"
+  if command -v logger >/dev/null 2>&1; then
+    logger -t kibaos-session -- "${reason}${detail:+ (${detail})}" 2>/dev/null || true
+  fi
+}
+
+# Whether somebody closer to the failure already wrote the note. The session
+# child and the compositor know more than this file does, and their note names
+# the fault where an exit status only names the number.
+note_is_current() {
+  local since="$1" key value epoch=""
+  [[ -r "${failure_file}" && ! -L "${failure_file}" ]] || return 1
+  while IFS='=' read -r key value; do
+    [[ "${key}" == epoch ]] && epoch="${value}"
+  done <"${failure_file}" 2>/dev/null
+  [[ "${epoch}" =~ ^[0-9]+$ && "${epoch}" -ge "${since}" ]]
+}
+
+# The note from an earlier attempt is answered by this one starting: it has
+# already been read by the login screen that started this session, and leaving
+# it would accuse a desktop that goes on to work.
+clear_own_note() {
+  local key value user=""
+  [[ -r "${failure_file}" && ! -L "${failure_file}" ]] || return 0
+  while IFS='=' read -r key value; do
+    [[ "${key}" == user ]] && user="${value}"
+  done <"${failure_file}" 2>/dev/null
+  # A note that names nobody is nobody's to clear, and a session with no name
+  # to compare against would otherwise clear every note on the machine.
+  [[ -n "${user}" && "${user}" == "${USER:-}" ]] || return 0
+  rm -f -- "${failure_file}" 2>/dev/null || true
+}
+
 fail_state() {
   echo "kibaos-session-supervisor: $*" >&2
+  publish_failure supervisor-refused "$*" \
+    'Check the session log for the reason, then sign in again.'
   exit 1
 }
 
@@ -112,6 +284,9 @@ exec 9>"${pid_lock_file}" || {
 chmod 600 "${pid_lock_file}" || fail_state "cannot protect ${pid_lock_file}"
 if ! flock -n 9; then
   echo "kibaos-session-supervisor: ${supervisor_scope} already has an active supervisor" >&2
+  publish_failure session-busy \
+    "This account already has a session running (${supervisor_scope})." \
+    'Sign in again once that session has ended, or restart this computer.'
   exit 1
 fi
 rm -f -- "${pid_tmp}"
@@ -159,14 +334,37 @@ request_stop() {
 
 report_session_error() {
   [[ -x "${session_error_command}" ]] || return 0
-  "${session_error_command}" "$@" || true
+  # The reporter keeps the last lines of the desktop's own log with the
+  # record, which is the screen the person saw before the login screen came
+  # back.
+  KIBAOS_SESSION_OUTPUT_LOG="${KIBAOS_SESSION_OUTPUT_LOG:-${desktop_log}}" \
+    "${session_error_command}" "$@" || true
 }
 
 trap request_restart USR1
 trap request_stop HUP INT TERM
 
+# How long to wait before the next attempt. The base delay doubles with each
+# failure so a desktop that dies on every start does not become a machine that
+# flashes the login screen as fast as it can, and stops growing at a bound so a
+# machine that would recover on the next try is not kept waiting.
+backoff_seconds() {
+  local attempt="$1" base="${retry_delay_seconds%%.*}" delay
+  [[ "${base}" =~ ^[0-9]+$ ]] || base=0
+  (( attempt > 16 )) && attempt=16
+  delay=$(( base * (1 << (attempt - 1)) ))
+  (( delay > max_retry_delay_seconds )) && delay="${max_retry_delay_seconds}"
+  printf '%s\n' "${delay}"
+}
+
+# The note from the attempt before this one has been read by the login screen
+# that started this session, and this attempt answers it: removed now, so a
+# desktop that works is never accused by it when it is signed out of later.
+clear_own_note
+
 while [[ "${stopping}" == 0 ]]; do
   restart_requested=0
+  attempt_started="$(date +%s 2>/dev/null || printf 0)"
   setsid -- "${session_command[@]}" &
   child_pid=$!
 
@@ -191,6 +389,14 @@ while [[ "${stopping}" == 0 ]]; do
   # available to the greeter/log instead of presenting a password kickout.
   if [[ "${status}" == 78 ]]; then
     echo "kibaos-session-supervisor: session preflight failed; see the KibaOS session report" >&2
+    # The session script has already written the note, and it names the fault
+    # (a missing render device, say) where this exit status only names the
+    # number. Only write one when it did not, so the better reason survives.
+    if ! note_is_current "${attempt_started}"; then
+      publish_failure session-failed \
+        'The desktop refused to start on this machine.' \
+        'Sign in again, or start this computer with kibaos.session=safe for a slower desktop and a log that says why.'
+    fi
     exit "${status}"
   fi
 
@@ -202,10 +408,21 @@ while [[ "${stopping}" == 0 ]]; do
     session_failures=$((session_failures + 1))
     if (( session_failures < max_session_failures )); then
       echo "kibaos-session-supervisor: session exited with status ${status}; retry ${session_failures}/${max_session_failures}" >&2
-      sleep "${retry_delay_seconds}"
+      sleep "$(backoff_seconds "${session_failures}")"
       continue
     fi
     echo "kibaos-session-supervisor: session failed ${session_failures} times; returning to greeter" >&2
+    # Whatever the desktop said about itself, in the places that outlive this.
+    # The screen cannot: greetd starts the greeter again as soon as this
+    # returns, so the reason has to be somewhere the login screen reads, or
+    # the screen that comes back is identical to the one that was there
+    # before the password was typed.
+    if ! note_is_current "${attempt_started}"; then
+      publish_failure session-failed \
+        "The desktop exited ${session_failures} times without becoming usable." \
+        'Sign in again, or start this computer with kibaos.session=safe for a slower desktop and a log that says why.' \
+        "exit_status=${status} attempts=${session_failures} command=${session_command[*]}"
+    fi
     report_session_error session-failed "exit_status=${status}"
   fi
 

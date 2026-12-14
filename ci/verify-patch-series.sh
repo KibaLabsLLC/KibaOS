@@ -1,5 +1,31 @@
 #!/bin/bash
-# Verify that patches/SERIES applies cleanly to a fresh Chromium source worktree.
+# Verify that patches/SERIES applies to the pinned Lumen source.
+#
+# The line this script printed used to count a patch that no longer applied as
+# part of a series that applied "cleanly": CI said "Patch series applied
+# cleanly: 20 patches (9 skipped)" and stayed green while nine patches were
+# dropped from the build. A dropped patch is not a warning. Either the pinned
+# tree already carries the change, or the file the patch edits is not in this
+# fork at all; both are decisions, and patches/STATUS is where they are
+# written down with the evidence that was checked. Everything else is drift,
+# and drift fails this script.
+#
+# So each patch in the series is one of four things:
+#
+#   applied    it applies to the tree, and it is applied.
+#   carried    it does not apply because the pinned tree already has the
+#              change. patches/STATUS says so.
+#   obsolete   it does not apply because the file or subsystem it edits does
+#              not exist in the pinned tree. patches/STATUS says so.
+#   drift      it does not apply and patches/STATUS says nothing about it.
+#
+# Only drift fails, and a STATUS entry that has gone stale (the patch applies
+# after all) fails too, so a line here cannot sit in front of a real skip. The
+# run carries on past a drift so a rebase gets the whole worklist at once
+# rather than one patch per dispatch.
+#
+# The scratch worktree is made from CHROME_SRC, and the patches are applied in
+# series order to it, so a patch may build on what the patch before it added.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,6 +33,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CHROME_SRC="${CHROME_SRC:-${REPO_ROOT}/chromium_dev/src}"
 PATCH_DIR="${PATCH_DIR:-${REPO_ROOT}/patches}"
 SERIES_FILE="${SERIES_FILE:-${PATCH_DIR}/SERIES}"
+STATUS_FILE="${STATUS_FILE:-${PATCH_DIR}/STATUS}"
 WORKDIR="${KIBAOS_WORKDIR:-/mnt/build/kibaos-work}"
 BASE_REF="${KIBAOS_PATCH_BASE_REF:-HEAD}"
 VERIFY_DIR="${KIBAOS_PATCH_VERIFY_DIR:-}"
@@ -18,8 +45,9 @@ usage() {
 Usage: ci/verify-patch-series.sh [options]
 
 Creates a detached scratch git worktree from CHROME_SRC, then applies every
-patch listed in patches/SERIES in order. It exits non-zero at the first missing,
-duplicate, or non-applying patch.
+patch listed in patches/SERIES in order. It exits non-zero on the first
+unreadable series, and at the end on any patch that no longer applies unless
+patches/STATUS records it as carried or obsolete.
 
 Options:
   --base-ref REF  Git ref in CHROME_SRC to verify against. Default: HEAD.
@@ -35,6 +63,7 @@ Environment:
   CHROME_SRC=/path/to/chromium/src
   PATCH_DIR=/path/to/patches
   SERIES_FILE=/path/to/patches/SERIES
+  STATUS_FILE=/path/to/patches/STATUS
   KIBAOS_WORKDIR=/mnt/build/kibaos-work
   KIBAOS_PATCH_VERIFY_DIR=/explicit/scratch/worktree
   KIBAOS_PATCH_BASE_REF=HEAD
@@ -98,6 +127,32 @@ if [[ "${#series[@]}" -eq 0 ]]; then
   exit 1
 fi
 
+declare -A status_of=()
+declare -A evidence_of=()
+if [[ -r "${STATUS_FILE}" ]]; then
+  while IFS=$'\t' read -r state name evidence; do
+    [[ -z "${state}" || "${state}" == \#* ]] && continue
+    case "${state}" in
+      carried|obsolete) ;;
+      *)
+        echo "Unknown status '${state}' in ${STATUS_FILE}" >&2
+        exit 2
+        ;;
+    esac
+    if [[ -z "${name}" || -z "${evidence}" ]]; then
+      echo "Incomplete line in ${STATUS_FILE}: ${state} ${name}" >&2
+      echo "Expected: <status> <TAB> <patch> <TAB> <what was checked>" >&2
+      exit 2
+    fi
+    if [[ -n "${status_of[${name}]:-}" ]]; then
+      echo "Duplicate status entry in ${STATUS_FILE}: ${name}" >&2
+      exit 2
+    fi
+    status_of["${name}"]="${state}"
+    evidence_of["${name}"]="${evidence}"
+  done <"${STATUS_FILE}"
+fi
+
 declare -A seen=()
 for patch_name in "${series[@]}"; do
   if [[ -n "${seen[${patch_name}]:-}" ]]; then
@@ -119,6 +174,16 @@ for patch_name in "${series[@]}"; do
   fi
 done
 
+# A status entry for a patch the series does not name is a typo that would
+# leave the patch it meant to decide undecided, so it is a usage error.
+for patch_name in "${!status_of[@]}"; do
+  if [[ -z "${seen[${patch_name}]:-}" ]]; then
+    echo "Status recorded for a patch that is not in the series: ${patch_name}" >&2
+    echo "Both sides are in ${STATUS_FILE} and ${SERIES_FILE}." >&2
+    exit 2
+  fi
+done
+
 created_worktree=0
 if [[ -z "${VERIFY_DIR}" ]]; then
   install -d -m 755 "${WORKDIR}"
@@ -130,7 +195,7 @@ fi
 cleanup() {
   # Set only once the tree-match block runs; empty otherwise, and `rm -f`
   # is content with that.
-  rm -f -- "${series_paths:-}" "${skipped_paths:-}" "${status_out:-}" "${reported:-}" 2>/dev/null || true
+  rm -f -- "${series_paths:-}" "${not_applied_paths:-}" "${status_out:-}" "${reported:-}" "${VERIFY_DIR}.err" 2>/dev/null || true
   if [[ "${keep}" == "1" ]]; then
     echo "Keeping patch verification worktree: ${VERIFY_DIR}" >&2
     return
@@ -150,32 +215,56 @@ fi
 git -C "${CHROME_SRC}" worktree add --detach --quiet "${VERIFY_DIR}" "${BASE_REF}"
 
 applied=0
-skipped=0
+carried=0
+obsolete=0
+drift=0
+stale_status=0
 applied_patches=()
-skipped_patches=()
+not_applied_patches=()
+drift_patches=()
+drift_reasons=()
+stale_patches=()
+
 for patch_name in "${series[@]}"; do
   patch_path="${PATCH_DIR}/${patch_name}"
   echo "==> Checking ${patch_name}"
-  if ! git -C "${VERIFY_DIR}" apply --check --whitespace=error-all "${patch_path}"; then
-    # A patch whose context has moved on with the tree is not the same thing
-    # as a series that cannot be checked: the patches after it still have to
-    # be, because one stale repair must not hide the state of the rest. Note
-    # it and carry on rather than stopping the run.
-    echo "Skipping ${patch_name}: it does not apply to the working tree" >&2
-    skipped_patches+=("${patch_name}")
-    skipped=$((skipped + 1))
+  if git -C "${VERIFY_DIR}" apply --check --whitespace=error-all "${patch_path}" 2>"${VERIFY_DIR}.err"; then
+    if [[ -n "${status_of[${patch_name}]:-}" ]]; then
+      # A STATUS line that says a patch does not apply while it does is a
+      # decision to re-read, not a failure to paper over: the next reader
+      # would take the line as still true.
+      echo "  ${patch_name} applies, but ${STATUS_FILE} records it as ${status_of[${patch_name}]}" >&2
+      stale_patches+=("${patch_name}")
+      stale_status=$((stale_status + 1))
+    fi
+    git -C "${VERIFY_DIR}" apply --whitespace=error-all "${patch_path}"
+    applied_patches+=("${patch_name}")
+    applied=$((applied + 1))
     continue
   fi
-  git -C "${VERIFY_DIR}" apply --whitespace=error-all "${patch_path}"
-  applied_patches+=("${patch_name}")
-  applied=$((applied + 1))
+
+  if [[ -n "${status_of[${patch_name}]:-}" ]]; then
+    echo "  ${status_of[${patch_name}]}: ${evidence_of[${patch_name}]}"
+    not_applied_patches+=("${patch_name}")
+    case "${status_of[${patch_name}]}" in
+      carried) carried=$((carried + 1)) ;;
+      obsolete) obsolete=$((obsolete + 1)) ;;
+    esac
+    continue
+  fi
+
+  # A patch that has stopped applying and has no decision recorded is drift,
+  # which is the failure this script exists for. The run carries on so the
+  # report is the whole worklist.
+  echo "  ${patch_name} does not apply to ${BASE_REF}" >&2
+  sed 's/^/    /' "${VERIFY_DIR}.err" >&2
+  drift_patches+=("${patch_name}")
+  drift_reasons+=("$(grep -m1 -E '^error: ' "${VERIFY_DIR}.err" || head -1 "${VERIFY_DIR}.err")")
+  drift=$((drift + 1))
 done
+rm -f -- "${VERIFY_DIR}.err"
 
 git -C "${VERIFY_DIR}" diff --check
-echo "Patch series applied cleanly: ${applied} patches (${skipped} skipped)"
-if (( skipped > 0 )); then
-  printf 'Skipped patch that no longer applies: %s\n' "${skipped_patches[@]}" >&2
-fi
 
 if [[ "${expect_tree_match}" == "1" ]]; then
   echo "==> Checking patched worktree against CHROME_SRC working tree"
@@ -204,23 +293,23 @@ if [[ "${expect_tree_match}" == "1" ]]; then
   external=0
   compared=0
   series_paths="${TMPDIR:-/tmp}/kibaos-series-paths.$$"
-  skipped_paths="${TMPDIR:-/tmp}/kibaos-skipped-paths.$$"
+  not_applied_paths="${TMPDIR:-/tmp}/kibaos-not-applied-paths.$$"
   status_out="${TMPDIR:-/tmp}/kibaos-series-status.$$"
   reported="${TMPDIR:-/tmp}/kibaos-series-reported.$$"
-  # Only the patches this run applied own their files. A skipped patch has
-  # nothing to say about a tree it does not fit, so its paths are neither
-  # claimed by the series nor required to match; they are recorded separately
-  # and counted as external below.
+  # Only the patches this run applied own their files. A patch the tree
+  # already carries, or one whose files are gone, says nothing about a tree it
+  # does not fit, so its paths are neither claimed by the series nor required
+  # to match; they are recorded separately and counted as external below.
   : >"${series_paths}"
   for patch_name in "${applied_patches[@]}"; do
     sed -n 's|^+++ b/||p' "${PATCH_DIR}/${patch_name}" >>"${series_paths}"
   done
   sort -u -o "${series_paths}" "${series_paths}"
-  : >"${skipped_paths}"
-  for patch_name in "${skipped_patches[@]}"; do
-    sed -n 's|^+++ b/||p' "${PATCH_DIR}/${patch_name}" >>"${skipped_paths}"
+  : >"${not_applied_paths}"
+  for patch_name in "${not_applied_patches[@]}"; do
+    sed -n 's|^+++ b/||p' "${PATCH_DIR}/${patch_name}" >>"${not_applied_paths}"
   done
-  sort -u -o "${skipped_paths}" "${skipped_paths}"
+  sort -u -o "${not_applied_paths}" "${not_applied_paths}"
   # One enumeration. `git status` over a Chromium checkout is not cheap, and
   # asking it once per patched path would take hours.
   git -C "${CHROME_SRC}" status --porcelain --untracked-files=all >"${status_out}"
@@ -244,7 +333,7 @@ if [[ "${expect_tree_match}" == "1" ]]; then
         continue
         ;;
     esac
-    if grep -Fxq -- "${src_file}" "${skipped_paths}" &&
+    if grep -Fxq -- "${src_file}" "${not_applied_paths}" &&
        ! grep -Fxq -- "${src_file}" "${series_paths}"; then
       external=$((external + 1))
       continue
@@ -286,4 +375,36 @@ if [[ "${expect_tree_match}" == "1" ]]; then
   fi
   echo "Series reproduces the working tree: OK" \
     "(${compared} files compared, ${external} gclient paths skipped)"
+fi
+
+total="${#series[@]}"
+
+if (( stale_status )); then
+  printf 'Patch status entries that no longer hold: %d\n' "${stale_status}" >&2
+  for patch_name in "${stale_patches[@]}"; do
+    printf '  %s: it applies; remove it from %s or explain why\n' \
+      "${patch_name}" "${STATUS_FILE}" >&2
+  done
+fi
+
+if (( drift )); then
+  printf 'Patch series does not apply to %s: %d applied, %d carried, %d obsolete, %d without a decision\n' \
+    "${BASE_REF}" "${applied}" "${carried}" "${obsolete}" "${drift}" >&2
+  printf 'Patch that no longer applies: %s\n' "${drift_patches[@]}" >&2
+  for i in "${!drift_patches[@]}"; do
+    printf '  %s: %s\n' "${drift_patches[i]}" "${drift_reasons[i]}" >&2
+  done
+  printf '  rebase it, or record it as carried or obsolete in %s\n' "${STATUS_FILE}" >&2
+  exit 1
+fi
+
+if (( stale_status )); then
+  exit 1
+fi
+
+if (( carried + obsolete )); then
+  printf 'Patch series verified against %s: %d applied, %d carried, %d obsolete (%d in the series)\n' \
+    "${BASE_REF}" "${applied}" "${carried}" "${obsolete}" "${total}"
+else
+  printf 'Patch series applies cleanly: %d patches\n' "${applied}"
 fi

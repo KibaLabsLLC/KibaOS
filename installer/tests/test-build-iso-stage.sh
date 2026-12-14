@@ -58,6 +58,20 @@ fi
 grep -Fq 'build-iso: KIBAOS_MAX_ISO_BYTES must be a positive integer' "$TMP/invalid_max_bytes.out"
 [[ ! -e $TMP/work_invalid ]]
 
+# A builder without xorriso hears about it now, not after the root file system
+# has been packed. archiso checks mkfs.fat and mtools itself and names the
+# package each of them comes from; xorriso is the one it needs at the very
+# end, so this is the check that turns an hour of work into a sentence.
+#
+# Asserted from the source rather than by running it, because the preflight is
+# the third of three and a PATH that has the first two and not this one is a
+# PATH nothing else in this script can run in.
+grep -Fq 'build-iso: xorriso is required to write the image, and comes from libisoburn' \
+  "$ROOT/installer/build-iso.sh" || {
+  echo 'build-iso.sh does not name a missing xorriso before it builds' >&2
+  exit 1
+}
+
 if env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
   KIBAOS_REPO_DIR="$TMP/repo" \
@@ -103,6 +117,69 @@ fi
 grep -Fq 'KIBAOS_ISO_SIGNING_KEY is required when ISO signatures are required' \
   "$TMP/unsigned_required.out"
 [[ ! -e $TMP/work_unsigned_required ]]
+
+# The repository, before an hour of staging instead of after it.
+#
+# A path that is not a repository is what a checkout that never ran the package
+# build has, and the sentence names the step that writes one. The live desktop
+# additionally needs the database in it, because that is what mkarchiso installs
+# the desktop from: a directory of package files with no index beside them
+# passes every check in this script and fails inside mkarchiso's log.
+if env \
+  KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
+  KIBAOS_REPO_DIR="$TMP/no-such-repo" \
+  KIBAOS_ALLOW_UNSIGNED=1 \
+  KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_no_repo" \
+  "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/no_repo.out" 2>&1; then
+  echo 'a missing repository directory unexpectedly staged' >&2
+  exit 1
+fi
+grep -Fq "build-iso: KIBAOS_REPO_DIR=$TMP/no-such-repo is not a directory" \
+  "$TMP/no_repo.out"
+grep -Fq 'ci/build-release-candidate.sh promotes the packages it built into' \
+  "$TMP/no_repo.out"
+[[ ! -e $TMP/work_no_repo ]]
+
+# Fixture deliberately removed, then put back for the rest of this test: the
+# database is what the live desktop is installed from, and staging it is the
+# next case.
+mv "$TMP/repo/kibaos-core.db.tar.gz" "$TMP/kibaos-core.db.tar.gz.removed"
+if env \
+  KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
+  KIBAOS_REPO_DIR="$TMP/repo" \
+  KIBAOS_ALLOW_UNSIGNED=1 \
+  KIBAOS_LIVE_DESKTOP=1 \
+  KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_live_no_database" \
+  "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/live_no_database.out" 2>&1; then
+  echo 'a live desktop staged from a repository with no database' >&2
+  exit 1
+fi
+grep -Fq 'has no kibaos-core database, so the live desktop cannot be installed' \
+  "$TMP/live_no_database.out"
+mv "$TMP/kibaos-core.db.tar.gz.removed" "$TMP/repo/kibaos-core.db.tar.gz"
+
+# The date the image installs from is the pin it already carries.
+#
+# A build is not asked for a fact the tree holds: pins/arch.snapshot is what
+# the package build and ci/run.sh read, and a caller that has to name the same
+# date a second time is how the two disagree and an image installs from a date
+# its packages were not built against. A caller that names one still wins,
+# which is why the cases above pass a fixed date.
+env -u KIBAOS_ARCH_SNAPSHOT \
+  KIBAOS_REPO_DIR="$TMP/repo" \
+  KIBAOS_ALLOW_UNSIGNED=1 \
+  KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_pinned_snapshot" \
+  "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/pinned_snapshot.out"
+grep -Fxq "$(tr -d '[:space:]' <"$ROOT/pins/arch.snapshot")" \
+  "$TMP/work_pinned_snapshot/profile/airootfs/etc/kibaos-installer/snapshot" || {
+  echo 'the staged image does not install from the pinned Arch snapshot' >&2
+  exit 1
+}
+grep -Fq "archive.archlinux.org/repos/$(tr -d '[:space:]' <"$ROOT/pins/arch.snapshot")/" \
+  "$TMP/work_pinned_snapshot/profile/pacman.conf" || {
+  echo 'the staged pacman.conf does not read the pinned Arch snapshot' >&2
+  exit 1
+}
 
 env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
@@ -245,6 +322,62 @@ for entry in gui speech text safe serial none; do
     exit 1
   }
 done
+# The boot mode that reads that menu, and the one that gives this medium an ESP
+# a firmware can start.
+#
+# efiboot/ is a systemd-boot menu, so `uefi.systemd-boot` is the mode that
+# reads it: declare a grub or syslinux mode here and the menu is a file no
+# boot loader consumes, which archiso then refuses to build. It is also the
+# mode whose ESP is appended as a real GPT partition of type EFI System
+# Partition. A second mode that asks for BIOS booting replaces that valid GPT
+# with the invalid one BIOS booting needs (`-isohybrid-gpt-basdat`).
+grep -Fxq "bootmodes=('uefi.systemd-boot')" \
+  "$ROOT/installer/archiso/profiledef.sh" || {
+  echo 'test-build-iso-stage: the profile does not declare the boot mode its menu needs' >&2
+  exit 1
+}
+# The older Mac, which needs one kernel parameter nobody else should carry.
+#
+# BCM43224 (14e4:4353) in the 2011 MacBook Air freezes as soon as Wi-Fi is
+# used unless message-signalled interrupts are off, and that Air has no
+# built-in Ethernet port, so this entry is the only way to install on it. The
+# parameter is on this entry and not on the default one because it changes
+# interrupt handling for the whole machine. An entry that quietly lost it would
+# look exactly like one that never had it, and the machine would freeze
+# mid-install with nothing on screen to say why.
+grep -Fq 'pci=nomsi' "$entries/07-kibaos-mac.conf" || {
+  echo 'test-build-iso-stage: the older Mac boots without its interrupt workaround' >&2
+  exit 1
+}
+grep -Fq 'kibaos.installer=gui' "$entries/07-kibaos-mac.conf" || {
+  echo 'test-build-iso-stage: the older Mac entry does not start the graphical installer' >&2
+  exit 1
+}
+# The two entries that start the desktop from the medium, and the parameter the
+# older one needs. Both are choices behind a held key: loader.conf still names
+# the graphical installer, which the default check below asserts, because an
+# installer medium that boots into a desktop by itself is a disk nobody
+# installs from.
+for _entry in 08-kibaos-desktop 09-kibaos-desktop-mac; do
+  grep -Fq 'kibaos.installer=desktop' "$entries/$_entry.conf" || {
+    echo "test-build-iso-stage: $_entry does not start the desktop" >&2
+    exit 1
+  }
+done
+grep -Fq 'pci=nomsi' "$entries/09-kibaos-desktop-mac.conf" || {
+  echo 'test-build-iso-stage: the older Mac desktop boots without its interrupt workaround' >&2
+  exit 1
+}
+# And the desktop is not in a medium that did not ask for it: this build did
+# not, so its staging carries no desktop package and no unit enabled for it.
+[[ ! -e $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]] || {
+  echo 'test-build-iso-stage: a plain build enables the live desktop' >&2
+  exit 1
+}
+! grep -Fxq 'chromiumos-ash' "$TMP/work/profile/packages.x86_64" || {
+  echo 'test-build-iso-stage: a plain build carries the live desktop packages' >&2
+  exit 1
+}
 # The serial entry, and the pair of conditions that keep it from fighting the
 # console one. Both units are enabled on the image, so the only thing stopping
 # two installers drawing over one machine is that each refuses the other's
@@ -458,7 +591,8 @@ _hooks=$(grep '^HOOKS=' "$ROOT/installer/archiso/airootfs/etc/mkinitcpio.conf.d/
 # three that do not. The speech entry is the one that matters: a splash there
 # covers the console messages, which are the only thing anybody in that seat
 # can be read aloud from.
-for _entry in 01-kibaos-gui 03-kibaos-tui 04-kibaos-safe; do
+for _entry in 01-kibaos-gui 03-kibaos-tui 04-kibaos-safe 07-kibaos-mac \
+  08-kibaos-desktop 09-kibaos-desktop-mac; do
   grep -q '^options .*[[:space:]]splash[[:space:]]' \
     "$entries/$_entry.conf" ||
     { echo "$_entry does not boot with splash" >&2; exit 1; }
@@ -549,6 +683,75 @@ grep -Fq '/usr/local/sbin/kibaos-installer-tui' \
 grep -Fq '/usr/local/sbin/kibaos-network-diagnostics' "$ROOT/installer/archiso/profiledef.sh"
 [[ -L $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-refresh-mirrors.service ]]
 [[ ! -e $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/sshd.service ]]
+
+# The lock names what disagrees, not only that something does.
+#
+# "repository package names do not match the release set" is what a build says
+# at the last step before the image, and the one word that is different is
+# only in a diff against a list in another file. These three fixtures are the
+# three ways that happens: a name the repository does not have, a name it has
+# and the release set does not, and one name with two versions beside it
+# because a rebuild left the old file in the same directory.
+lock_fixture() { # directory, names...
+  local dir=$1
+  shift
+  install -d "$dir"
+  local name
+  for name in "$@"; do
+    printf 'pkgname = %s\npkgver = 1.0-1\narch = any\n' "$name" >"$TMP/package/.PKGINFO"
+    bsdtar -cf "$dir/${name}-1.0-1-any.pkg.tar.zst" -C "$TMP/package" .PKGINFO
+  done
+}
+mapfile -t release_names < <(grep -Ev '^[[:space:]]*(#|$)' "$ROOT/installer/expected-packages.txt")
+lock_fixture "$TMP/lock-missing" "${release_names[@]:1}"
+if "$ROOT/installer/tools/generate-package-lock.sh" \
+  "$TMP/lock-missing" "$TMP/lock-missing.lock" >"$TMP/lock-missing.out" 2>&1; then
+  echo 'a repository missing a release name unexpectedly produced a lock' >&2
+  exit 1
+fi
+grep -Fq "the repository is missing 1 of the release set names: ${release_names[0]}" \
+  "$TMP/lock-missing.out" || {
+  echo 'the lock does not name the package the repository is missing' >&2
+  exit 1
+}
+
+lock_fixture "$TMP/lock-extra" "${release_names[@]}" kibaos-not-in-the-release
+if "$ROOT/installer/tools/generate-package-lock.sh" \
+  "$TMP/lock-extra" "$TMP/lock-extra.lock" >"$TMP/lock-extra.out" 2>&1; then
+  echo 'a repository with an unlisted package unexpectedly produced a lock' >&2
+  exit 1
+fi
+grep -Fq 'the repository carries these names the release set does not: kibaos-not-in-the-release' \
+  "$TMP/lock-extra.out" || {
+  echo 'the lock does not name the package the release set does not have' >&2
+  exit 1
+}
+
+lock_fixture "$TMP/lock-two-versions" "${release_names[@]}"
+printf 'pkgname = kibaos-power\npkgver = 1.1-1\narch = any\n' \
+  >"$TMP/package/.PKGINFO"
+bsdtar -cf "$TMP/lock-two-versions/kibaos-power-1.1-1-any.pkg.tar.zst" \
+  -C "$TMP/package" .PKGINFO
+if "$ROOT/installer/tools/generate-package-lock.sh" \
+  "$TMP/lock-two-versions" "$TMP/lock-two-versions.lock" \
+  >"$TMP/lock-two-versions.out" 2>&1; then
+  echo 'two versions of one package unexpectedly produced a lock' >&2
+  exit 1
+fi
+grep -Fq 'the repository has more than one version of: kibaos-power' \
+  "$TMP/lock-two-versions.out" || {
+  echo 'the lock does not name the package that has two versions' >&2
+  exit 1
+}
+
+# The GUI packages are removed from a text-only image one line at a time, so a
+# name written with a trailing space or a comment survives the removal. The
+# build reads the removal back for that reason, and this is the assertion that
+# keeps that read-back from being deleted as redundant.
+grep -Fq '_gui_leaked=()' "$ROOT/installer/build-iso.sh" || {
+  echo 'build-iso.sh does not read back the GUI package removal' >&2
+  exit 1
+}
 
 # Repository metadata is authenticated separately from the package lock when a
 # verified release repository supplies SHA256SUMS. A tampered database must

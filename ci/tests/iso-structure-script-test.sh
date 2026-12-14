@@ -5,11 +5,24 @@ set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-install -d "$TMP/tree/EFI/BOOT" "$TMP/tree/loader/entries"
-printf '%s\n' boot >"$TMP/tree/EFI/BOOT/BOOTx64.EFI"
-printf '%s\n' 'default kibaos.conf' 'editor no' >"$TMP/tree/loader/loader.conf"
-printf '%s\n' 'title KibaOS' 'options cow_spacesize=4G' \
-  >"$TMP/tree/loader/entries/01-kibaos-linux.conf"
+
+# A tree shaped like the one mkarchiso leaves on the ISO: the boot loader in
+# the UEFI fallback path, a menu with one entry, and the kernel and initramfs
+# that entry boots. The entry checks in the gate follow those paths into the
+# listing, because systemd-boot resolves them from the file system it was
+# started from and not from the ISO 9660 tree.
+image_tree() { # directory
+  local tree=$1
+  install -d "$tree/EFI/BOOT" "$tree/loader/entries" "$tree/arch/boot/x86_64"
+  printf '%s\n' boot >"$tree/EFI/BOOT/BOOTx64.EFI"
+  printf '%s\n' kernel >"$tree/arch/boot/x86_64/vmlinuz-linux"
+  printf '%s\n' initramfs >"$tree/arch/boot/x86_64/initramfs-linux.img"
+  printf '%s\n' 'default 01-kibaos-linux.conf' 'editor no' >"$tree/loader/loader.conf"
+  printf '%s\n' 'title KibaOS' 'linux /arch/boot/x86_64/vmlinuz-linux' \
+    'initrd /arch/boot/x86_64/initramfs-linux.img' 'options cow_spacesize=4G' \
+    >"$tree/loader/entries/01-kibaos-linux.conf"
+}
+image_tree "$TMP/tree"
 (cd "$TMP/tree" && bsdtar -cf "$TMP/fixture.iso" .)
 
 "$ROOT/ci/verify-iso-structure.sh" "$TMP/fixture.iso"
@@ -20,6 +33,84 @@ if "$ROOT/ci/verify-iso-structure.sh" "$TMP/bad.iso" >"$TMP/bad.out" 2>&1; then
   exit 1
 fi
 grep -Fq 'ISO boot editor is not disabled' "$TMP/bad.out"
+
+# The partition table and the FAT file system in it, which is the half of this
+# medium Apple firmware reads. These fixtures are the bytes a hybrid image has
+# there, without an ISO 9660 file system or a bootable kernel: the gate reads
+# the partition type and the boot sector of the partition it names.
+hex_bytes() { # hex string -> escape sequence printf %b understands
+  local hex=$1 i
+  for (( i = 0; i < ${#hex}; i += 2 )); do
+    printf '\\x%s' "${hex:i:2}"
+  done
+}
+le() { # value, byte count -> the same escape sequence, little endian
+  local value=$1 count=$2 i
+  for (( i = 0; i < count; i++ )); do
+    printf '\\x%02x' $(( (value >> (8 * i)) & 0xff ))
+  done
+}
+put() { # file, offset, escape sequence
+  printf '%b' "$3" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+# `type` is the partition-type GUID, and `filesystem` is what the boot sector
+# of that partition says it is.
+hybrid_image() { # file, filesystem, type GUID
+  local file=$1 filesystem=$2 type=$3
+  dd if=/dev/zero of="$file" bs=512 count=4096 2>/dev/null
+  put "$file" 32768 "$(printf '\\001')CD001"
+  put "$file" 512 'EFI PART'
+  # Where the partition entries are, how many there are, and how big one is.
+  put "$file" 584 "$(le 2 8)"
+  put "$file" 592 "$(le 128 4)"
+  put "$file" 596 "$(le 128 4)"
+  put "$file" 1024 "$(hex_bytes "$type")"
+  put "$file" 1056 "$(le 2048 8)"
+  put "$file" 1064 "$(le 3071 8)"
+  put "$file" $(( 2048 * 512 + 71 )) \
+    "$(printf '%-11s%-8s' ARCHISO_EFI "$filesystem")"
+}
+esp_guid=28732ac11ff8d211ba4b00a0c93ec93b
+basic_data_guid=ebd0a0a2b9e5443387c068b6b72699c7
+
+hybrid_image "$TMP/no-gpt.iso" FAT32 "$esp_guid"
+put "$TMP/no-gpt.iso" 512 'XXXXXXXX'
+if "$ROOT/ci/verify-iso-structure.sh" "$TMP/no-gpt.iso" >"$TMP/no-gpt.out" 2>&1; then
+  echo 'ISO without a partition table unexpectedly passed' >&2
+  exit 1
+fi
+grep -Fq 'the image has no GPT' "$TMP/no-gpt.out"
+
+hybrid_image "$TMP/no-esp.iso" FAT32 "$basic_data_guid"
+if "$ROOT/ci/verify-iso-structure.sh" "$TMP/no-esp.iso" >"$TMP/no-esp.out" 2>&1; then
+  echo 'ISO without an EFI system partition unexpectedly passed' >&2
+  exit 1
+fi
+grep -Fq 'the image has no EFI system partition' "$TMP/no-esp.out"
+
+hybrid_image "$TMP/fat16.iso" FAT16 "$esp_guid"
+if "$ROOT/ci/verify-iso-structure.sh" "$TMP/fat16.iso" >"$TMP/fat16.out" 2>&1; then
+  echo 'ISO with a FAT16 ESP unexpectedly passed' >&2
+  exit 1
+fi
+grep -Fq 'the EFI system partition is not FAT32' "$TMP/fat16.out"
+
+# A host that cannot list the ESP says so instead of passing an image it never
+# looked inside. Every host that can build this profile has mtools - archiso
+# refuses a UEFI boot mode whose host lacks mmd and mcopy - so this fixture
+# hands the gate a PATH with the tools it needs and no mdir in it. The
+# interpreter is named by its path, because that PATH could not find bash.
+install -d "$TMP/tools"
+for tool in bsdtar dd mktemp od readlink rm sed tr; do
+  ln -s "$(command -v "$tool")" "$TMP/tools/$tool"
+done
+hybrid_image "$TMP/esp-fat32.iso" FAT32 "$esp_guid"
+if PATH="$TMP/tools" "$BASH" "$ROOT/ci/verify-iso-structure.sh" \
+    "$TMP/esp-fat32.iso" >"$TMP/no-mtools.out" 2>&1; then
+  echo 'ISO inspected on a host without mtools unexpectedly passed' >&2
+  exit 1
+fi
+grep -Fq 'mtools is required to list the EFI system partition' "$TMP/no-mtools.out"
 
 # Full-mode provenance fixture: the final squashfs must contain exactly the
 # archives named by packages.lock, and their bytes must match the locked
@@ -114,11 +205,7 @@ printf '%s %s kibaos 1.0-1 any\n' "$package_digest" \
 install -d "$TMP/iso-tree/arch/x86_64"
 mksquashfs "$TMP/squash" "$TMP/iso-tree/arch/x86_64/airootfs.sfs" \
   -noappend -quiet
-install -d "$TMP/iso-tree/EFI/BOOT" "$TMP/iso-tree/loader/entries"
-printf '%s\n' boot >"$TMP/iso-tree/EFI/BOOT/BOOTX64.EFI"
-printf '%s\n' 'default kibaos.conf' 'editor no' >"$TMP/iso-tree/loader/loader.conf"
-printf '%s\n' 'title KibaOS' 'options cow_spacesize=4G' \
-  >"$TMP/iso-tree/loader/entries/01-kibaos-linux.conf"
+image_tree "$TMP/iso-tree"
 (cd "$TMP/iso-tree" && bsdtar -cf "$TMP/full.iso" .)
 "$ROOT/ci/verify-iso-structure.sh" "$TMP/full.iso" --full
 printf 'release_channel=candidate\ngui_release=1\ngui_manifest_sha256=%s\n' \

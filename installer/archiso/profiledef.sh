@@ -14,7 +14,26 @@ iso_application="KibaOS installer"
 iso_version="${KIBAOS_ISO_VERSION:-development}"
 install_dir="arch"
 buildmodes=('iso')
-bootmodes=('uefi.grub' 'bios.syslinux.mbr' 'bios.syslinux.eltorito')
+# UEFI, and systemd-boot only.
+#
+# efiboot/ beside this file is a systemd-boot menu - loader.conf and one entry
+# per front end - and `uefi.systemd-boot` is the only mode that reads it. The
+# modes this used to declare are why there was no installer medium to boot:
+# `uefi.grub` wants a grub/grub.cfg and the two syslinux modes want a
+# syslinux/*.cfg, neither directory is in the profile, and archiso validates
+# what a declared mode needs before it builds anything.
+#
+# It is also the mode whose ESP is attached as a real GPT partition: upstream
+# `_add_common_xorrisofs_options_uefi` appends efiboot.img as partition 2 with
+# the type GUID C12A7328-F81F-11D2-BA4B-00A0C93EC93B, an EFI System
+# Partition, and `_make_boot_on_fat` copies the kernel and the initramfs into
+# it beside loader/, so the menu needs no ISO 9660 file system. That copy is
+# also what makes the FAT image large enough for archiso to ask mkfs.fat for
+# FAT32 (`_make_efibootimg` passes -F 32 from 36864 KiB). A profile that
+# also declared a BIOS boot mode would need a syslinux/ menu this tree does
+# not have, and would switch the partition table back to the layout
+# `_add_common_xorrisofs_options_uefi` calls invalid for BIOS booting.
+bootmodes=('uefi.systemd-boot')
 arch="x86_64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
@@ -46,6 +65,20 @@ file_permissions=(
   ["/usr/local/sbin/kibaos-refresh-mirrors"]="0:0:755"
   ["/usr/local/bin/kibaos-rate-sampler"]="0:0:755"
   ["/usr/local/bin/kibaos-first-boot-accessibility"]="0:0:755"
+
+  # The desktop, the account it runs as, and the one thing it may start. These
+  # are the modes the image's own copies must have: this checkout is read with
+  # core.filemode=false, so the mode a file happens to have here is not the
+  # mode mkarchiso would give it, and a session program without its
+  # executable bit is a desktop entry that starts nothing.
+  ["/etc/sysusers.d/kibaos-live.conf"]="0:0:644"
+  ["/etc/tmpfiles.d/kibaos-live.conf"]="0:0:644"
+  ["/etc/polkit-1/rules.d/49-kibaos-live-installer.rules"]="0:0:644"
+  ["/etc/systemd/system/kibaos-live-desktop.service"]="0:0:644"
+  ["/etc/systemd/system/kibaos-live-installer.service"]="0:0:644"
+  ["/usr/local/sbin/kibaos-live-desktop"]="0:0:755"
+  ["/usr/local/bin/kibaos-installer-launch"]="0:0:755"
+  ["/usr/share/applications/kibaos-installer.desktop"]="0:0:644"
 
   # The graphical front end and its modules. Both groups are removed from this
   # file, and the packages they need from packages.x86_64, when a build is not

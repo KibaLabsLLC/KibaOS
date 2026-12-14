@@ -27,8 +27,100 @@ command -v bsdtar >/dev/null 2>&1 || {
 
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
+
+# The ESP, which is the part of this medium Apple firmware reads.
+#
+# Every check below reads the ISO 9660 tree and the El Torito catalogue, and
+# that is what a PC firmware uses. The 2011 Mac this medium is for reads
+# neither: it starts what the partitions of the written USB name, so it finds
+# an EFI System Partition and the loader inside it, and neither of those is
+# visible in the two views of the image below. archiso attaches efiboot.img
+# as exactly that partition (`-appended_part_as_gpt` in
+# _add_common_xorrisofs_options_uefi), so this reads the image's own
+# partition table and then the boot sector of the partition it names. A medium
+# that carries the loader in the ISO 9660 tree only looks correct to every
+# check below and does not answer that firmware.
+#
+# A file that is not an ISO 9660 image is the tar-shaped fixture this script's
+# own test builds, and there is nothing here for it to inspect.
+bytes_at() { od -An -v -tx1 -j "$1" -N "$2" -- "$ISO" 2>/dev/null | tr -d ' \n'; }
+hex_of() { od -An -v -tx1 -- | tr -d ' \n'; }
+# A little-endian unsigned integer, the way the GPT header and its partition
+# entries store every number.
+le_number() {
+  local offset=$1 count=$2 value=0 byte index=0
+  while IFS= read -r byte; do
+    value=$(( value + byte * (1 << (8 * index)) ))
+    index=$(( index + 1 ))
+  done < <(od -An -v -tu1 -j "$offset" -N "$count" -- "$ISO" |
+    tr -s ' ' '\n' | sed '/^$/d')
+  printf '%s\n' "$value"
+}
+
+if [[ $(bytes_at 32769 5) != "$(printf '%s' CD001 | hex_of)" ]]; then
+  printf '%s\n' 'verify-iso-structure: ESP checks not applicable (this is not an ISO 9660 image)'
+else
+  [[ $(bytes_at 512 8) == "$(printf '%s' 'EFI PART' | hex_of)" ]] || {
+    echo 'verify-iso-structure: the image has no GPT, so no firmware can find an EFI system partition in it' >&2
+    exit 1
+  }
+  # The GPT header says where its partition-entry array is and how big one
+  # entry is, so both are read rather than assumed.
+  entries_lba=$(le_number 584 8)
+  entry_count=$(le_number 592 4)
+  entry_size=$(le_number 596 4)
+  # C12A7328-F81F-11D2-BA4B-00A0C93EC93B, the type GUID of an EFI System
+  # Partition, in the mixed-endian order an entry stores it.
+  esp_type=28732ac11ff8d211ba4b00a0c93ec93b
+  esp_start=
+  esp_end=
+  for (( entry = 0; entry < entry_count; entry++ )); do
+    base=$(( entries_lba * 512 + entry * entry_size ))
+    [[ $(bytes_at "$base" 16) == "$esp_type" ]] || continue
+    esp_start=$(le_number $(( base + 32 )) 8)
+    esp_end=$(le_number $(( base + 40 )) 8)
+    break
+  done
+  [[ -n $esp_start ]] || {
+    echo 'verify-iso-structure: the image has no EFI system partition, so the firmware this medium is for has nothing to start' >&2
+    exit 1
+  }
+  # FAT32, because that is the size archiso asks for when an ESP carries the
+  # kernel as well as the boot loader: `_make_efibootimg` passes `-F 32` once
+  # the files it copies come to 36864 KiB or more, and mkfs.fat on its own
+  # would not pick FAT32 below 512 MiB. An ESP holding the boot loader alone
+  # stays below that and is FAT16, so this is also a statement that the kernel
+  # and the initramfs are still in the partition the loader reads them from.
+  [[ $(bytes_at $(( esp_start * 512 + 82 )) 5) == "$(printf '%s' FAT32 | hex_of)" ]] || {
+    echo 'verify-iso-structure: the EFI system partition is not FAT32' >&2
+    exit 1
+  }
+  # The loader inside it, which is the file the firmware is told to start.
+  #
+  # This half needs mtools, and every host that can build this profile has it:
+  # `_validate_common_requirements_bootmode_uefi` refuses a UEFI boot mode
+  # whose host lacks mmd and mcopy. So a host that cannot list the ESP says
+  # so and fails, instead of passing an image it never looked inside.
+  command -v mdir >/dev/null 2>&1 || {
+    echo 'verify-iso-structure: mtools is required to list the EFI system partition' >&2
+    exit 1
+  }
+  dd if="$ISO" of="$TMP/esp.img" bs=512 skip="$esp_start" \
+    count="$(( esp_end - esp_start + 1 ))" 2>/dev/null
+  esp_listing=$(mdir -b -i "$TMP/esp.img" ::/EFI/BOOT 2>/dev/null || true)
+  grep -Fiq 'BOOTX64.EFI' <<<"$esp_listing" || {
+    echo 'verify-iso-structure: the EFI system partition does not list EFI/BOOT/BOOTX64.EFI' >&2
+    exit 1
+  }
+fi
+
 listing="$TMP/iso.list"
 bsdtar -tf "$ISO" | sed 's#^\./##' >"$listing"
+# The loader in the UEFI fallback path. archiso installs systemd-boot's
+# binary there as BOOTx64.EFI, and the check is case-insensitive because the
+# copy firmware reads it from is the FAT file system in the ESP, where case
+# does not decide which file a name means. The ISO 9660 copy beside it is for
+# a machine that mounts the medium, not for a firmware that boots it.
 grep -Eiq '^EFI/BOOT/BOOTX64\.EFI$' "$listing" || {
   echo 'verify-iso-structure: UEFI x86_64 fallback loader is missing' >&2
   exit 1
@@ -46,12 +138,38 @@ grep -Fxq 'editor no' <<<"$loader_conf" || {
   echo 'verify-iso-structure: ISO boot editor is not disabled' >&2
   exit 1
 }
+# The entry firmware runs. There is no timeout in this menu, so its default is
+# the only entry that starts unless somebody holds a key down, and a default
+# that names a file which is not there is a machine that shows nothing at all.
+default_entry=$(awk '$1 == "default" {print $2; exit}' <<<"$loader_conf")
+[[ -n $default_entry ]] && grep -Fqx "loader/entries/$default_entry" "$listing" || {
+  echo 'verify-iso-structure: the default boot entry does not exist' >&2
+  exit 1
+}
 entry=$(grep -E '^loader/entries/[^/]+\.conf$' "$listing" | head -1)
 entry_text=$(bsdtar -xOf "$ISO" "$entry")
 grep -Fq 'cow_spacesize=' <<<"$entry_text" || {
   echo 'verify-iso-structure: live entry has no bounded COW space option' >&2
   exit 1
 }
+# What the entries boot, and where from. systemd-boot reads these paths from
+# the file system it was started from, which is the ESP, and archiso fills that
+# ESP from the ISO 9660 tree (`_make_boot_on_fat` copies /boot there). An entry
+# that names a kernel only one of the two carries is a menu that lists the
+# installer and then loads nothing.
+while IFS= read -r boot_entry; do
+  boot_entry_text=$(bsdtar -xOf "$ISO" "$boot_entry")
+  for boot_key in linux initrd; do
+    while IFS= read -r boot_path; do
+      [[ -n $boot_path ]] || continue
+      boot_path=${boot_path#/}
+      grep -Fqx "$boot_path" "$listing" || {
+        echo "verify-iso-structure: ${boot_entry} boots $boot_path, which the image does not carry" >&2
+        exit 1
+      }
+    done < <(awk -v key="$boot_key" '$1 == key && NF > 1 {print $2}' <<<"$boot_entry_text")
+  done
+done < <(grep -E '^loader/entries/[^/]+\.conf$' "$listing")
 
 if (( FULL )); then
   command -v unsquashfs >/dev/null 2>&1 || {

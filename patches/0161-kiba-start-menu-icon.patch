@@ -1,5 +1,5 @@
 diff --git a/ash/shelf/home_button.cc b/ash/shelf/home_button.cc
-index 5293c08..33b6a2f 100644
+index e56f3bd..e8230c5 100644
 --- a/ash/shelf/home_button.cc
 +++ b/ash/shelf/home_button.cc
 @@ -7,6 +7,8 @@
@@ -11,15 +11,15 @@ index 5293c08..33b6a2f 100644
  
  #include "ash/app_list/app_list_controller_impl.h"
  #include "ash/app_list/app_list_model_provider.h"
-@@ -29,6 +31,7 @@
+@@ -31,6 +33,7 @@
  #include "ash/style/style_util.h"
  #include "ash/style/typography.h"
  #include "ash/user_education/user_education_class_properties.h"
 +#include "base/base64.h"
  #include "base/check_op.h"
+ #include "base/feature_list.h"
  #include "base/i18n/rtl.h"
- #include "base/memory/raw_ptr.h"
-@@ -48,8 +51,12 @@
+@@ -51,8 +54,12 @@
  #include "ui/display/screen.h"
  #include "ui/events/ash/keyboard_capability.h"
  #include "ui/events/devices/device_data_manager.h"
@@ -32,7 +32,7 @@ index 5293c08..33b6a2f 100644
  #include "ui/gfx/scoped_canvas.h"
  #include "ui/views/animation/animation_builder.h"
  #include "ui/views/animation/flood_fill_ink_drop_ripple.h"
-@@ -121,6 +128,112 @@ constexpr base::TimeDelta kQuickAppContainerFadeInDuration =
+@@ -124,6 +131,112 @@ constexpr base::TimeDelta kQuickAppContainerFadeInDuration =
  constexpr base::TimeDelta kQuickAppSlideOutDuration = base::Milliseconds(200);
  constexpr base::TimeDelta kQuickAppFadeOutDuration = base::Milliseconds(100);
  
@@ -145,7 +145,7 @@ index 5293c08..33b6a2f 100644
  }  // namespace
  
  class HomeButton::ButtonImageView : public views::View {
-@@ -259,20 +372,21 @@ class HomeButton::ButtonImageView : public views::View {
+@@ -269,20 +382,21 @@ class HomeButton::ButtonImageView : public views::View {
    }
  
    void UpdateIconImageModel() {

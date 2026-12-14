@@ -2,7 +2,10 @@
 
 pkgname=kibaos-account-helper
 pkgver=0.1.0
-pkgrel=2
+# 3: build() and package() added. 2 built an empty metapackage from a C++
+# source that was never compiled, so the helper and its PAM stack were on no
+# machine at all.
+pkgrel=3
 pkgdesc="PAM-backed local account helper for KibaOS"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaDE"
@@ -15,3 +18,28 @@ source=(
   'LICENSE'
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+build() {
+  cd "${srcdir}"
+  # One translation unit, and PAM is the only library in it. C++17 for
+  # std::optional, which the argument parsing uses.
+  g++ ${CPPFLAGS} ${CXXFLAGS} -std=c++17 -o kibaos-account-helper \
+    kibaos-account-helper.cc ${LDFLAGS} -lpam
+}
+
+package() {
+  # The command the greeter and the desktop run to check a password and to
+  # change one. Its own usage text names it without a path, so it is a
+  # command on PATH.
+  install -Dm755 "${srcdir}/kibaos-account-helper" \
+    "${pkgdir}/usr/bin/kibaos-account-helper"
+
+  # The PAM stack it runs with. pam_start("kibaos", ...) in the source names
+  # the service "kibaos", and PAM reads a service from /etc/pam.d/<name>, so
+  # the file has to land under that name or every password check fails at
+  # pam_start with "service not found".
+  install -Dm644 "${srcdir}/kibaos.pam" "${pkgdir}/etc/pam.d/kibaos"
+
+  install -Dm644 "${srcdir}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

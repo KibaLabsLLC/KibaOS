@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The open Broadcom drivers on the installer, through a modprobe install hook.
+# Which driver a Broadcom chip gets, through a modprobe install hook.
 #
 #   install bcma /usr/local/lib/kibaos/kibaos-live-wl-guard bcma $CMDLINE_OPTS
 #
@@ -10,6 +10,19 @@
 # wl is loaded instead of the module asked for. On any other machine, which
 # is nearly all of them and every other Broadcom chip, the module loads as if
 # this hook were not here.
+#
+# The same decision the other way round, for the chips the open driver
+# brcmsmac drives. b43 claims the same 802.11 core on them: BCM43224 in the
+# 2011 MacBook Air has core revision 23, which is in both tables, and Arch
+# carries no b43 firmware at all, so b43 winning that race leaves the machine
+# with no Wi-Fi while it looks like a missing firmware file. Only b43 is
+# redirected: bcma is brcmsmac's own dependency, and asking for brcmsmac from
+# the hook that loads its dependency would ask for it while it is loading.
+#
+# The installed system is a copy of this root, so this hook and the rules that
+# call it decide the driver there as well: installer/bin/kibaos-install
+# copy_live_rootfs copies everything except the runtime paths and the live
+# credentials, which includes /etc/modprobe.d and /usr/local/lib/kibaos.
 set -u
 
 MODPROBE=${KIBAOS_MODPROBE:-/usr/bin/modprobe}
@@ -18,10 +31,17 @@ HARDWARE_LIB=${KIBAOS_HARDWARE_LIB:-/usr/local/lib/kibaos/kibaos-hardware.sh}
 [[ $# -ge 1 ]] || exit 2
 
 # shellcheck source=installer/lib/kibaos-hardware.sh
-if . "$HARDWARE_LIB" 2>/dev/null &&
-    kibaos_hw_pci_has 14e4 "${KIBAOS_HW_WL_DEVICES[@]}" &&
-    "$MODPROBE" -q wl; then
-  exit 0
+if . "$HARDWARE_LIB" 2>/dev/null; then
+  if kibaos_hw_pci_has 14e4 "${KIBAOS_HW_WL_DEVICES[@]}" &&
+      "$MODPROBE" -q wl; then
+    exit 0
+  fi
+  if [[ ${1:-} == b43 ]] &&
+      kibaos_hw_pci_has 14e4 "${KIBAOS_HW_BRCMSCMAC_DEVICES[@]}" &&
+      "$MODPROBE" -q --ignore-install brcmsmac; then
+    exit 0
+  fi
 fi
-# No such chip, or no wl on this image: the module the kernel asked for.
+# No such chip, or no wl and no brcmsmac on this image: the module the
+# kernel asked for.
 exec "$MODPROBE" --ignore-install "$@"

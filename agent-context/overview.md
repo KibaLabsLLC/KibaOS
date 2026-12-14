@@ -14,7 +14,7 @@ ChromiumOS branding, no browser chrome.
 | `build-chromeos-ash.sh` | Helper entry point for the Chromium/Ash source compile. |
 | `ci/` | Build and release tooling: Lumen bootstrap, GN dependency resolution, patch-series verification, package builds, ISO smoke tests, release gates. See `ci/README.md`. |
 | `patches/` | The quilt-style patch series applied to the Lumen/Chromium tree. `SERIES` lists order; `generated/` is CI-produced output — do not hand-edit. |
-| `pins/` | Pinned upstream inputs: `chromium.sha`, `chromium.version`, `chromium.provenance`, `arch.snapshot`, and the release signing key. |
+| `pins/` | Pinned upstream inputs: `lumen.sha`, `arch.snapshot`, and the release signing key. The version comes from the Lumen tree, not from a pin. |
 | `chromiumos-ash/` | The `chromiumos-ash` Arch package: session scripts (Weston kiosk compositor wrapping the Ash session), desktop files, PAM/sysusers/tmpfiles config, branding overrides, and the package `PKGBUILD`. |
 | `kibaos-greeter/` | Login greeter. |
 | `kibaos-login/` | Login/session plumbing. |

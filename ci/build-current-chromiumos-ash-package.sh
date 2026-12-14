@@ -73,6 +73,30 @@ for required_entry in \
   fi
 done
 
+# The resources the desktop reads from beside the binary. package() copies them
+# from //lumen:chrome's runtime_deps and warns when one is not there, so a
+# package can ship every required entry above and still start with no text or
+# images. Only the paks this build wrote are required: a tree that predates
+# them builds without them, which main.cc logs and survives (Lumen links the
+# ICU data into the binary, so icudtl.dat is not one of these).
+out_dir="${KIBAOS_OUT_DIR:-${CHROME_SRC}/out/Ash}"
+for built_pak in \
+    resources.pak \
+    chrome_100_percent.pak \
+    locales/en-US.pak; do
+  if [ ! -e "${out_dir}/${built_pak}" ]; then
+    echo "note: ${out_dir}/${built_pak} was not built, so it is not required" >&2
+    continue
+  fi
+  if ! grep -Fxq "usr/lib/chromiumos-ash/${built_pak}" "${package_list}"; then
+    echo "Package is missing a file the build wrote: ${built_pak}" >&2
+    echo "Expected usr/lib/chromiumos-ash/${built_pak}: the desktop reads it" >&2
+    echo "from beside the binary, and package() copies it from the build's" >&2
+    echo "runtime_deps. Check that gn desc still lists it in ${out_dir}." >&2
+    exit 1
+  fi
+done
+
 sha256sum "${package_file}"
 printf 'Packaged Chrome SHA-256: '
 bsdtar -xOf "${package_file}" usr/lib/chromiumos-ash/chrome | sha256sum

@@ -62,8 +62,15 @@ TESTS=(
   test-stage-reproducibility.sh
   test-journal.sh
   test-install-dry-run.sh
+  test-hardware.sh
+  test-live-wl-guard.sh
   test-secure-boot.sh
   test-build-iso-stage.sh
+  test-image-mode.sh
+  test-mac-boot-media.sh
+  test-live-scrub.sh
+  test-live-desktop.sh
+  test-mac-installed-boot.sh
   test-iso-signing.sh
   test-execute-path-contract.sh
   test-execute-path-gate.sh

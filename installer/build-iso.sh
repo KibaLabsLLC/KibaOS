@@ -3,14 +3,40 @@
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")" && pwd -P)
+REPO_ROOT=$(cd -- "$ROOT/.." && pwd -P)
 STAGE_ONLY=0
 if [[ ${1:-} == --stage-only ]]; then
   STAGE_ONLY=1
   shift
 fi
 [[ $# -eq 0 ]] || { echo "Usage: $0 [--stage-only]" >&2; exit 2; }
-: "${KIBAOS_ARCH_SNAPSHOT:?Set KIBAOS_ARCH_SNAPSHOT=YYYY/MM/DD}"
-: "${KIBAOS_REPO_DIR:?Set KIBAOS_REPO_DIR to the verified release repository}"
+# The snapshot the image installs from is the date this tree is pinned to, so a
+# build is not asked twice for a fact it already has. pins/arch.snapshot is what
+# the package build and ci/run.sh read for the same purpose; a caller that
+# names KIBAOS_ARCH_SNAPSHOT still wins, which is how the tests stage a fixed
+# date and how a release can be rebuilt against the date it shipped from.
+SNAPSHOT_PIN="$REPO_ROOT/pins/arch.snapshot"
+if [[ -z ${KIBAOS_ARCH_SNAPSHOT:-} && -r $SNAPSHOT_PIN ]]; then
+  KIBAOS_ARCH_SNAPSHOT=$(tr -d '[:space:]' <"$SNAPSHOT_PIN")
+fi
+: "${KIBAOS_ARCH_SNAPSHOT:?Set KIBAOS_ARCH_SNAPSHOT=YYYY/MM/DD, or write the date to $SNAPSHOT_PIN}"
+# The repository is what a package build of this tree leaves behind, so the ISO
+# step of that build is not asked for a path it can see. ci/build-release-
+# candidate.sh promotes the packages it built into .build/private-repo, and the
+# image step runs after it in the same container; looking there is what makes
+# `bash installer/build-iso.sh` work in that container with nothing else set.
+# A checkout that builds packages by hand keeps its own repository, so that
+# layout is looked for as well; a path that names neither is still refused,
+# instead of staging an image whose lock nothing produced.
+if [[ -z ${KIBAOS_REPO_DIR:-} ]]; then
+  for candidate in "$REPO_ROOT/.build/private-repo" "$REPO_ROOT/private-repo"; do
+    if [[ -d $candidate ]]; then
+      KIBAOS_REPO_DIR=$candidate
+      break
+    fi
+  done
+fi
+: "${KIBAOS_REPO_DIR:?Set KIBAOS_REPO_DIR to the verified release repository, or run this after ci/build-release-candidate.sh, which writes $REPO_ROOT/.build/private-repo}"
 
 [[ $KIBAOS_ARCH_SNAPSHOT =~ ^20[0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$ ]] || {
   echo 'build-iso: KIBAOS_ARCH_SNAPSHOT must be YYYY/MM/DD' >&2
@@ -24,6 +50,15 @@ normalized_snapshot=$(date -u -d "${KIBAOS_ARCH_SNAPSHOT//\//-}" +%Y/%m/%d 2>/de
 if (( ! STAGE_ONLY )); then
   command -v mkarchiso >/dev/null || { echo 'build-iso: install the archiso package first' >&2; exit 1; }
   command -v python3 >/dev/null || { echo 'build-iso: python3 is required to write the ISO SBOM' >&2; exit 1; }
+  # archiso checks the rest of what it needs before it starts (it names
+  # dosfstools for mkfs.fat and mtools for mmd and mcopy), and this one it
+  # does not: xorriso writes the image after the whole root file system has
+  # been packed, so a builder without it spends the hour and then fails on the
+  # last step.
+  if ! command -v xorriso >/dev/null 2>&1 && ! command -v xorrisofs >/dev/null 2>&1; then
+    echo 'build-iso: xorriso is required to write the image, and comes from libisoburn' >&2
+    exit 1
+  fi
 fi
 
 WORK_ROOT=${KIBAOS_INSTALLER_WORK_ROOT:-/mnt/build/kibaos-work/installer}
@@ -82,6 +117,43 @@ if (( GUI_RELEASE )) && [[ $RELEASE_CHANNEL != candidate && $RELEASE_CHANNEL != 
   echo 'build-iso: GUI releases require candidate or public KIBAOS_RELEASE_CHANNEL' >&2
   exit 2
 fi
+# What the medium is for.
+#
+# `live` is the product image that ships today: the desktop as it is installed,
+# with the installer in it. `installer` is the medium somebody writes to a USB
+# to install KibaOS from, and it says so about itself - in the file name, in
+# the ISO's application id, and in the title of the entry its boot menu runs -
+# instead of looking like a second copy of the installed system. A medium that
+# boots into a desktop is one somebody starts using and never installs, which is
+# the whole reason this mode exists.
+IMAGE_MODE=${KIBAOS_IMAGE_MODE:-live}
+case $IMAGE_MODE in
+  live|installer) ;;
+  *)
+    echo 'build-iso: KIBAOS_IMAGE_MODE must be live or installer' >&2
+    exit 2
+    ;;
+esac
+
+# Whether the medium carries the desktop as well as the installer.
+#
+# The desktop is the one an install puts on a disk, running from the medium, so
+# trying KibaOS does not mean installing it first. It is on for an installer
+# medium and off for the product image that ships today, and
+# KIBAOS_LIVE_DESKTOP decides either way, so a build without the room for it
+# gets exactly the image it got before.
+LIVE_DESKTOP=${KIBAOS_LIVE_DESKTOP:-}
+if [[ -z $LIVE_DESKTOP ]]; then
+  if [[ $IMAGE_MODE == installer ]]; then
+    LIVE_DESKTOP=1
+  else
+    LIVE_DESKTOP=0
+  fi
+fi
+[[ $LIVE_DESKTOP == 0 || $LIVE_DESKTOP == 1 ]] || {
+  echo 'build-iso: KIBAOS_LIVE_DESKTOP must be 0 or 1' >&2
+  exit 2
+}
 
 if [[ -n $ISO_SIGNING_KEY ]]; then
   command -v gpg >/dev/null || { echo 'build-iso: gpg is required for ISO signatures' >&2; exit 1; }
@@ -123,10 +195,88 @@ if [[ $ALLOW_UNSIGNED != 1 ]]; then
   : "${KIBAOS_REPO_FINGERPRINT:?Signed images require KIBAOS_REPO_FINGERPRINT}"
   [[ -r $KIBAOS_REPO_KEY ]] || { echo "build-iso: key not readable: $KIBAOS_REPO_KEY" >&2; exit 1; }
 fi
+# What the medium is built from, said before the staging pass rather than after
+# it. A path that is not a repository is refused here with the path and the
+# step that writes one; mkarchiso only sees the staged copy, so it fails later
+# with a pacman error about a database that is not in it, several minutes into
+# a build that read every package file first.
+if [[ ! -d $KIBAOS_REPO_DIR ]]; then
+  echo "build-iso: KIBAOS_REPO_DIR=$KIBAOS_REPO_DIR is not a directory; ci/build-release-candidate.sh promotes the packages it built into .build/private-repo" >&2
+  exit 1
+fi
+# The database is the repository to the image: the live desktop is installed
+# from this directory at build time, and pacman reads the index, not the files
+# beside it. The package files and the lock are checked further down, so a
+# missing index is named here where it is still a repository problem.
+if (( LIVE_DESKTOP )); then
+  if ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db" >/dev/null &&
+    ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db.tar.*" >/dev/null; then
+    echo "build-iso: $KIBAOS_REPO_DIR has no $REPO_NAME database, so the live desktop cannot be installed from it; ci/build-release-candidate.sh writes the database with the repository" >&2
+    exit 1
+  fi
+fi
 
 rm -rf -- "$STAGE" "$BUILD_WORK"
 install -d -m 0755 "$STAGE" "$OUTPUT_DIR" "$BUILD_WORK"
 cp -a "$ROOT/archiso/." "$STAGE/"
+# The installer medium names itself.
+#
+# Three things say what this image is, and an installer build sets them: the
+# profile's iso_name becomes the file name mkarchiso writes, its
+# iso_application becomes the ISO's application id, and the title of the entry
+# its menu boots becomes "KibaOS installer". The menu has no timeout, so the
+# entry loader.conf names as default is the only one that starts unless a key
+# is held - a first entry called "KibaOS" on this medium is how somebody ends
+# up using it as a live desktop and losing the work when the USB is removed.
+#
+# The default entry itself is not rewritten: loader.conf already names the
+# graphical installer, and the mode test asserts that, so a live profile that
+# started booting something else first fails the test loudly instead of the
+# installer image quietly following it.
+#
+# These are written in the staged copy rather than in the profile in the tree,
+# which is what keeps `live` the image that ships today: a build that does not
+# ask for the installer mode stages that profile unchanged, byte for byte.
+if [[ $IMAGE_MODE == installer ]]; then
+  # Said again rather than inherited, so the medium cannot start calling itself
+  # something else the day the live image's application id changes.
+  sed -i \
+    -e 's/^iso_name=.*/iso_name="kibaos-installer"/' \
+    -e 's/^iso_application=.*/iso_application="KibaOS installer"/' \
+    "$STAGE/profiledef.sh"
+  sed -i 's/^title[[:space:]][[:space:]]*KibaOS$/title   KibaOS installer/' \
+    "$STAGE/efiboot/loader/entries/01-kibaos-gui.conf"
+  # A sed that matched nothing would leave the entry titled for the other
+  # medium. The mode test checks this too; a build that quietly publishes the
+  # wrong medium costs a release.
+  grep -Fxq 'title   KibaOS installer' \
+    "$STAGE/efiboot/loader/entries/01-kibaos-gui.conf" || {
+    echo 'build-iso: could not name the graphical installer boot entry' >&2
+    exit 1
+  }
+  grep -Fxq 'iso_name="kibaos-installer"' "$STAGE/profiledef.sh" || {
+    echo 'build-iso: could not name the installer medium' >&2
+    exit 1
+  }
+fi
+# mkarchiso names the file it writes <iso_name>-<iso_version>-<arch>.iso, from
+# the profile it is given, so the name is read out of the staged profile rather
+# than typed a second time here: a mode that renames the medium renames it in
+# one place, and the search for the finished image cannot disagree with the file
+# that was written.
+ISO_NAME=$(
+  set -Eeuo pipefail
+  # mkarchiso declares this before it sources a profile, and a permission table
+  # read as an indexed array is an arithmetic error.
+  declare -A file_permissions=()
+  iso_name=
+  . "$STAGE/profiledef.sh"
+  printf '%s\n' "$iso_name"
+)
+[[ -n $ISO_NAME ]] || {
+  echo 'build-iso: the staged profile names no ISO file' >&2
+  exit 1
+}
 if (( GUI_RELEASE )); then
   REPO_ROOT=$(cd -- "$ROOT/.." && pwd -P)
   ROOT="$REPO_ROOT" python3 "$REPO_ROOT/ci/verify-gui-release-manifest.py" \
@@ -174,9 +324,21 @@ else
   # A default or development build remains text-only. Remove the graphical
   # runtime closure and profile ownership entries from the copied profile so a
   # routine 0.1.x rebuild cannot publish the unreleased GUI by accident.
+  #
+  # Each removal is then read back, because a package list that names the
+  # toolkit with a trailing space, a comment or a different case survives a
+  # line-at-a-time `sed`, and the image then carries a GUI closure that its
+  # profile no longer owns: a text-only medium with half a front end on it,
+  # which nothing in the build says a word about.
+  _gui_leaked=()
   for _gui_package in cage gtk4 libadwaita python-cairo python-gobject ttf-jetbrains-mono; do
     sed -i "/^${_gui_package}$/d" "$STAGE/packages.x86_64"
+    grep -Fxq "$_gui_package" "$STAGE/packages.x86_64" && _gui_leaked+=("$_gui_package")
   done
+  if (( ${#_gui_leaked[@]} )); then
+    echo "build-iso: a text-only build still lists ${_gui_leaked[*]} in packages.x86_64, so it carries the graphical front end's runtime; write the name alone on its own line to have it removed" >&2
+    exit 1
+  fi
   sed -i \
     -e '/kibaos-installer-gui/d' \
     -e '/kibaos_gui\//d' \
@@ -279,6 +441,41 @@ if [[ -r ${KIBAOS_REPO_DIR%/}/SHA256SUMS ]]; then
 fi
 printf '%s\n' "$KIBAOS_ARCH_SNAPSHOT" >"$STAGE/airootfs/etc/kibaos-installer/snapshot"
 
+# The desktop, with the rest of what an install would put on a disk, so that
+# what somebody tries from the medium is what they would get.
+#
+# The package files are already on the medium, staged above, and every one of
+# them has been checked against packages.lock and SHA256SUMS before this point.
+# What is missing is a repository for mkarchiso to install them from: the
+# profile's pacman.conf has core and extra and no [kibaos-core], so a package
+# list naming them would fail the build rather than add the desktop. The stanza
+# below names the staged directory, and only this build-time copy of pacman.conf
+# gets it. SigLevel is relaxed here because these exact bytes were verified
+# against the lock a few lines up; the image's own /etc/pacman.conf keeps the
+# signature requirement every install depends on.
+if (( LIVE_DESKTOP )); then
+  cat >>"$STAGE/packages.x86_64" <<'LIVEDESKTOP'
+
+# The live desktop: the desktop and the rest of what an install puts on a disk,
+# so that trying KibaOS and installing it run the same programs.
+chromiumos-ash
+kibaos
+kibaos-login
+kibaosfs
+kibad
+kibaos-host-bridge
+kibaos-power
+helium-browser-bin
+LIVEDESKTOP
+  # Two servers for one repository. Whether pacman resolves a file:// URL on
+  # the build host or inside the root it is installing into is the one thing
+  # about this that only a real build answers, and a repository that names both
+  # needs no rebuild to find out: the second is where the staged directory sits
+  # in the image, and it is only reached when the first does not resolve.
+  printf '\n[kibaos-core]\nSigLevel = Optional DatabaseOptional\nServer = file://%s\nServer = file:///opt/kibaos/repo\n' \
+    "$STAGE/airootfs/opt/kibaos/repo" >>"$STAGE/pacman.conf"
+fi
+
 if [[ $ALLOW_UNSIGNED == 1 ]]; then
   # Keep the exception visible in the image instead of inheriting a silent
   # Optional default. Signed images retain Required local-file verification.
@@ -350,6 +547,15 @@ ln -s /etc/systemd/system/kibaos-installer-autostart.service \
 # refuses it, so exactly one of them ever claims a console.
 ln -s /etc/systemd/system/kibaos-installer-serial.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-installer-serial.service"
+# The desktop, when this medium carries it. Its unit asks for
+# kibaos.installer=desktop on the kernel command line, so it is enabled once
+# and only the entry that asks for the desktop starts it. The installer unit
+# beside it is not enabled: it has no [Install] section on purpose and is
+# started from the desktop's "Install KibaOS" entry, never at boot.
+if (( LIVE_DESKTOP )); then
+  ln -s /etc/systemd/system/kibaos-live-desktop.service \
+    "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service"
+fi
 find "$STAGE" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 
 if (( STAGE_ONLY )); then
@@ -367,15 +573,87 @@ if (( LIVE_WL )); then
     -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 fi
 
-mkarchiso -v -w "$BUILD_WORK" -o "$OUTPUT_DIR" "$STAGE"
-
-iso=$(find "$OUTPUT_DIR" -maxdepth 1 -type f -name 'kibaos-*.iso' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
-[[ -n $iso ]] || { echo 'build-iso: mkarchiso produced no KibaOS ISO' >&2; exit 1; }
-iso_bytes=$(stat -c '%s' "$iso")
-(( iso_bytes <= MAX_ISO_BYTES )) || {
-  echo "build-iso: ISO is ${iso_bytes} bytes, above KIBAOS_MAX_ISO_BYTES=${MAX_ISO_BYTES}" >&2
+# Every name the profile installs, read against the pinned snapshot first.
+#
+# The profile's pacman.conf names one date of the Arch archive, and mkarchiso
+# installs from it one package at a time: a name that date does not publish
+# stops the build inside mkarchiso's log, after the packages before it were
+# already installed, with the failure several hundred lines down. Reading that
+# date's own databases first costs a minute and ends with the names, which is
+# what a maintainer can act on: a package the snapshot dropped, or a pin that
+# moved away from a package the image still needs.
+#
+# The two databases are also what makes an unreachable archive a build failure
+# here rather than a mkarchiso error about a download that never happened.
+check_snapshot_packages() {
+  local db="$WORK_ROOT/snapshot-db"
+  local -a names=() missing=() pacman_flags=(--noconfirm --dbpath "$db/db" --cachedir "$db/cache" --config "$STAGE/pacman.conf" --logfile /dev/null)
+  local name
+  # A builder that already holds every package, or one without a network, can
+  # turn this off and take mkarchiso's own report instead.
+  [[ ${KIBAOS_SKIP_SNAPSHOT_CHECK:-0} == 1 ]] && return 0
+  command -v pacman >/dev/null 2>&1 || return 0
+  mapfile -t names < <(grep -vE '^[[:space:]]*(#|$)' "$STAGE/packages.x86_64")
+  (( ${#names[@]} )) || return 0
+  rm -rf -- "$db"
+  install -d -m 0755 "$db/db" "$db/cache"
+  if ! pacman -Sy "${pacman_flags[@]}" >"$db/sync.log" 2>&1; then
+    echo "build-iso: cannot read the Arch snapshot $KIBAOS_ARCH_SNAPSHOT, which is the date this image installs from; archive.archlinux.org must be reachable, or KIBAOS_SKIP_SNAPSHOT_CHECK=1 takes mkarchiso's own report instead" >&2
+    tail -n 5 "$db/sync.log" >&2
+    exit 1
+  fi
+  pacman -Sp "${pacman_flags[@]}" --print-format '%n' "${names[@]}" >/dev/null 2>"$db/print.err" && return 0
+  # pacman stops at the first name it cannot resolve; asking about each one
+  # finishes the count, because a snapshot that lost one package often lost
+  # the family around it, and each of those is a separate edit.
+  for name in "${names[@]}"; do
+    pacman -Sp "${pacman_flags[@]}" --print-format '%n' "$name" >/dev/null 2>&1 || missing+=("$name")
+  done
+  if (( ${#missing[@]} )); then
+    echo "build-iso: the Arch snapshot $KIBAOS_ARCH_SNAPSHOT does not carry: ${missing[*]}" >&2
+    echo "build-iso: remove those names from installer/archiso/packages.x86_64, or move pins/arch.snapshot to a date that publishes them" >&2
+  else
+    echo 'build-iso: the pinned snapshot could not resolve the package list' >&2
+  fi
+  tail -n 5 "$db/print.err" >&2
   exit 1
 }
+
+check_snapshot_packages
+
+mkarchiso -v -w "$BUILD_WORK" -o "$OUTPUT_DIR" "$STAGE"
+
+iso=$(find "$OUTPUT_DIR" -maxdepth 1 -type f -name "$ISO_NAME-*.iso" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+[[ -n $iso ]] || { echo 'build-iso: mkarchiso produced no KibaOS ISO' >&2; exit 1; }
+# The name the finished file carries, when a caller names one.
+#
+# mkarchiso names the image <iso_name>-<iso_version>-<arch>.iso from the
+# profile, which is the right name for somebody who boots the medium and the
+# wrong one for a pipeline that publishes the file under its build number. The
+# rename happens here, before the checksum, the SBOM, the signature and every
+# gate below, so all of them describe the file that is published rather than a
+# name that only exists on the way there.
+if [[ -n ${KIBAOS_ISO_NAME:-} ]]; then
+  [[ $KIBAOS_ISO_NAME != */* ]] || {
+    echo 'build-iso: KIBAOS_ISO_NAME must be a file name, not a path' >&2
+    exit 2
+  }
+  mv -f -- "$iso" "$OUTPUT_DIR/$KIBAOS_ISO_NAME"
+  iso="$OUTPUT_DIR/$KIBAOS_ISO_NAME"
+fi
+iso_bytes=$(stat -c '%s' "$iso")
+if (( iso_bytes > MAX_ISO_BYTES )); then
+  echo "build-iso: ISO is ${iso_bytes} bytes, above KIBAOS_MAX_ISO_BYTES=${MAX_ISO_BYTES}" >&2
+  if (( LIVE_DESKTOP )); then
+    # The desktop is the largest thing this build can add, and it is counted
+    # twice on the medium: once inside the squashfs and once as the package
+    # files the squashfs beside it installs from. Naming it here is the
+    # difference between a build that failed for a reason and one that failed
+    # for a number.
+    echo 'build-iso: the live desktop is the largest thing in this image; KIBAOS_LIVE_DESKTOP=0 builds the medium without it' >&2
+  fi
+  exit 1
+fi
 package_count=$(find "$STAGE/airootfs/opt/kibaos/repo" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' | wc -l)
 package_bytes=$(find "$STAGE/airootfs/opt/kibaos/repo" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' -printf '%s\n' | awk '{sum += $1} END {print sum + 0}')
 (cd "$(dirname "$iso")" && sha256sum "$(basename "$iso")") | tee "$iso.sha256"

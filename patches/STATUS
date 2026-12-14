@@ -1,0 +1,65 @@
+# Patches in patches/SERIES that do not apply to the pinned Lumen tree, and why.
+#
+# ci/verify-patch-series.sh requires every patch in SERIES to apply to
+# pins/lumen.sha unless it is named here, and it fails while anything that is
+# not named here stops applying. A patch that no longer applies is therefore a
+# decision with evidence, never a warning: either the tree already carries the
+# change, or the code the patch edits is not in this fork at all. Both are
+# recorded below, and a patch whose entry has gone stale (it applies again, or
+# it names a file the tree now has) fails the check until somebody looks.
+#
+# Format, one patch per line, tab separated:
+#
+#   <status>  <patch in patches/SERIES>  <what was checked>
+#
+# carried   the pinned tree already has this change. Applying the patch would
+#           duplicate it, or there is nothing left for it to remove.
+# obsolete  the file or subsystem the patch edits does not exist in the pinned
+#           tree, or Lumen already made the same decision in its own form, so
+#           the patch has nothing left to change.
+#
+# This file is about one commit. Re-check every line when pins/lumen.sha moves.
+
+obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent at db481d89: the pinned Lumen tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
+
+obsolete	0168-blink-core-generated-deps-are-defined-again.patch	third_party/blink/renderer/build/scripts/scripts.gni at db481d89 was rewritten by Lumen and says "The renderer generators that used to live here went away with the Blink engine", and third_party/blink/renderer/core/BUILD.gn, the target that consumed make_core_generated_deps, is absent. The variable the patch defines has no reader.
+
+# Patches refreshed against the same commit, and the file diffs dropped from
+# each because the pinned tree does not need them. The rest of each patch is
+# unchanged and applies; the dropped halves have no code to run here, or the
+# tree already says what they say:
+#
+# 0005  ash/shell.cc: the fwupd client block it deleted is not in the pinned
+#       tree any more (Lumen removed the fwupd DBus initialisation), so that
+#       change is carried. chromeos/constants/devicetype.cc still applies, and
+#       is still needed: the tree still returns kUnknown with a LOG(ERROR) for
+#       a Linux host whose device type is not a Chromebook.
+# 0016  ui/base/ime/linux/BUILD.gn and ui/linux/BUILD.gn already assert
+#       `is_linux || is_chromeos` with Lumen's own comment, and
+#       ui/platform_window/platform_window_delegate.h/.cc already carry the
+#       `IS_LINUX || IS_CHROMEOS` conditions. ui/base/clipboard/BUILD.gn,
+#       ui/ozone/platform/wayland/BUILD.gn and
+#       ui/ozone/platform/wayland/host/wayland_screen.cc/.h carry Lumen's
+#       version of the same decision (`is_linux && use_dbus`, which is off in
+#       the ChromeOS-target build) with a comment saying why the Mutter idle
+#       monitor and the xdg clipboard path stay Linux-only. The viz, GPU and
+#       DRM host file diffs are still needed and still apply.
+# 0028  ash/webui/settings/public/constants/gen_routes.py: the tree has no
+#       ash/webui/ directory, so the runtime-resource path it relaxed is not
+#       built. ui/base/l10n/localized_strings.cc and
+#       ui/base/resource/resource_bundle.cc still apply.
+# 0030  ash/accessibility/accessibility_controller_unittest.cc: Lumen carries
+#       no Ash unit tests for the controller. The pref registration in
+#       ash/accessibility/accessibility_controller.cc still applies.
+# 0900  content/browser/resources/indexed_db/BUILD.gn: the tree has no
+#       content/ directory. The emoji, optimization_guide and net GN fixes
+#       still apply.
+# 0131  ash/system/unified/power_button.cc: the include block moved when Lumen
+#       added base/notreached.h; the patch was regenerated from the pinned
+#       file, and every change it makes is still needed.
+# 0161  ash/shelf/home_button.cc: the include block moved when Lumen added
+#       ash/style/liquid_glass.h; the patch was regenerated from the pinned
+#       file, and every change it makes is still needed.
+# 0170  chrome/VERSION: the file the series adds now carries the version the
+#       pinned tree is at (160.0.8157.0, the tree's VERSION), which is what
+#       chromiumos-ash's pkgver declares.

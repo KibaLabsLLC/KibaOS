@@ -10,15 +10,19 @@ set -Eeuo pipefail
 HERE=$(cd -- "$(dirname -- "$0")" && pwd -P)
 ROOT=$(cd -- "$HERE/.." && pwd -P)
 REPO=$(cd -- "$ROOT/.." && pwd -P)
-WORKFLOW="$REPO/.github/workflows/ci.yml"
+# The workflow that runs this on every push. It was `.github/workflows/ci.yml`,
+# which no longer exists, so `[[ -r $WORKFLOW ]]` was false and the preflight
+# below never ran: the check that new fixtures cannot be forgotten was itself
+# forgotten by the rename.
+WORKFLOW="$REPO/.github/workflows/source-integrity.yml"
 RUNNER="$ROOT/run.sh"
 
 # Preflight: the workflow calls ci/run.sh, and ci/run.sh has to call this
 # runner rather than list the fixtures, or the drift this file exists to
 # prevent starts over.
 if [[ -r $WORKFLOW ]]; then
-  if ! grep -Fq 'ci/run.sh fixtures' "$WORKFLOW" || ! grep -Fq 'ci/tests/run.sh' "$RUNNER"; then
-    echo "run: the CI workflow does not reach ci/tests/run.sh through ci/run.sh fixtures" >&2
+  if ! grep -Fq 'ci/run.sh tests' "$WORKFLOW" || ! grep -Fq 'ci/tests/run.sh' "$RUNNER"; then
+    echo "run: the CI workflow does not reach ci/tests/run.sh through ci/run.sh tests" >&2
     exit 1
   fi
   stray=$(grep -ohE 'ci/tests/[a-z0-9-]+-test\.sh' "$WORKFLOW" "$RUNNER" | sort -u || true)

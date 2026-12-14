@@ -1,3 +1,15 @@
 #!/usr/bin/env bash
 # Start KibaOS as a full Wayland desktop session.
-exec /usr/bin/chrome "$@"
+#
+# This is what /usr/share/wayland-sessions/kibaos.desktop runs, so it is the
+# command greetd is asked to start when somebody picks KibaOS on the login
+# screen. It has to be the session wrapper, which starts a compositor and then
+# the desktop as its only client: a browser binary run on its own has no
+# compositor to draw in and none of the flags the launcher assembles.
+#
+# /usr/bin/chromiumos-ash-session is installed by chromiumos-ash and is the
+# command chromiumos-ash.desktop names. /usr/lib/chromiumos-ash/chrome is the
+# browser itself, and /usr/bin/chromiumos-ash is the launcher that gives it
+# its flags; this was changed to /usr/bin/chrome once, which no package
+# installs, and every sign in through this entry then exited before it started.
+exec /usr/bin/chromiumos-ash-session "$@"

@@ -1,7 +1,7 @@
 pkgbase = kibaos-host-bridge
 	pkgdesc = BlueZ, udisks2, pacman, and MIME integration bridge for KibaOS
 	pkgver = 0.1.0
-	pkgrel = 4
+	pkgrel = 5
 	url = https://github.com/KibaLabsLLC/KibaDE
 	arch = any
 	license = BSD-3-Clause
@@ -31,5 +31,17 @@ pkgbase = kibaos-host-bridge
 	source = README.md
 	source = LICENSE
 	source = test_core.py
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
 
 pkgname = kibaos-host-bridge

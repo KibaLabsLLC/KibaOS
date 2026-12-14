@@ -1,0 +1,32 @@
+[Unit]
+Description=Install KibaOS from the live desktop
+After=seatd.service
+# The live desktop owns tty1 and this takes the same console from it, so there
+# is one screen, one installer, and no second virtual console for the person to
+# find. Stopping the desktop is also what releases the graphics device:
+# systemd stops the conflicting units before this one starts, so the installer
+# becomes DRM master on the console the desktop has just let go of.
+#
+# The getty is listed for the same reason the installer's own boot console
+# lists it: one of the two claims the console, and this one is the one that was
+# asked for.
+Conflicts=getty@tty1.service kibaos-live-desktop.service
+
+[Service]
+Type=oneshot
+# The same program the boot menu's entries start, with no request on it: it
+# probes this machine and runs the graphical front end when one can be drawn,
+# and the text front end, which installs exactly the same system, when one
+# cannot. That decision is the probe's and is not repeated here.
+ExecStart=/usr/local/sbin/kibaos-installer-start
+# It draws on the console itself.
+TTYPath=/dev/tty1
+StandardInput=tty
+TTYReset=yes
+TTYVHangup=yes
+# The install takes as long as it takes, and a unit that gives up halfway is a
+# screen that goes back to a prompt with the disk half written.
+TimeoutStartSec=infinity
+# No [Install] section, on purpose: this is started by the desktop's Install
+# KibaOS entry and never at boot. An installer that starts because the medium
+# was booted is the mistake every other unit on this image exists to avoid.

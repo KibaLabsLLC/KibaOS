@@ -3,6 +3,54 @@
 # Starts a kiosk compositor, then runs KibaOS as the only client.
 set -e
 
+# The mode this boot asked the session for, read once.
+#
+# One reader for one file, the way the installer already reads its own request
+# from kibaos.installer=: the kernel command line carries kibaos.session= and
+# KIBAOS_SESSION_MODE is the environment spelling of the same request, so a
+# machine can be asked for it from the boot menu or from a shell without
+# learning a second name. The last request wins, because the kernel takes the
+# last occurrence of a repeated parameter and the menu is written by people,
+# not by a program.
+#
+#   kibaos.session=safe     software rendering and verbose logging, for a
+#                           machine whose desktop will not start
+#   kibaos.session=verbose  normal rendering and verbose logging, for a
+#                           machine whose desktop starts and then misbehaves
+#
+# Anything else is said out loud and then ignored: a typo must never be the
+# reason a machine has no desktop.
+session_mode="${KIBAOS_SESSION_MODE:-}"
+CMDLINE_FILE="${KIBAOS_CMDLINE_FILE:-/proc/cmdline}"
+if [[ -r ${CMDLINE_FILE} ]]; then
+    for word in $(<"${CMDLINE_FILE}"); do
+        case ${word} in
+            kibaos.session=*) session_mode="${word#kibaos.session=}" ;;
+        esac
+    done
+fi
+KIBAOS_SESSION_VERBOSE=0
+case ${session_mode} in
+    '') ;;
+    safe)
+        KIBAOS_SESSION_VERBOSE=1
+        KIBAOS_FORCE_SOFTWARE_RENDERING=1
+        ;;
+    verbose)
+        KIBAOS_SESSION_VERBOSE=1
+        ;;
+    *)
+        printf 'kibaos-session: unknown kibaos.session=%s; starting as usual\n' \
+            "${session_mode}" >&2
+        ;;
+esac
+export KIBAOS_SESSION_VERBOSE KIBAOS_FORCE_SOFTWARE_RENDERING
+if [[ "${KIBAOS_SESSION_VERBOSE}" == 1 ]] && command -v logger >/dev/null 2>&1; then
+    logger -t kibaos-session -- \
+        "kibaos.session=${session_mode:-none}; the desktop will keep a verbose log" \
+        2>/dev/null || true
+fi
+
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 export KIBAOS_ENABLE_WESTON_INPUT_SETTINGS="${KIBAOS_ENABLE_WESTON_INPUT_SETTINGS:-1}"
 KIBAOS_USE_XWAYLAND="${KIBAOS_USE_XWAYLAND:-1}"

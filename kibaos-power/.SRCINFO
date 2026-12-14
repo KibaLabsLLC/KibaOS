@@ -1,7 +1,7 @@
 pkgbase = kibaos-power
 	pkgdesc = Linux laptop power lifecycle service for KibaOS
 	pkgver = 0.2.0
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/KibaLabsLLC/KibaDE
 	arch = any
 	license = BSD-3-Clause
@@ -20,5 +20,14 @@ pkgbase = kibaos-power
 	source = org.kibaos.Power.conf
 	source = kibaos-power.tmpfiles
 	source = LICENSE
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
 
 pkgname = kibaos-power
