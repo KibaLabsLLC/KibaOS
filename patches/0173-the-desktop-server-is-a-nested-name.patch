@@ -1,26 +1,47 @@
-The desktop's server type is a nested name
+The desktop's server type is a private nested name
 
-lumen/wayland/lde_wayland_server.cc declares the server as
-class LdeWaylandServer::Server, and the surface structs below it name it as a
-plain Server. A nested class is not visible unqualified at namespace scope, so
-the compiler stops with "unknown type name 'Server'" at the first use and the
-build never reaches the link (run 49218306117, target 20700 of 20716).
+`lumen/wayland/lde_wayland_server.h` declares `class Server;` in the private
+section, and `lumen/wayland/lde_wayland_server.cc` then names it as a plain
+`Server` at namespace scope, where a private nested type is neither visible nor
+nameable. The build stops on the first use at
+`lde_wayland_server.cc:117`: first "unknown type name 'Server'", and with the
+alias alone, "'Server' is a private member of 'kibaos::LdeWaylandServer'"
+(runs 49218306117 and 49272426076).
 
-The alias puts the name in the namespace once, where the class is complete, so
-every use below it resolves without touching a line of the structs.
+The header makes the declaration public and the rest of the class stays private;
+the alias puts the name in the namespace once, where the class is complete, so the
+surface structs below resolve.
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
-index c4fb6e6..088c019 100644
+index c4fb6e6..04b5c62 100644
 --- a/lumen/wayland/lde_wayland_server.cc
 +++ b/lumen/wayland/lde_wayland_server.cc
-@@ -111,6 +111,11 @@ class LdeWaylandServer::Server {
+@@ -111,6 +111,10 @@ class LdeWaylandServer::Server {
    scoped_refptr<base::SequencedTaskRunner> ui_runner_;
  };
  
-+// The server surface type lives inside LdeWaylandServer; the structs below
-+// name it in this namespace, and a nested class is not visible here
-+// unqualified.
++// The desk server type is nested in LdeWaylandServer; the structs below name
++// it in this namespace.
 +using Server = LdeWaylandServer::Server;
 +
  // A client surface. Owned by Server::surfaces_ and destroyed when the client
  // destroys its wl_surface.
  struct Surface {
+diff --git a/lumen/wayland/lde_wayland_server.h b/lumen/wayland/lde_wayland_server.h
+index 804559b..de39bc1 100644
+--- a/lumen/wayland/lde_wayland_server.h
++++ b/lumen/wayland/lde_wayland_server.h
+@@ -76,9 +76,13 @@ class LdeWaylandServer {
+   // What a client puts in WAYLAND_DISPLAY to reach this server.
+   const std::string& socket_name() const { return socket_name_; }
+ 
+- private:
++  // The desk server type is public because the surface structs in the .cc
++  // name it at namespace scope, and a private nested type cannot be named
++  // there even through an alias.
+   class Server;
+ 
++ private:
++
+   std::unique_ptr<Server> server_;
+   std::string socket_name_;
+   std::thread thread_;
