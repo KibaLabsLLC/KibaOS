@@ -163,13 +163,20 @@ def measure_brand() -> dict[str, tuple[float, float]]:
 
     Falls back to the values this file measured when it was written if Pillow
     or the artwork is unavailable, so the generator still runs on a machine
-    that only has the source tree. The fallback is asserted against the live
-    measurement by the theme test whenever the artwork is present.
+    that only has the source tree. The fallback is the artwork's own measured
+    pixels, so both paths derive the same palette; the theme test checks the
+    committed ramps against whichever path the host can take.
     """
+    # These are the exact pixels `sample_mark` and `sample_ink` return from the
+    # artwork the tree carries, not an approximation of them: Pillow averages
+    # the ribbon to #517fdb and reads the logotype's commonest dark tone as
+    # #001048. Held to the artwork, so a machine without Pillow derives the
+    # same ramps as the one that wrote the tokens rather than a palette close
+    # to them that fails the hue check on a different ink blue.
     samples = {
         # the ribbon mark, and the KibaOS lockup's navy
-        "mark": (0x51, 0x80, 0xDB),
-        "ink": (0x0B, 0x21, 0x68),
+        "mark": (0x51, 0x7F, 0xDB),
+        "ink": (0x00, 0x10, 0x48),
     }
     try:
         from PIL import Image  # noqa: PLC0415
