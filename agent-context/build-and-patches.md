@@ -9,9 +9,9 @@
 2. **depot_tools + Lumen bootstrap** — `ci/bootstrap-chromium-src.sh` clones
    `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`, default branch `main`) into
    the build tree, resolves its `DEPS` with `ci/resolve-deps.py`, and verifies
-      the patch series will apply. A checkout already at that branch HEAD that
-   finished its `DEPS` sync is reused rather than fetched and synced again, so
-   the warm tree stays the tree the last run compiled. `ci/system-tools.sh`
+   the patch series will apply. The branch is fetched on every build, even when
+   the disk already holds a checkout at that HEAD: a run never compiles the tree
+   an earlier one left behind. `ci/system-tools.sh`
    links the build root's own `gn` and `ninja` packages into the checkout and
    has the resolver skip
    Chromium's prebuilt copies of those two, so only tools pacman does not

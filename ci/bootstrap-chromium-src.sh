@@ -29,9 +29,6 @@ LUMEN_BRANCH="${KIBAOS_LUMEN_BRANCH:-main}"
 
 TARGET="${KIBAOS_BOOTSTRAP_TARGET:-/mnt/build/kibaos-work/lumen-bootstrap}"
 SRC_DIR="${TARGET}/src"
-# Written after a bootstrap that finished its dependency sync, so a restored
-# checkout can be used as it stands instead of being fetched and synced again.
-WARM_MARKER="${TARGET}/.kibaos-bootstrap-revision"
 
 JOBS="${KIBAOS_BOOTSTRAP_JOBS:-8}"
 LEAN_SYNC="${KIBAOS_LEAN_SYNC:-1}"
@@ -77,10 +74,9 @@ KIBAOS_SYSTEM_TOOLS:
       downloads (ci/system-tools.sh); the clang toolchain stays Chromium's.
   0 = Download and use Chromium's toolchains.
 
-No revision is pinned. Every run fetches the latest branch HEAD.
-
-A checkout that is already at that revision and finished its dependency sync
-is reused: it is not fetched, checked out or synced again.
+No revision is pinned. Every run fetches the latest branch HEAD, even when the
+checkout on the disk is already at it: a run never starts from whatever tree an
+earlier one left behind.
 
 Pruning must happen after the patch series is applied, as required
 by the KibaOS package build.
@@ -270,23 +266,11 @@ REVISION="$(resolve_lumen_revision)"
 
 echo "==> Latest Lumen commit: ${REVISION}"
 
-# A restored checkout at this revision that finished its dependency sync is
-# the tree the last run compiled. Fetching it, forcing it over the checkout
-# and syncing DEPS again moved the tree under the compile, gave every file it
-# rewrote a new timestamp, and started the build from the first object.
-if [[ "${apply_series}" == "0" ]] &&
-   [[ -r "${WARM_MARKER}" ]] &&
-   [[ "$(cat "${WARM_MARKER}" 2>/dev/null)" == "${REVISION}" ]] &&
-   [[ "$(git -C "${SRC_DIR}" rev-parse HEAD 2>/dev/null)" == "${REVISION}" ]]; then
-  echo "==> Warm checkout already at ${REVISION}; skipping the fetch and DEPS sync"
-  exit 0
-fi
-
-# Fetch Lumen using Git.
-if [[ "$(git -C "${SRC_DIR}" rev-parse HEAD 2>/dev/null)" == "${REVISION}" ]]; then
-  echo "==> Lumen checkout already at ${REVISION}"
-elif [[ -d "${SRC_DIR}/.git" ]]; then
-  echo "==> Updating existing Lumen checkout"
+# Fetch Lumen using Git, on every build and whatever the disk holds already.
+# The revision is read from the remote just above, so the fetch is what makes
+# the compile build today's main rather than the tree an earlier run left.
+if [[ -d "${SRC_DIR}/.git" ]]; then
+  echo "==> Fetching Lumen ${LUMEN_BRANCH} at ${REVISION}"
 
   git -C "${SRC_DIR}" remote set-url origin "${LUMEN_REPO}"
   git -C "${SRC_DIR}" fetch --depth=1 origin "${REVISION}"
@@ -421,8 +405,6 @@ if [[ "${apply_series}" == "1" ]]; then
 
   echo "==> Patch series applied"
 fi
-
-printf '%s\n' "${REVISION}" >"${WARM_MARKER}"
 
 echo
 echo "========================================"
