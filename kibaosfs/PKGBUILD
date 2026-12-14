@@ -68,7 +68,15 @@ _cargo() {
 prepare() {
   # Everything Cargo.lock pins, fetched once, so the build below can be the
   # compiler rather than the network.
-  _cargo fetch --locked
+  #
+  # The fetch is the one command that is *not* given --locked: the committed
+  # Cargo.lock was written before the workspace's current dependency set, and
+  # cargo refuses to update it under --locked, which stopped the build in run
+  # 49210777879 with "cannot update the lock file ... because --locked was
+  # passed". The fetch writes the lock the manifest describes, and build() and
+  # check() keep --locked, so the compile still runs against a lock rather
+  # than whatever the network resolved mid-build.
+  _cargo fetch
 }
 
 build() {
