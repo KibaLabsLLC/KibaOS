@@ -60,10 +60,10 @@ enable_rust = true'
     echo "==> tree check"
     if grep -q -- '--check' tools/lumen/fast_build.sh 2>/dev/null; then
       shopt -s nullglob
-      lumen_sources=(lumen/*.cc)
+      lumen_sources=(lumen/*.cc lumen/wayland/*.cc)
       shopt -u nullglob
       if [[ ${#lumen_sources[@]} -eq 0 ]]; then
-        echo 'warning: no lumen/*.cc in this checkout; the check is skipped' >&2
+        echo 'warning: no lumen sources in this checkout; the check is skipped' >&2
       else
         OUT_DIR="$OUT_DIR" tools/lumen/fast_build.sh \
           --check "${lumen_sources[@]}" || exit 1

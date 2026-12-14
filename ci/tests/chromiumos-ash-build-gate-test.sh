@@ -18,15 +18,17 @@ fail() {
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/kibaos-ash-gate-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-# A checkout with the two Lumen sources and a checker that answers the way
+# A checkout with the three Lumen sources and a checker that answers the way
 # tools/lumen/fast_build.sh --check does: one line per file, and the compiler
 # diagnostics for the files it was told to reject.
 make_tree() {
   local tree="$1"
 
-  mkdir -p "${tree}/src/lumen" "${tree}/src/tools/lumen" "${tree}/out"
+  mkdir -p "${tree}/src/lumen" "${tree}/src/lumen/wayland" \
+    "${tree}/src/tools/lumen" "${tree}/out"
   printf 'int main() { return 0; }\n' >"${tree}/src/lumen/main.cc"
   printf 'bool Init();\n' >"${tree}/src/lumen/ash_shell_init.cc"
+  printf 'struct Server;\n' >"${tree}/src/lumen/wayland/lde_wayland_server.cc"
   printf '["a compile command"]\n' >"${tree}/out/compile_commands.json"
   printf 'use_clang_modules = false\n' >"${tree}/out/args.gn"
 
@@ -88,8 +90,10 @@ grep -q 'lumen/ash_shell_init.cc' "${tmp}/calls" ||
   fail "the check did not hand lumen/ash_shell_init.cc to tools/lumen/fast_build.sh --check: $(cat "${tmp}/calls")"
 grep -q 'lumen/main.cc' "${tmp}/calls" ||
   fail "the check did not hand lumen/main.cc to tools/lumen/fast_build.sh --check: $(cat "${tmp}/calls")"
-grep -q 'tree check: 2 Lumen sources' "${tmp}/out" ||
-  fail "the check did not report the sources it checked"
+grep -q 'lumen/wayland/lde_wayland_server.cc' "${tmp}/calls" ||
+  fail "the check did not hand lumen/wayland/lde_wayland_server.cc to tools/lumen/fast_build.sh --check, so a defect there costs the whole compile again: $(cat "${tmp}/calls")"
+grep -q 'tree check: 3 Lumen sources' "${tmp}/out" ||
+  fail "the check did not report the sources it checked: $(cat "${tmp}/out")"
 
 # 2: a source the compiler rejects fails the check, and the diagnostic is in
 # the log: this is the ash::kShellWindowId_DefaultContainer failure, which
@@ -109,11 +113,14 @@ grep -q 'lumen/ash_shell_init.cc does not compile' "${tmp}/out" ||
   fail "the failing source was not named"
 
 # 3: a file whose generated header the build has not written yet is not a
-# defect in the source: the check names it and carries on.
+# defect in the source: the check names it and carries on. This is what lets
+# the Wayland sources be checked at all: lde_wayland_server.cc includes the
+# xdg-shell protocol header, which exists only once ninja has generated it, so
+# on a tree before its first build the check must skip it rather than fail.
 tree="${tmp}/unbuilt"
 make_tree "${tree}"
 : >"${tmp}/calls"
-FAKE_CHECK_CALLS="${tmp}/calls" FAKE_UNBUILT=ash_shell_init \
+FAKE_CHECK_CALLS="${tmp}/calls" FAKE_UNBUILT=wayland/lde_wayland_server \
   bash "${HELPER}" tree-check "${tree}/src" "${tree}/out" >"${tmp}/out" 2>&1 ||
   fail "a source whose generated header is missing failed the check"
 grep -q 'not checked:.*file not found' "${tmp}/out" ||

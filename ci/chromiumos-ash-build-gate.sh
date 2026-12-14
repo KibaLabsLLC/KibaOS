@@ -64,15 +64,26 @@ revision() {
   return 0
 }
 
-# The Lumen translation units this fork owns, relative to the checkout. Only
-# the top level: the Wayland and tool directories include headers that ninja
-# generates, which the check can only read once the build has written them.
+# The Lumen translation units this fork owns, relative to the checkout.
+#
+# This used to be the top level only, and the reason given was that the Wayland
+# directory includes a header ninja generates. That reason is real and is
+# already answered below: a source the check cannot read yet is named as
+# unchecked and skipped, not failed. Leaving the directory out entirely was
+# not, and it is where both of the last two multi-hour failures landed, at
+# lumen/wayland/lde_wayland_server.cc:117: "unknown type name 'Server'" and
+# then "'Server' is a private member of 'kibaos::LdeWaylandServer'". Every
+# object in that target is compiled only after about three hours of ninja, so
+# a defect there cost a whole run to find, twice, and the check that exists to
+# find it in a second had never been pointed at the file.
+#
+# The tool directory is still left out: it holds a generator script, not C++.
 lumen_sources() {
   local src="$1"
   local path
 
   shopt -s nullglob
-  for path in "${src}"/lumen/*.cc; do
+  for path in "${src}"/lumen/*.cc "${src}"/lumen/wayland/*.cc; do
     printf '%s\n' "${path#"${src}"/}"
   done
   shopt -u nullglob
@@ -101,7 +112,7 @@ tree_check() {
 
   mapfile -t sources < <(lumen_sources "${src}")
   if [ "${#sources[@]}" -eq 0 ]; then
-    warn "no lumen/*.cc in ${src}: the syntax check is skipped"
+    warn "no lumen sources in ${src}: the syntax check is skipped"
     return 0
   fi
 
