@@ -91,10 +91,17 @@ jobs:
         # (a session test that wants a desktop, `gn` from a Chromium tree, a
         # rename in update-chromium-candidate), and a job that names them all
         # would be red before it said anything about a package.
+        #
+        # chromiumos-ash-build-gate-test.sh is here because it is the guard for
+        # the package's own pre-flight: it proves the syntax check is pointed at
+        # the Lumen sources it has to read, and that a source whose generated
+        # header the build has not written yet is skipped rather than failed.
+        # Neither of the last two multi-hour compile failures was covered by any
+        # check, and this fixture is the only thing that reads the wiring.
         env:
           KIBAOS_TESTS: >-
             pkgbuild-* private-repo-* package-contents-test.sh
-            aur-export-policy-test.sh
+            aur-export-policy-test.sh chromiumos-ash-build-gate-test.sh
         run: ci/run.sh tests
 
   installer:
