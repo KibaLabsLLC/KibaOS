@@ -115,13 +115,13 @@ jobs:
             repo-add -q kibaos-core.db.tar.gz ./*.pkg.tar.zst
             echo "packages in the repository: $(ls | wc -l)"
             cd /w
+            # KIBAOS_LIVE_WL=0: the live wl module is built for Broadcom
+            # chips that need the vendor driver. This medium is for a 2011 Air,
+            # whose BCM43224 is driven by brcmsmac, and that build needs
+            # pahole for BTF, which the builder image does not carry.
             KIBAOS_ARCH_SNAPSHOT="$(cat pins/arch.snapshot)" \
             KIBAOS_REPO_DIR="$repo" \
             KIBAOS_ALLOW_UNSIGNED=1 \
-            # The live wl module is built for Broadcom chips that need
-            # the vendor driver. This medium is for a 2011 Air, whose
-            # BCM43224 is driven by brcmsmac, and the build needs pahole for
-            # BTF, which the builder image does not carry (run 49250304603).
             KIBAOS_LIVE_WL=0 \
             KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
             KIBAOS_IMAGE_MODE=installer \
