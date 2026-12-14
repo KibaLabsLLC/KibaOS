@@ -15,7 +15,8 @@ defaults:
   run:
     shell: bash
 
-jobs:  test_iso:
+jobs:
+  test_iso:
     name: Build unsigned test x86_64 ISO
     # This is a GitHub-hosted ubuntu-latest: four vCPUs, 16 GB of memory and
     # one 145 GB disk that /mnt sits on as well, so "the runner's scratch
