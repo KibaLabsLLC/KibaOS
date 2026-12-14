@@ -301,7 +301,7 @@ jobs:
       # with the runner.
       - name: Wait for the build
         id: build-wait
-        timeout-minutes: 350
+        timeout-minutes: 360
         run: bash ci/wait-for-build.sh kibaos-build 340
       # The compile is the long part, and the ISO step after it can fail for
       # its own reasons. The built chrome and, when the package step got that
