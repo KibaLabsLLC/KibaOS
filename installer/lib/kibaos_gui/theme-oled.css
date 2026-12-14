@@ -615,3 +615,146 @@ dialog {
   background: @m3_secondary_container;
   color: @m3_on_secondary_container;
 }
+
+/* ---- ChromeOS Flex presentation ---------------------------------------
+
+   The same widgets, wearing the language of the ChromeOS Flex installer.
+
+   That installer is a pale full-bleed page with no card under the prose, a
+   heading in regular weight at the top left, white outlined rows for
+   anything that is a choice, and one filled pill in the corner that
+   commits the step. Nothing floats, nothing is glass, and the only strong
+   colour on a page is the button that moves it forward.
+
+   The palette is still this product's: the primary is the mark's blue, not
+   Google Blue. The point is the shape of the screen, not another company's
+   colour, and the desktop's own palette is the same one for the same reason.
+
+   These rules come last on purpose. They override the Material component
+   block above through the cascade rather than by editing it in place, so
+   there is one place to read what the Flex layer changes and one place to
+   put it back. */
+
+window.kibaos {
+  background: @m3_surface;
+}
+
+/* Regular-weight headings. The Material scale is set in 700, which reads as
+   a poster at installer sizes; Flex sets its headings in the same face at
+   the same size and one weight down, and that is most of the difference. */
+.m3-display-large,
+.m3-display-medium,
+.m3-display-small,
+.m3-headline-large,
+.m3-headline-medium,
+.m3-headline-small {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.m3-display-small { font-size: 24pt; }
+.m3-headline-large { font-size: 22.5pt; }
+.m3-headline-small { font-size: 19.5pt; }
+.m3-body-large { font-size: 12pt; }
+
+.dim-label { color: @m3_on_surface_variant; }
+
+/* No sheet. The page is the page, edge to edge, on the window's own pale
+   ground, which is what the Flex installer looks like on the media. */
+.kibaos-sheet,
+.kibaos-grounded .kibaos-sheet {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* A chrome bar of loose controls, not a floating pill. */
+.kibaos-topbar {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+/* White, outlined, sixteen-pixel corners: the Flex choice row. */
+.kibaos-pane,
+.kibaos-pane-flat,
+.kibaos-live-step,
+.kibaos-waiting,
+.kibaos-disclosure {
+  background: @m3_surface_container_lowest;
+  border: 1px solid @m3_outline_variant;
+  border-radius: 16px;
+}
+
+.kibaos-sheet list.boxed-list > row,
+.kibaos-sheet row.activatable,
+.kibaos-grounded .kibaos-sheet list.boxed-list > row,
+.kibaos-grounded .kibaos-sheet row.activatable {
+  background: @m3_surface_container_lowest;
+}
+
+/* The erase gate as the modal it is in the reference: a white card with a
+   rounded corner and an outline, floating over the page it belongs to. */
+.kibaos-dialog {
+  background: @m3_surface_container_lowest;
+  border: 1px solid @m3_outline_variant;
+  border-radius: 28px;
+  padding: 32px;
+}
+
+/* And the failure panel as the reference draws it: the whole column in a
+   card outlined in the error colour, so the state is readable from across
+   the room rather than from the heading alone. */
+.kibaos-error-card {
+  background: @m3_surface_container_lowest;
+  border: 1px solid @m3_error;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.kibaos-welcome-art {
+  border-radius: 16px;
+}
+
+/* One filled pill that commits, and outlined pills for everything else. */
+button.suggested-action {
+  background: @m3_primary;
+  color: @m3_on_primary;
+  border-radius: 999px;
+  padding: 8px 24px;
+  min-height: 36px;
+  font-weight: 500;
+}
+
+button.pill {
+  border-radius: 999px;
+  padding: 8px 24px;
+  min-height: 36px;
+  font-weight: 500;
+}
+
+button.pill:not(.suggested-action):not(.destructive-action) {
+  background: transparent;
+  border: 1px solid @m3_outline;
+}
+
+entry { border-radius: 8px; }
+
+/* The way back, as the reference draws it: a chevron and a word, with no
+   container at all. It is a direction, not a choice, and a pill around it
+   would give it the same weight as the button that commits the page. */
+.kibaos-back {
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  min-height: 0;
+  color: @m3_on_surface_variant;
+  font-weight: 500;
+}
+
+.kibaos-back:hover {
+  background-image: image(alpha(@m3_on_surface, 0.08));
+}

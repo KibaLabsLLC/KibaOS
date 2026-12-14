@@ -408,8 +408,8 @@ class Flow:
 # Wording that has to be exactly right
 # --------------------------------------------------------------------------
 
-WELCOME_TITLE = "Let's set up KibaOS"
-WELCOME_BODY = "A few questions, then KibaOS takes it from here."
+WELCOME_TITLE = "Welcome to KibaOS"
+WELCOME_BODY = "Fast. Simple. Ready when you are."
 WELCOME_ASSURANCE = "Nothing is written to any disk until you confirm."
 
 #: What the credit line in the corner offers. Said as an invitation rather

@@ -675,6 +675,32 @@ def draw_progress_ribbon(cr, width: int, height: int, dark: bool,
         cr.fill()
 
 
+def draw_ring(cr, width: int, height: int, dark: bool, phase: float) -> None:
+    """One short arc turning around a faint track.
+
+    The only moving thing on the progress page in the reference installer.
+    Deliberately not a measurement: the bar under the step carries the
+    measurement, and a spinner that also claims to be a percentage is two
+    answers to one question on one screen.
+    """
+    import cairo  # noqa: PLC0415
+
+    scheme = T.scheme(dark)
+    cx, cy = width / 2, height / 2
+    radius = max(1.0, min(width, height) / 2 - 2.0)
+    cr.set_line_width(max(2.0, min(width, height) * 0.14))
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_source_rgba(*T.rgb(scheme["outline_variant"]), 1.0)
+    cr.new_path()
+    cr.arc(cx, cy, radius, 0, 2 * math.pi)
+    cr.stroke()
+    start = (phase % 1.0) * 2 * math.pi - math.pi / 2
+    cr.set_source_rgb(*T.rgb(scheme["primary"]))
+    cr.new_path()
+    cr.arc(cx, cy, radius, start, start + 1.6)
+    cr.stroke()
+
+
 def draw_mark(cr, width: int, height: int, size: float) -> None:
     surface = _png("kibaos-mark.png")
     if surface is None:

@@ -188,6 +188,14 @@ for _asset in kibaos-mark.png kibaos-wordmark.png; do
   install -Dm0644 "$ROOT/assets/${_asset}" \
     "$STAGE/airootfs/usr/local/share/kibaos/${_asset}"
 done
+# The welcome panel, when the tree carries it. Optional on purpose: the
+# welcome screen draws the brand's own ground and mark when the file is
+# absent, and a build that refuses to run because one picture is missing is
+# worse than a welcome screen without the picture.
+if [[ -f $ROOT/assets/kibaos-welcome.png ]]; then
+  install -Dm0644 "$ROOT/assets/kibaos-welcome.png" \
+    "$STAGE/airootfs/usr/local/share/kibaos/kibaos-welcome.png"
+fi
 # These files arrive through the profile copy above. Install them again
 # so a checkout with group-write bits cannot change the mode of a root-owned
 # boot theme in the image. The 808 progress-bar frames beside them are copied

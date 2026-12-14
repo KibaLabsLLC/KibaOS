@@ -80,6 +80,16 @@ def snapshot(window: Gtk.Window, path: str) -> bool:
         print(f"preview-gui: the window is {width}x{height}; is a compositor "
               "running?", file=sys.stderr)
         return False
+    # One rebuild of the interface layer before the capture. On a headless
+    # compositor the overlay child that holds the page can keep its first,
+    # empty paint node, and the capture is then the backdrop with no
+    # interface on it at all. Hiding and showing it again rebuilds the node.
+    frame = getattr(window, "widgets", {}).get("frame")
+    if frame is not None:
+        frame.set_visible(False)
+        pump(2)
+        frame.set_visible(True)
+        pump(2)
     paintable = Gtk.WidgetPaintable.new(window)
     # A frame before it is asked anything.
     #
@@ -223,9 +233,9 @@ def main() -> int:
                         help="directory for the PNGs")
     parser.add_argument("--dark", action="store_true",
                         help="render in the plain dark scheme, not the default "
-                             "black one")
+                             "light one")
     parser.add_argument("--black", action="store_true",
-                        help="render in the black scheme, which is the default")
+                        help="render in the black scheme, with the ground off")
     parser.add_argument("--contrast", action="store_true",
                         help="render with high contrast rules added")
     parser.add_argument("--size", default="1440x900",
@@ -263,7 +273,8 @@ def main() -> int:
     Adw.init()
     manager = Adw.StyleManager.get_default()
     manager.set_color_scheme(
-        Adw.ColorScheme.FORCE_DARK if not args.contrast else Adw.ColorScheme.FORCE_LIGHT)
+        Adw.ColorScheme.FORCE_DARK if args.dark or args.black
+        else Adw.ColorScheme.FORCE_LIGHT)
 
     names = list(args.pages)
     if not names or names == ["all"]:
@@ -275,16 +286,16 @@ def main() -> int:
 
     def activate(application: Adw.Application) -> None:
         window = InstallerWindow(application, model, plan_only=True)
-        # Set the scheme again here: the window opens black, so a request made
+        # Set the scheme again here: the window opens light, so a request made
         # before it exists does not survive its constructor.
         if args.dark or args.black:
             Adw.StyleManager.get_default().set_color_scheme(
                 Adw.ColorScheme.FORCE_DARK)
-        elif args.contrast:
+        else:
             Adw.StyleManager.get_default().set_color_scheme(
                 Adw.ColorScheme.FORCE_LIGHT)
-        # Plain dark when it is asked for; otherwise the default black ground.
-        window.oled = args.black or not (args.dark or args.contrast)
+        # The unlit ground is only ever asked for by name.
+        window.oled = bool(args.black)
         try:
             width, _, height = args.size.partition("x")
             window.set_default_size(int(width), int(height))
@@ -300,10 +311,15 @@ def main() -> int:
         pump(60)
         if args.contrast:
             suffix = "-dark-hc" if (args.dark or args.black) else "-hc"
-        elif args.dark and not args.black:
+        elif args.black:
+            suffix = "-black"
+        elif args.dark:
             suffix = "-dark"
         else:
-            suffix = "-black"
+            # The light scheme is the default now, so its files carry no
+            # suffix: a name that says "black" over a white page is a name
+            # nobody trusts the next time they read one.
+            suffix = ""
         for name in names:
             # `--playing all` turns one progress render into one per game,
             # which is the only way to look at thirteen boards without

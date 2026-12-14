@@ -40,11 +40,11 @@
     },
     {
       "path": "installer/lib/kibaos_gui/flow.py",
-      "sha256": "b454191e5ac167f1bc449d562db8290bff2ee964100e793c61a6ebc89f6fe7e1"
+      "sha256": "280ddfc525dde42d902728475fcd6ca04a75eefe219dfbade3e02410f43a456b"
     },
     {
       "path": "installer/lib/kibaos_gui/app.py",
-      "sha256": "216241140869310fc30e86d3e94ac00dd45bdef23d6cc71f9474beda5041c095"
+      "sha256": "8e801350ac3bf8452282aefd929fcc5dedb4c8664570d6c1fa77a4b1e6d517c1"
     },
     {
       "path": "installer/lib/kibaos_gui/a11y.py",
@@ -56,7 +56,7 @@
     },
     {
       "path": "installer/lib/kibaos_gui/brand.py",
-      "sha256": "2046e611e1216a255fdaf5131e872413b3ac8cc1360fb7b988fc34dbf4ac5f3b"
+      "sha256": "71b95f72501de709b0903ac3db4f132ee08749c006b7da2524661a19d7ea6359"
     },
     {
       "path": "installer/lib/kibaos_gui/locales.py",
@@ -80,23 +80,23 @@
     },
     {
       "path": "installer/lib/kibaos_gui/theme-dark-hc.css",
-      "sha256": "01696af76c97756a5729acb0aa633db3b8b94a39ba64328c1629d0dc1e3f34d4"
+      "sha256": "5b31a5c0cff8224022bb13737f769dd45ab1d47098ae196f032494982d6f6675"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-dark.css",
-      "sha256": "6f6567df373be9ee8a51452e6d7aaf11284f6e8907613778171736f164004cf7"
+      "sha256": "0f5f0422aefa98f4871d14dfb4eba3fb4362a2c6e379e9ac39bfafef8a98aa1b"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-hc.css",
-      "sha256": "007d3ee77e16934985750346dcfac9ebf1d2e5ea972c1f5272752884c890ec09"
+      "sha256": "11a6b2704b7d29d3cb27c5d894b379e83fbe36c75545bebeee30f779b049f04a"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-oled.css",
-      "sha256": "de27fa0f55d5713de2bdc8341620ec23e55a1db436a35cb06fc77f992c2c88e4"
+      "sha256": "d69bd153ce56e6c2a403256924776a767e259790a457ab9f37a9c6358b852143"
     },
     {
       "path": "installer/lib/kibaos_gui/theme.css",
-      "sha256": "a9b3ba5956c853e3a2232f404f873fe9eb18e383cc2a18cd34f57a6e8f973e30"
+      "sha256": "0fda35d651848a0861103eeea9e6fa1d0e4bafe86d1ef40e758cf32a0a3775c4"
     },
     {
       "path": "installer/lib/kibaos-account.sh",

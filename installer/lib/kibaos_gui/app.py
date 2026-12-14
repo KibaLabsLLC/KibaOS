@@ -5,13 +5,12 @@ string from :mod:`kibaos_gui.flow`, a colour from :mod:`kibaos_gui.tokens` or
 an answer from the model process, so this file can be read as a layout and
 nothing in it decides what the installer does.
 
-The visual language is Material 3 applied to the KibaOS mark. The palette is a
-tonal system generated from the ribbon in the logo, surfaces are M3 containers,
-interaction is an M3 state layer rather than a colour swap, and the shape and
-type scales are the published ones. What stops it reading as stock is that the
-accents are the brand's own two hues, the chrome carries the real mark and
-wordmark, and the aurora behind the page is the ring from the logo opened out
-to fill a window.
+The visual language is the ChromeOS Flex installer's: a pale full-bleed page,
+no card under the prose, a regular-weight heading at the top left, white
+outlined rows for anything that is a choice, and one filled pill in the corner
+that commits the step. The colours are still this product's - the tonal system
+is generated from the ribbon in the logo, and the commit button is that blue
+rather than another company's.
 
 Two registers of type, throughout. Prose is set in the system sans. Anything
 the user has to match against hardware or type back exactly - a device path, a
@@ -54,6 +53,15 @@ PROGRESS_INTERVAL_MS = 400
 #: Aurora frame interval. Slow on purpose: this is atmosphere behind text
 #: someone is reading, not an animation anyone should watch.
 AURORA_INTERVAL_MS = 90
+
+#: The welcome panel's artwork. Optional: when the tree does not carry the
+#: file the welcome screen draws the brand's own navy ground and mark instead
+#: of leaving a hole where a picture should be.
+WELCOME_IMAGE = "kibaos-welcome.png"
+
+#: How tall the welcome artwork may be, in pixels. The file is cut out, so
+#: the whole picture has to fit: a crop cuts the character and its cable.
+WELCOME_ART_HEIGHT = 430
 
 #: How tall the waiting card's board is, in pixels.
 #:
@@ -195,6 +203,12 @@ BOARD_WIDTH = 940
 def page_shell(child: Gtk.Widget, width: int = PROSE_WIDTH,
                center: bool = False) -> Gtk.Widget:
     box = column(20)
+    # The page fills the measure it is given. Without this the clamp hands its
+    # child the child's own natural width, which for a column of wrapped
+    # labels is a few characters: text then broke one letter per line, and the
+    # page read as a strip down the middle of the screen.
+    box.set_hexpand(True)
+    box.set_halign(Gtk.Align.FILL)
     # Top aligned, deliberately. Centring the content of every page makes a
     # short page look balanced and makes the title jump vertically on every
     # step, because the pages are not the same height. A heading that moves
@@ -216,6 +230,14 @@ def page_shell(child: Gtk.Widget, width: int = PROSE_WIDTH,
     # between the ground and the window.
     sheet = column(0)
     sheet.add_css_class("kibaos-sheet")
+    sheet.set_hexpand(True)
+    sheet.set_halign(Gtk.Align.FILL)
+    # The measure, asked for rather than hoped for. Adw.Clamp gives its child
+    # the child's natural width, and a column of wrapped labels has a natural
+    # width of a few characters: the page then drew as a strip down the middle
+    # of the window with one word per line. A width request makes the page ask
+    # for the measure; the clamp still caps it on a smaller screen.
+    sheet.set_size_request(width, -1)
     sheet.append(box)
     # As tall as the page, not as tall as the window.
     #
@@ -232,6 +254,11 @@ def page_shell(child: Gtk.Widget, width: int = PROSE_WIDTH,
     # heading is.
     sheet.set_valign(Gtk.Align.CENTER if center else Gtk.Align.START)
     clamp = Adw.Clamp(maximum_size=width, tightening_threshold=int(width * 0.85))
+    # The clamp has to fill the scroller, or it is given its child's natural
+    # width: a column of wrapped labels then measures a few characters and the
+    # page is a strip down the middle of the window.
+    clamp.set_hexpand(True)
+    clamp.set_halign(Gtk.Align.FILL)
     clamp.set_child(sheet)
     scroller = Gtk.ScrolledWindow()
     scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -458,6 +485,82 @@ class Swoop(Gtk.DrawingArea):
 
     def _draw(self, _area, cr, width: int, height: int) -> None:
         brand.draw_swoop(cr, width, height, self.window.dark, self.phase)
+
+
+class WelcomeArt(Gtk.Overlay):
+    """The welcome panel.
+
+    The picture is a file rather than a drawing. It is the one image in the
+    installer that is a rendered scene rather than type and geometry, and
+    redrawing it here would be a copy of it rather than it.
+
+    The file is cut out: no ground behind the character, so the page shows
+    through it and no panel edge cuts it off. It keeps its own lettering and
+    the whole cable from one paw to the far side. The page still prints its
+    own heading above it, because the lettering in the file is pale and only
+    reads well with a stronger line over it.
+
+    When the file is absent the page is still a welcome page instead of a
+    hole: the brand's navy ground with the mark on it, which is what this
+    screen looked like before the artwork existed.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_hexpand(True)
+        self.add_css_class("kibaos-welcome-art")
+        self.artwork = brand.asset(WELCOME_IMAGE)
+        if self.artwork:
+            picture = Gtk.Picture()
+            picture.set_filename(self.artwork)
+            picture.set_can_shrink(True)
+            # The panel's height, not the picture's. A picture that nails the
+            # page to its own aspect decides the window size.
+            picture.set_size_request(-1, WELCOME_ART_HEIGHT)
+            picture.set_hexpand(True)
+            # The whole picture, never a crop of it.
+            picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+            A.decorative(picture)
+            self.set_child(picture)
+        else:
+            ground = Gtk.DrawingArea()
+            ground.set_content_height(WELCOME_ART_HEIGHT)
+            ground.set_content_width(880)
+            ground.set_hexpand(True)
+            ground.set_draw_func(self._draw_ground)
+            self.set_child(ground)
+        A.described(self, F.WELCOME_TITLE, F.WELCOME_BODY, Gtk.AccessibleRole.IMG)
+
+    @staticmethod
+    def _draw_ground(_area, cr, width: int, height: int) -> None:
+        import cairo  # noqa: PLC0415
+
+        gradient = cairo.LinearGradient(0, 0, 0, height)
+        gradient.add_color_stop_rgb(0.0, 0.055, 0.075, 0.180)
+        gradient.add_color_stop_rgb(1.0, 0.016, 0.027, 0.078)
+        cr.set_source(gradient)
+        cr.paint()
+        brand.draw_mark(cr, width, height, min(width, height) * 0.22)
+
+
+class StepRing(Gtk.DrawingArea):
+    """A small ring turning beside the step that is running."""
+
+    def __init__(self, window: "InstallerWindow") -> None:
+        super().__init__()
+        self.window = window
+        self.phase = 0.0
+        self.set_content_width(18)
+        self.set_content_height(18)
+        self.set_draw_func(
+            lambda _a, cr, w, h: brand.draw_ring(cr, w, h, self.window.dark,
+                                                 self.phase))
+        self.set_can_target(False)
+        A.decorative(self)
+
+    def advance(self) -> None:
+        self.phase = (self.phase + 0.05) % 1.0
+        self.queue_draw()
 
 
 class ProgressRibbon(Gtk.DrawingArea):
@@ -705,14 +808,13 @@ class InstallerWindow(Adw.ApplicationWindow):
         #: the bridge rather than remembered here, so the two front ends cannot
         #: disagree about what is currently on.
         self.high_contrast = False
-        #: Whether the true black ground is wanted. Only meaningful in the dark
-        #: scheme, which is the only place a ground can be switched off.
-        self.oled = True
-        #: Black unless somebody says otherwise. The ground is unlit, so the
-        #: page is a sheet on nothing; the appearance menu still offers all
-        #: four answers for a bright room or an LCD panel.
-        self._scheme_choice = "Black"
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        #: Light unless somebody says otherwise. The installer this one is
+        #: modelled on is a pale page, so that is the design the window opens
+        #: in; the appearance menu still offers dark, black and high contrast,
+        #: and every one of them is a full sheet rather than a tint.
+        self.oled = False
+        self._scheme_choice = "Light"
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         #: The overlay that carries line and letter spacing, or None.
         self._spacing_provider = None
         #: Set by a page that will not let the flow past it. Read once, in
@@ -1009,27 +1111,34 @@ class InstallerWindow(Adw.ApplicationWindow):
         top.set_margin_bottom(10)
         top.set_margin_start(16)
         top.set_margin_end(16)
-        top.append(Mark(32))
-        wordmark = Wordmark(self, 18)
-        wordmark.set_valign(Gtk.Align.CENTER)
-        self.widgets["wordmark"] = wordmark
-        top.append(wordmark)
+        # The way back, at the top left above the page, as a chevron and a
+        # word. That is where the reference installer puts it, and it keeps
+        # the two directions apart: the footer then carries only the action
+        # that moves forward, so nothing there is a coin toss.
+        self.back_button = Gtk.Button()
+        self.back_button.add_css_class("kibaos-back")
+        back_row = row(2)
+        back_row.append(Gtk.Image.new_from_icon_name("go-previous-symbolic"))
+        self.back_text = label("Quit", "m3-label-large", wrap=False)
+        back_row.append(self.back_text)
+        self.back_button.set_child(back_row)
+        self.back_button.connect("clicked", lambda *_: self.on_back())
+        top.append(self.back_button)
+        # The mark alone. The Flex installer's own chrome is one small logo
+        # and nothing else, and a logotype beside a logo at this size is the
+        # same name said twice.
+        top.append(Mark(28))
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         top.append(spacer)
         top.append(self._build_advanced_toggle())
         top.append(self._build_access_button())
         top.append(self._build_scheme_toggle())
+        # Kept, and kept current, but not drawn: the reference installer has no
+        # step counter, and the position is already in the page announcement.
         self.step_label = label("", "m3-label-medium", wrap=False, css="kibaos-metric")
-        self.step_label.set_valign(Gtk.Align.CENTER)
+        self.step_label.set_visible(False)
         top.append(self.step_label)
-        # Furthest right, which is where a status area lives on every desktop
-        # anybody using this has seen. After the step count rather than before
-        # it, so the wizard's own position keeps the place it already had.
-        top.append(self._build_status())
-        self._refresh_status()
-        self._status_source = GLib.timeout_add(STATUS_INTERVAL_MS,
-                                               self._refresh_status)
         frame.append(top)
 
         self.banner = Adw.Banner()
@@ -1050,14 +1159,10 @@ class InstallerWindow(Adw.ApplicationWindow):
         actions.set_margin_bottom(18)
         actions.set_margin_start(24)
         actions.set_margin_end(24)
-        self.back_button = Gtk.Button(label="Quit")
-        self.back_button.add_css_class("flat")
-        self.back_button.add_css_class("m3-label-large")
-        self.back_button.connect("clicked", lambda *_: self.on_back())
-        actions.append(self.back_button)
         gap = Gtk.Box()
         gap.set_hexpand(True)
         actions.append(gap)
+        self.widgets["actions.gap"] = gap
         self.secondary_button = Gtk.Button(label="")
         self.secondary_button.add_css_class("pill")
         self.secondary_button.set_visible(False)
@@ -1069,6 +1174,15 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.forward_button.add_css_class("m3-label-large")
         self.forward_button.connect("clicked", lambda *_: self.on_forward())
         actions.append(self.forward_button)
+        # The clock, the battery and the network, in the bottom right corner
+        # where the reference installer keeps them, rather than in a bar above
+        # the page where they competed with the page's own heading.
+        status = self._build_status()
+        status.set_margin_start(10)
+        actions.append(status)
+        self._refresh_status()
+        self._status_source = GLib.timeout_add(STATUS_INTERVAL_MS,
+                                               self._refresh_status)
         self.widgets["actions"] = actions
         frame.append(actions)
         frame.append(self._build_caption())
@@ -1825,6 +1939,9 @@ class InstallerWindow(Adw.ApplicationWindow):
         if ribbon is not None and ribbon.get_mapped():
             ribbon.phase += PROGRESS_SHEEN_PER_SECOND * AURORA_INTERVAL_MS / 1000
             ribbon.queue_draw()
+        ring = self.widgets.get("progress.ring")
+        if ring is not None and ring.get_mapped():
+            ring.advance()
         return GLib.SOURCE_CONTINUE
 
     def stop_aurora(self) -> None:
@@ -1856,26 +1973,34 @@ class InstallerWindow(Adw.ApplicationWindow):
             "document-properties-symbolic"), F.PLANNED)
 
     def _build_welcome(self) -> Gtk.Widget:
+        """The heading, the cut-out artwork, and the one promise it cannot make.
+
+        The artwork carries its own pale lettering, so the page prints the
+        heading in its own type above it: the page's type is the readable one.
+        What the artwork cannot say by itself is the last line, so the page
+        says it: nothing has been written to a disk yet.
+        """
         box = column(0)
         box.set_valign(Gtk.Align.CENTER)
         box.set_vexpand(True)
-        mark = Mark(128)
-        mark.set_halign(Gtk.Align.CENTER)
-        mark.set_margin_bottom(26)
-        box.append(mark)
-        title = label(F.WELCOME_TITLE, "m3-display-small", center=True)
-        title.set_margin_bottom(12)
-        box.append(title)
-        body = label(F.WELCOME_BODY, "m3-body-large", center=True)
-        body.set_margin_bottom(22)
+        heading = label(F.WELCOME_TITLE, "m3-headline-large")
+        heading.set_justify(Gtk.Justification.CENTER)
+        heading.set_xalign(0.5)
+        box.append(heading)
+        body = label(F.WELCOME_BODY, "m3-body-large", css="dim-label")
+        body.set_xalign(0.5)
+        body.set_margin_top(6)
+        body.set_margin_bottom(18)
         box.append(body)
+        box.append(WelcomeArt())
         assurance = row(8)
         assurance.set_halign(Gtk.Align.CENTER)
+        assurance.set_margin_top(18)
         assurance.append(Gtk.Image.new_from_icon_name("channel-secure-symbolic"))
         assurance.append(label(F.WELCOME_ASSURANCE, "m3-label-large", wrap=False))
-        assurance.add_css_class("kibaos-stage-done")
+        assurance.add_css_class("dim-label")
         box.append(assurance)
-        return page_shell(box, center=True)
+        return page_shell(box, 960, center=True)
 
     def _build_page(self, page: F.Page) -> Gtk.Widget:
         box = column(20)
@@ -3156,7 +3281,11 @@ class InstallerWindow(Adw.ApplicationWindow):
     # -- the erase gate ----------------------------------------------------
 
     def _build_gate(self):
+        # The erase gate as a modal card, which is what it is in the reference
+        # installer: a white sheet with a rounded corner, floating over the
+        # page it interrupts, and the committing button at its foot.
         box = column(20)
+        box.add_css_class("kibaos-dialog")
         headline = label("", "m3-headline-small")
         self.widgets["gate.headline"] = headline
         box.append(headline)
@@ -3191,7 +3320,10 @@ class InstallerWindow(Adw.ApplicationWindow):
         self.widgets["gate.entry"] = entry
         prompt.add(entry)
         box.append(prompt)
-        return page_shell(box)
+        # Top aligned, not centred: the card is taller than a 768 pixel screen
+        # once the warning and the field are in it, and a centred card taller
+        # than the viewport loses its top and its bottom to the clip.
+        return page_shell(box, 720)
 
     def _refresh_gate(self) -> None:
         info = self.model.target()
@@ -3284,9 +3416,18 @@ class InstallerWindow(Adw.ApplicationWindow):
         live = column(10)
         live.add_css_class("card")
         live.add_css_class("kibaos-live-step")
+        headline = row(12)
+        # The ring beside the running step, which is the only moving thing on
+        # the reference installer's progress screen. It is a sign of life and
+        # not a measurement: the bar under it carries the measurement.
+        ring = StepRing(self)
+        ring.set_valign(Gtk.Align.CENTER)
+        self.widgets["progress.ring"] = ring
+        headline.append(ring)
         step = label("", "m3-title-medium")
         self.widgets["progress.step"] = step
-        live.append(step)
+        headline.append(step)
+        live.append(headline)
         bar = ProgressRibbon(self)
         self.widgets["progress.bar"] = bar
         live.append(bar)
@@ -4065,7 +4206,11 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._done_arcade_dialog = None
 
     def _build_failure(self):
+        # The whole column in a card outlined in the error colour, the way the
+        # reference installer draws a failed install: the state reads from
+        # across the room, not from the heading alone.
         box = column(16)
+        box.add_css_class("kibaos-error-card")
         headline = label("", "m3-headline-small")
         self.widgets["failure.headline"] = headline
         box.append(headline)
@@ -4391,10 +4536,20 @@ class InstallerWindow(Adw.ApplicationWindow):
 
         back = self.flow.back_label()
         self.back_button.set_visible(bool(back))
-        self.back_button.set_label(back or "")
+        self.back_text.set_label(back or "")
         forward = self.flow.forward_label()
         self.forward_button.set_visible(bool(forward))
         self.forward_button.set_label(forward or "")
+        # Flex puts the welcome screen's only button at the bottom left, under
+        # the picture, and every other screen's committing button at the
+        # bottom right. Same widget, moved rather than duplicated.
+        actions = self.widgets.get("actions")
+        if actions is not None:
+            if state == F.WELCOME:
+                actions.reorder_child_after(self.forward_button, None)
+            else:
+                actions.reorder_child_after(self.forward_button,
+                                            self.widgets.get("actions.gap"))
         if state != F.PROGRESS:
             self.secondary_button.set_visible(False)
             # Whatever was being played is over, because the thing it was
