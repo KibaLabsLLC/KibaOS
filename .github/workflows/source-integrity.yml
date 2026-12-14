@@ -50,7 +50,15 @@ concurrency:
 jobs:
   integrity:
     name: Source integrity gate
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    # blacksmith-4vcpu-ubuntu-2604 is a self-hosted runner label, and no runner
+    # in this repository answers it: the gate queued for 257 minutes on
+    # 2026-12-14 and was cancelled by the next push, twice, so every fixture
+    # behind it has gone unrun. A label nothing answers queues forever rather
+    # than failing, which is why this looked like a slow job instead of a
+    # missing machine. This is the check that proves the tree is sound; it runs
+    # on the hosted image the ISO build already uses, and the rest of this
+    # repository's jobs can move to the self-hosted label once one answers.
+    runs-on: ubuntu-latest
     # The gate is seconds. The fixtures behind it read every recipe and unpack
     # a package per package, and the lint job walks the history for the leak
     # gate, so this is no longer a one-minute job.
@@ -91,15 +99,26 @@ jobs:
         # (a session test that wants a desktop, `gn` from a Chromium tree, a
         # rename in update-chromium-candidate), and a job that names them all
         # would be red before it said anything about a package.
+        #
+        # chromiumos-ash-build-gate-test.sh is here because it is the guard for
+        # the package's own pre-flight: it proves the syntax check is pointed at
+        # the Lumen sources it has to read, and that a source whose generated
+        # header the build has not written yet is skipped rather than failed.
+        # Neither of the last two multi-hour compile failures was covered by any
+        # check, and this fixture is the only thing that reads the wiring.
         env:
           KIBAOS_TESTS: >-
             pkgbuild-* private-repo-* package-contents-test.sh
-            aur-export-policy-test.sh
+            aur-export-policy-test.sh chromiumos-ash-build-gate-test.sh
         run: ci/run.sh tests
 
   installer:
     name: Installer suite
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    # The same self-hosted label as the gate above, for the same reason: no
+    # runner here answers it, so this job has never run either. The suite reads
+    # the archiso profile, the boot entries and the programs in usr/local/sbin,
+    # which the hosted image carries the tools for.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Checkout repository
