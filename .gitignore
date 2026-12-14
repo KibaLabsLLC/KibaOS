@@ -57,6 +57,9 @@ core
 *.dump
 *.png
 !assets/*.png
+# Gummi's art is a package source (kibaos-kai/gummi.png), not a screenshot:
+# makepkg only accepts a local source beside the PKGBUILD.
+!kibaos-kai/gummi.png
 # The build workflow commits the VM desktop screenshots into
 # assets/screenshots/, and `!assets/*.png` above only reaches files sitting
 # directly in assets/. Everything under assets/screenshots/ stayed matched by

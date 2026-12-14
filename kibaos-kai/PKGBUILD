@@ -19,6 +19,10 @@ optdepends=('pipewire-pulse: microphone and speaker through PipeWire')
 # at the top of the package directory: it takes the name after the last slash,
 # so 'src/audio.cpp' is looked for as 'audio.cpp' next to the PKGBUILD. The
 # prepare() below puts the files back into the tree CMakeLists.txt expects.
+#
+# The mascot art is 1.5 MB and the AUR export leaves it out, but the build
+# needs it: prepare() moves gummi.png to assets/gummi.png, and nothing else
+# puts it back. The file sits beside this one for that reason.
 source=(
   'CMakeLists.txt'
   'org.kibaos.Kiba1.xml'
@@ -34,7 +38,8 @@ source=(
   'gummi.png'
   'LICENSE'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
+            'cb997f12fd629471be8a57dc19fde29a511bbeb1986c5ec90a10308d0395a4c9' 'SKIP')
 
 prepare() {
   mkdir -p src data assets

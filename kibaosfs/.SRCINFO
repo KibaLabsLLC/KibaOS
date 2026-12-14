@@ -5,6 +5,7 @@ pkgbase = kibaosfs
 	url = https://github.com/KibaLabsLLC/KibaDE
 	arch = x86_64
 	license = MIT
+	checkdepends = ffmpeg
 	makedepends = cargo
 	makedepends = rust
 	depends = gcc-libs

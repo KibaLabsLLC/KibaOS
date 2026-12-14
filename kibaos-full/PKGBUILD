@@ -2,15 +2,31 @@
 
 pkgname=kibaos-full
 pkgver=158.0.8115.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Complete KibaDE desktop environment meta package with local AI"
 arch=('any')
 url="https://kibaos.com"
 license=('GPL')
+# Every package this repository builds, so one install pulls the whole
+# desktop: the shell and its session, the login path, the helper services,
+# the apps, the file service and the browser.
 depends=(
     "kibaos>=${pkgver}"
-    "kibaos-atlas"
-    "kibaos-kai"
-    "kibad"
+    'chromiumos-ash'
+    'kibaos-account-helper'
+    'kibaos-android'
+    'kibaos-atlas'
+    'kibaos-greeter'
+    'kibaos-hardware'
+    'kibaos-host-bridge'
+    'kibaos-kai'
+    'kibaos-login'
+    'kibaos-power'
+    'kibaos-system-helper'
+    'kibaos-webapp-shortcuts'
+    'kibaosfs'
+    'shill-nm-adapter'
+    'helium-browser-bin'
+    'kibad'
     'bluez'
 )

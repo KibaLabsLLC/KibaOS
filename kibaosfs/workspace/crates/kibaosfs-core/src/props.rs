@@ -352,6 +352,7 @@ impl Algorithm {
             "crc32" => Algorithm::Crc32,
             "md5" => Algorithm::Md5,
             "sha1" => Algorithm::Sha1,
+            "sha256" => Algorithm::Sha256,
             "sha384" => Algorithm::Sha384,
             "sha512" => Algorithm::Sha512,
             _ => return None,

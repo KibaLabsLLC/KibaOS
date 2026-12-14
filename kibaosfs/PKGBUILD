@@ -16,6 +16,9 @@ license=('MIT')
 # makes that a decision rather than a surprise.
 depends=('gcc-libs' 'glibc' 'xz' 'bzip2' 'zlib' 'libgit2.so=1.9-64')
 makedepends=('cargo' 'rust')
+# The cover tests make their fixtures with ffmpeg, so check() fails in a clean
+# chroot without it.
+checkdepends=('ffmpeg')
 # The vendored zstd is C, and makepkg's lto option compiles it to GCC bitcode
 # that the Rust link cannot read: every ZSTD_ symbol comes out undefined.
 options=('!lto')

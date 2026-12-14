@@ -40,7 +40,7 @@ pkgbase = kibaos-kai
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
-	sha256sums = SKIP
+	sha256sums = cb997f12fd629471be8a57dc19fde29a511bbeb1986c5ec90a10308d0395a4c9
 	sha256sums = SKIP
 
 pkgname = kibaos-kai
