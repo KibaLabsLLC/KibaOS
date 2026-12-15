@@ -29,4 +29,5 @@
 0173-the-desktop-server-is-a-nested-name.patch
 0174-the-version-clamp-deduces-one-type.patch
 0175-the-wayland-handles-are-excluded-from-raw-ptr.patch
+0176-the-icu-data-object-is-compiled-again.patch
 0900-gn-evaluation-converges.patch
