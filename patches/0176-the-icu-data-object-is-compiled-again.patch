@@ -1,4 +1,4 @@
-The ICU data object never gets a C++ source
+The ICU data accessor never gets a C++ source
 
 The tree now compiles every target and links `./chrome`, and the link stops on
 one symbol (run 49452115295, `[20716/20716] LINK ./chrome`):
@@ -14,23 +14,32 @@ is in the tree but no target lists it, so the object was never compiled: the
 check said as much at the start of the run, "lumen/icu_data.cc: not checked:
 fast_build: no compile command for lumen/icu_data.cc".
 
-The source_set gets the two sources beside the assembly, the same shape as the
-other source_sets here. The whole tree is also textually compiling, so the
-tree check gets a command for the file as well.
+Adding the .cc to that source_set beside the assembly makes gn refuse the
+tree before ninja starts (run 49547181738, gn gen at
+`//build/config/BUILDCONFIG.gn:587`): the two sources map to one object name,
+`obj/lumen/icu_data/icu_data.o`. The C++ source therefore gets its own
+source_set and the generated assembly keeps the old one, so the two objects
+stay apart: `icu_data` holds icu_data.cc and depends on `icu_data_blob`, which
+holds the generated .S and the no_chromium_code config that only an assembly
+file needs.
 diff --git a/lumen/BUILD.gn b/lumen/BUILD.gn
-index ae4cc54..7a37455 100644
+index ae4cc54..d1517a1 100644
 --- a/lumen/BUILD.gn
 +++ b/lumen/BUILD.gn
-@@ -41,7 +41,11 @@ action("icu_data_asm") {
+@@ -40,7 +40,16 @@ action("icu_data_asm") {
+   ]
  }
  
++# icu_data.cc defines EmbeddedIcuData(), which reads the blob the generated
++# assembly holds. The two are separate targets: GN refuses two sources in one
++# target that map to the same object file, and icu_data.cc and the generated
++# icu_data.S would both compile to obj/lumen/icu_data/icu_data.o.
  source_set("icu_data") {
--  sources = get_target_outputs(":icu_data_asm")
-+  sources = [
-+    "icu_data.cc",
-+    "icu_data.h",
-+  ]
-+  sources += get_target_outputs(":icu_data_asm")
++  sources = [ "icu_data.cc" ]
++  deps = [ ":icu_data_blob" ]
++}
++
++source_set("icu_data_blob") {
+   sources = get_target_outputs(":icu_data_asm")
    deps = [ ":icu_data_asm" ]
  
-   # An assembly file: no C++ checks apply to it.
