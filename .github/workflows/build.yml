@@ -63,7 +63,7 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    runs-on: warp-ubuntu-2204-x64-32x
+    runs-on: warp-ubuntu-2204-x64-16x
     timeout-minutes: 360
     permissions:
       contents: read
