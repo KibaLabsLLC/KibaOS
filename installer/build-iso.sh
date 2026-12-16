@@ -492,7 +492,7 @@ LIVEDESKTOP
   # about this that only a real build answers, and a repository that names both
   # needs no rebuild to find out: the second is where the staged directory sits
   # in the image, and it is only reached when the first does not resolve.
-  printf '\n[kibaos-core]\nSigLevel = Optional DatabaseOptional\nServer = file://%s\nServer = file:///opt/kibaos/repo\n' \
+  printf '\n[kibaos-core]\nSigLevel = Never\\nServer = file://%s\nServer = file:///opt/kibaos/repo\n' \
     "$STAGE/airootfs/opt/kibaos/repo" >>"$STAGE/pacman.conf"
 fi
 
