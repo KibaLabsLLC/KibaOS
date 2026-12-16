@@ -1,0 +1,84 @@
+# Attach an ISO a finished run already uploaded, without compiling again.
+#
+# Run 32 built the desktop and a finished 1.9 GB image in 149 minutes, and then
+# failed in its last step: the attach step looked for the image in the workspace
+# root after "Collect ISO" had moved it into dist/, so the release it had just
+# created (test-32) was left with no assets. The image itself had already been
+# uploaded as the kibaos-build-x86_64 artifact before that step, and it is still
+# there until it expires.
+#
+# This workflow takes that artifact and puts its files on the release test-N,
+# where N is the build number in the image's name. It compiles nothing and runs
+# in minutes, so the image is available while the next compile is still running.
+# A run that produced its own ISO attaches that one in the workflow itself.
+name: Attach a finished test ISO
+
+on:
+  push:
+    branches:
+      - 'publish/**'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: >-
+          Run whose kibaos-build-x86_64 artifact to attach. Leave empty for
+          run 49875812456, the finished image whose attach step failed.
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  attach:
+    name: Attach the finished ISO to its release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ARTIFACT_RUN: ${{ inputs.run_id || '49875812456' }}
+    steps:
+      # The artifact is what the run uploaded before its attach step failed:
+      # dist/*.iso and its three sidecars. read, because the artifact belongs to
+      # another run of this repository and not to this one.
+      - name: Download the finished build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: kibaos-build-x86_64
+          run-id: ${{ env.ARTIFACT_RUN }}
+          github-token: ${{ github.token }}
+          path: dist
+      # The release is test-N, where N is the build number in the image's name
+      # (kibaos-v32.iso belongs to test-32). Read from the file rather than
+      # typed: the failed step created that release empty, and the number the
+      # artifact carries is the only one it can belong to.
+      - name: Attach the image to its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          ls -lh dist
+          shopt -s nullglob
+          isos=(dist/kibaos-v*.iso)
+          if [ ${#isos[@]} -ne 1 ]; then
+            echo "::error::the artifact holds ${#isos[@]} ISO files, expected one"
+            exit 1
+          fi
+          name=$(basename "${isos[0]}")
+          number=${name#kibaos-v}
+          number=${number%.iso}
+          tag="test-${number}"
+          # A release that does not exist yet is created here; one the failed
+          # attach step left empty exists already and upload adds the assets.
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" \
+              --title "KibaOS test image $tag" \
+              --notes "Unsigned test image built from ${GITHUB_SHA}. Not a release: never published to SourceForge or to the kibaos-core feed." \
+              --prerelease
+          gh release upload "$tag" dist/kibaos-v* --clobber
+          gh release view "$tag" --json tagName,assets \
+            --jq '.assets[] | "\(.name) \(.size) bytes"'
