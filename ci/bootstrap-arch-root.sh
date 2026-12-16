@@ -121,7 +121,12 @@ need arch-chroot
 install -d -m 755 "${WORKDIR}" "${ARCHROOT}" "${PACMAN_DB}" "${PACMAN_CACHE}"
 install -d -m 755 /etc/pacman.d
 
-if [[ ! -f /etc/pacman.d/gnupg/pubring.gpg ]]; then
+# The pinned Arch image ships a populated pubring.gpg but an empty
+# private-keys-v1.d: --populate signs the keyring with the master key and
+# fails with "There is no secret key available to sign with." unless the
+# private half exists. --init is idempotent and creates it only when missing.
+if [[ ! -f /etc/pacman.d/gnupg/pubring.gpg ]] ||
+   [[ -z "$(ls -A /etc/pacman.d/gnupg/private-keys-v1.d 2>/dev/null)" ]]; then
   pacman-key --init
 fi
 pacman-key --populate archlinux
