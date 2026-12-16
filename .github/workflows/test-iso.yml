@@ -27,6 +27,17 @@ on:
         required: false
         type: number
         default: 0
+  # A push to a build/ branch starts a build. The dispatch button is behind a
+  # GitHub sign-in, and an agent, a scheduled job or a pipeline without one can
+  # only push. This is the same build: a push carries no inputs, so
+  # resume_out_ash is false and resume_depth is 0, which is a from-scratch
+  # compile of that branch's tip.
+  #
+  # Scoped to build/** on purpose. A push to main must not start a six-hour
+  # compile: main is where fixes land, and a compile should be a decision.
+  push:
+    branches:
+      - 'build/**'
 
 permissions:
   contents: write
