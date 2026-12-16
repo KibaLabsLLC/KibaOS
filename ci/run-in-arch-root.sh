@@ -30,6 +30,15 @@ fi
 # and every package whose tests do not need a namespace builds the same either
 # way. KIBAOS_ARCH_ROOT_CHROOT=1 forces it.
 if [[ "${KIBAOS_ARCH_ROOT_CHROOT:-0}" != 1 ]] && command -v systemd-nspawn >/dev/null 2>&1; then
+  # systemd-nspawn refuses to start without a machine ID, and the Arch builder
+  # image has none: "Failed to retrieve machine ID: No such file or directory".
+  # On a normal host the file is already there; inside the build container,
+  # give it one for this process tree only.
+  if [[ ! -s /etc/machine-id ]]; then
+    install -d -m 755 /etc
+    tr -d - </proc/sys/kernel/random/uuid >/etc/machine-id
+    chmod 444 /etc/machine-id
+  fi
   exec systemd-nspawn --quiet --directory="${ARCHROOT}" \
     --as-pid2 --keep-unit --register=no \
     --setenv=KIBAOS_IN_ARCH_ROOT=1 -- "$@"
