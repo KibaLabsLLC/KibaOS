@@ -27,21 +27,21 @@ source=(
 sha256sums=('SKIP' 'SKIP')
 
 build() {
-  cd "${srcdir}/Atlas"
+  cd "${srcdir}/kibaos-atlas"
   # The store is Python, so compiling every module is the syntax check: a
   # mistake in a page nobody opens until a button is pressed still fails here.
   python -m compileall -q atlas
 }
 
 check() {
-  cd "${srcdir}/Atlas"
+  cd "${srcdir}/kibaos-atlas"
   # The catalogue, the Flathub metadata and the Flatpak command lines, run
   # against a fake flatpak. None of it needs a display or a real installation.
   python -m unittest discover -s tests
 }
 
 package() {
-  cd "${srcdir}/Atlas"
+  cd "${srcdir}/kibaos-atlas"
   # The Flatpak manifest puts the package and its stylesheet under
   # /app/share/atlas and main.py reads the stylesheet from beside itself, so
   # the same layout is kept here.
