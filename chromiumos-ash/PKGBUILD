@@ -315,7 +315,7 @@ build() {
         enable_ubsan_hardening = false 
         optimize_for_fuzzing = true 
         use_icf = false
-        cc_wrapper = "ccache"
+
         # Chromium turns DCHECKs on and makes them fatal for any build that is
         # not is_official_build, which this is not and cannot be without Google
         # branding. Left at that default the desktop inherits every DCHECK in
