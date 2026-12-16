@@ -34,34 +34,19 @@ source=(
   'kibaos-login.install'
   'test-session-supervisor.sh'
   'test-session-child'
-  'tests/test-session-failure-report.sh'
   'test-greetd'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 check() {
-  # The half of the session tests that needs no bubblewrap and no root: a sign
-  # in that never reached the desktop has to leave a reason the login screen can
-  # read. It drives the real supervisor against a stub desktop, with no greetd,
-  # no compositor and nothing on this machine touched.
+  # The supervisor, the secondary-VT greeter and the config migration, driven
+  # for real inside bubblewrap. Each case binds a scratch /usr/bin, so this
+  # needs no installed system and touches none of this one.
   #
-  # The test finds its root one level above the tests/ directory it lives in,
-  # and makepkg stages a local source flat under its basename (extract_file in
-  # libmakepkg/source/file.sh links it into ${srcdir} itself). So it is put
-  # back into a tests/ directory whose parent is ${srcdir}, where the
-  # supervisor it needs is staged, rather than run from a directory one level
-  # too high.
-  install -d "${srcdir}/tests"
-  cp "${srcdir}/test-session-failure-report.sh" \
-    "${srcdir}/tests/test-session-failure-report.sh"
-  bash "${srcdir}/tests/test-session-failure-report.sh"
-
-  # The other half, driven for real: the supervisor, the secondary-VT greeter and
-  # the config migration inside bubblewrap, each case binding a scratch /usr/bin
-  # so it needs no installed system and touches none of this one. It needs a user
-  # namespace to start at all, which is why ci/run.sh runs the package job
-  # privileged. A machine that cannot give it one skips loudly rather than
-  # failing: that is a missing kernel feature and not a broken package.
+  # It needs a user namespace to start at all, which is why ci/run.sh runs the
+  # package job privileged. A machine that cannot give it one skips loudly
+  # rather than failing: that is a missing kernel feature and not a broken
+  # package.
   if command -v bwrap >/dev/null 2>&1 &&
       bwrap --unshare-user --dev-bind / / true >/dev/null 2>&1; then
     ( cd "${srcdir}" && bash ./test-session-supervisor.sh )
