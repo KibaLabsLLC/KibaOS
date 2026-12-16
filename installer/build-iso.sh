@@ -486,6 +486,12 @@ kibad
 kibaos-host-bridge
 kibaos-power
 helium-browser-bin
+# kibaos depends on pipewire-jack, and a package in the KDE chain (ffmpeg via
+# kpipewire) depends on the virtual 'jack' provider. pacstrap runs pacman
+# without --noconfirm and stdin is not a terminal, so pacman picked the first
+# provider jack2 and then refused the conflict with pipewire-jack. Naming
+# pipewire-jack directly makes the provider choice unambiguous and silent.
+pipewire-jack
 LIVEDESKTOP
   # Two servers for one repository. Whether pacman resolves a file:// URL on
   # the build host or inside the root it is installing into is the one thing
