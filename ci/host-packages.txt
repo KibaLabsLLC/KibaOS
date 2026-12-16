@@ -46,3 +46,7 @@ ffmpeg
 # module's kernel version back with modinfo before the module goes on the
 # image, so a builder without it builds the driver and then refuses it.
 kmod
+# The kernel's module build runs scripts/gen-btf.sh with CONFIG_DEBUG_INFO_BTF
+# when wl.ko is linked. Without pahole the Broadcom wl module for the installer
+# fails at the final module link step after compiling the whole driver.
+pahole

@@ -30,11 +30,12 @@ tool_package() {
     modinfo) printf 'kmod' ;;
     strip) printf 'binutils' ;;
     make | gcc) printf 'base-devel' ;;
+    pahole) printf 'pahole' ;;
     *) printf 'the builder image' ;;
   esac
 }
 
-for command in pacman bsdtar make gcc zstd modinfo strip; do
+for command in pacman bsdtar make gcc zstd modinfo strip pahole; do
   command -v "$command" >/dev/null ||
     fail "$command is required to build the image's Wi-Fi driver; it comes from the $(tool_package "$command") package"
 done
