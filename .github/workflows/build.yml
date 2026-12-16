@@ -63,24 +63,11 @@ jobs:
   build_x86_64:
     name: Build x86_64 ISO
     if: ${{ !inputs.skip_build }}
-    # The compile runs on the large Blacksmith runner: 32 vCPU and the big
-    # local disk the Chromium build needs. Its 26.04 image keeps every Docker
-    # image layer twice (the containerd store holds a compressed and an
-    # unpacked copy), so the builder image costs it double.
-    runs-on: ubuntu-latest
-    # Six hours is also the longest a GitHub-hosted runner allows a job, so
-    # this is the whole budget rather than a limit to raise: the build step
-    # below is bounded under it, so the save steps after it keep the time
-    # they need instead of being cut off.
+    runs-on: warp-ubuntu-2204-x64-32x
     timeout-minutes: 360
-    # The builder image is published to GHCR, which needs the job's own
-    # packages: write; nothing else here is written outside the repository.
     permissions:
       contents: read
       packages: write
-    # A newer dispatch on the same branch supersedes a build still running.
-    # Only the build is cancelled: an older run's publish jobs are never cut
-    # off halfway through an upload.
     concurrency:
       group: build-x86_64-${{ github.ref }}
       cancel-in-progress: true
