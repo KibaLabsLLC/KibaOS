@@ -757,13 +757,30 @@ jobs:
           # SourceForge, no kibaos-core feed, no installed system. It is
           # unsigned, and the only machine that boots it is one without
           # Secure Boot.
+          #
+          # From dist/, not the workspace root. "Collect ISO" moves the image
+          # and its sidecars into dist/ before this step runs, so the globs used
+          # to match nothing here and this step failed every time, after the ISO
+          # had already been uploaded as an artifact. Run 49875812456 is that:
+          # a finished 1.9 GB image, and "no matches found for
+          # `kibaos-v*.iso`" as the job's last word.
+          #
+          # nullglob, because a glob that matches nothing must be an empty
+          # argument list and a message, not the literal pattern: under set -e
+          # a non-matching glob in a command line is what produced that error.
+          shopt -s nullglob
+          files=(dist/kibaos-v*.iso dist/kibaos-v*.iso.sha256 \
+                 dist/kibaos-v*.iso.sbom.spdx.json dist/kibaos-v*.iso.build-info)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::nothing to attach: dist/ holds no ISO or sidecar for run ${GITHUB_RUN_NUMBER}"
+            ls -lh dist 2>/dev/null || true
+            exit 1
+          fi
           gh release create "$tag" \
             --title "KibaOS test image $tag" \
             --notes "Unsigned test image built from ${GITHUB_SHA}. Not a release: never published to SourceForge or to the kibaos-core feed." \
             --prerelease || true
-          gh release upload "$tag" \
-            kibaos-v*.iso kibaos-v*.iso.sha256 kibaos-v*.iso.sbom.spdx.json kibaos-v*.iso.build-info \
-            --clobber
+          gh release upload "$tag" "${files[@]}" --clobber
       # Continue the compile in the next run.
       #
       # A compile the window cut is continued by the next run instead of being
