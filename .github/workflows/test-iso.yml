@@ -16,6 +16,17 @@ on:
         required: false
         type: boolean
         default: false
+      # How many times this compile has been continued by an earlier run. The
+      # workflow sets it itself when it chains the next run, and it exists so a
+      # compile that cannot finish is named instead of being continued for ever.
+      # A dispatch by hand leaves it at 0.
+      resume_depth:
+        description: >-
+          Internal: how many runs this compile has already been continued
+          through. Leave at 0 when dispatching by hand.
+        required: false
+        type: number
+        default: 0
 
 permissions:
   contents: write
@@ -45,15 +56,23 @@ jobs:
     timeout-minutes: 360
     # The builder image is published to GHCR, which needs the job's own
     # packages: write; nothing else here is written outside the repository.
+    # actions: write is what lets the last step dispatch the run that continues
+    # a cut compile, and contents: write is what attaches the ISO to a release.
     permissions:
-      contents: read
+      contents: write
       packages: write
-    # A newer dispatch on the same branch supersedes a build still running.
-    # Only the build is cancelled: an older run's publish jobs are never cut
-    # off halfway through an upload.
+      actions: write
+    # A newer dispatch used to supersede a build still running. That is wrong
+    # for this workflow once a compile is measured in hours: the older run is
+    # usually the one closer to finishing, and run 49779451945 was cut at
+    # 15,536 of 15,689 targets, so a dispatch could throw away four and a half
+    # hours of compiling with nothing to show and no way to know it happened.
+    # Dispatches now queue instead, and the compile that is running keeps the
+    # machine. Each one still saves its tree before it ends, so the run behind
+    # it resumes rather than repeats (see resume_out_ash).
     concurrency:
       group: build-x86_64-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     env:
       # By digest, so a new upload under the same tag cannot change what builds.
       ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:51dd3d24f7fba779e7c471caeee7804c50e8c134ad948e19685a1c83a42facc3
@@ -343,20 +362,86 @@ jobs:
       # printed as it goes.
       #
       # The window is bounded under the job's six hours, and the steps after
-      # it need room of their own: a run the window cuts still saves its
-      # compile below, and the twenty to thirty minutes between this window
-      # and the job cap are what that save has to fit in. The build is never
-      # stopped from here: one still compiling when the window ends has no
-      # ISO to collect on this run, but what it compiled so far is saved, and
-      # the next dispatch finishes it.
+      # it need room of their own: 330 minutes of waiting followed by a save
+      # that has to fit in what is left. run 49779451945 was cut at 15,536 of
+      # 15,689 targets after 330 minutes, so the window is the thing that
+      # stopped a compile which was minutes from the link.
+      #
+      # 345 leaves the save below a quarter of an hour of the job's six hours,
+      # which is what tarring and pushing the tree costs, and the save now stops
+      # the compile before it copies it. The build is not stopped from here: one
+      # still compiling when the window ends has no ISO on this run, but what it
+      # compiled is saved and the next run finishes it.
+      #
+      # continue-on-error, because "still compiling when the window ended" is a
+      # cut run, not a broken one: the save below preserves the tree and the
+      # step after that dispatches the continuation. Without this the job stops
+      # at this step's error and the two steps that would rescue the compile
+      # still run (they are always()), but the run reads as failed for a reason
+      # that is expected on the first attempt.
       - name: Wait for the build
         id: build-wait
-        timeout-minutes: 360
-        run: bash ci/wait-for-build.sh kibaos-build 330
+        timeout-minutes: 350
+        continue-on-error: true
+        run: bash ci/wait-for-build.sh kibaos-build 345
       # The compile is the long part, and the ISO step after it can fail for
       # its own reasons. The built chrome and, when the package step got that
       # far, the package are published on their own artifact, so a failed ISO
       # collection does not take the browser binary with it.
+      # A tree that a cut or failed compile left behind still holds ten to
+      # twenty gigabytes of finished objects, and the container it compiled in
+      # goes away with the runner. So the save is a step of its own that runs
+      # on any outcome, before the other uploads: if the job itself is stopped
+      # near its cap, or the artifact upload below spends the last minutes of
+      # it, the tree is already on its way to GHCR. It used to come after both,
+      # which is how a run can end at "still running after 330 minutes" with
+      # nothing to resume from.
+      #
+      # gen/ is left out: the gn gen the package build runs regenerates it in
+      # minutes, and it is the largest part of the tree that is pure input
+      # rather than progress. A run that linked chrome skips this entirely:
+      # its ISO step packages what it built and nothing needs saving.
+      - name: Save the compile for a later resume
+        if: ${{ always() }}
+        run: |
+          set -Eeuo pipefail
+          src="$KIBAOS_BUILD_DISK/chromium-bootstrap/src"
+          if [ -x "$src/out/Ash/chrome" ]; then
+            echo 'chrome was linked by this run; the ISO below packages it and nothing needs saving'
+            exit 0
+          fi
+          if [ ! -d "$src/out/Ash" ]; then
+            echo 'no out/Ash tree on this run; the compile never started, so there is nothing to save'
+            exit 0
+          fi
+          # A compile the window cut is still running when this step starts:
+          # the wait above reports and never stops the container. Tarring a tree
+          # that ninja is writing saves objects caught halfway through, and
+          # .ninja_log, read at some other instant, can then record one of them
+          # as finished. The resumed build trusts that record, skips the object,
+          # and fails at the link on a symbol from a file that compiled fine.
+          # So the container is stopped first. It costs the targets it would
+          # have finished in the seconds this takes, and it keeps every object
+          # that was actually completed.
+          if [ "$(docker inspect -f '{{.State.Running}}' kibaos-build 2>/dev/null || echo false)" = true ]; then
+            echo 'the compile is still running; stopping it so the saved tree is one ninja finished with'
+            docker stop --time 60 kibaos-build >/dev/null 2>&1 ||
+              docker kill kibaos-build >/dev/null 2>&1 || true
+          fi
+          du -sh "$src/out/Ash"
+          tar -C "$src" --exclude='out/Ash/gen' -cf - out/Ash \
+            | docker import - "$OUT_TREE_TAG"
+          docker push "$OUT_TREE_TAG"
+          # Read back what was pushed, so "the compile was saved" is something
+          # this step knows rather than assumes. The next run's restore pulls
+          # this tag, and a push that did not land leaves it resuming an older
+          # tree or nothing at all.
+          if ! docker manifest inspect "$OUT_TREE_TAG" >/dev/null 2>&1; then
+            echo "::error::the push to $OUT_TREE_TAG did not land; the next run has no tree to resume"
+            exit 1
+          fi
+          docker rmi "$OUT_TREE_TAG" >/dev/null || true
+          echo "the compile was saved to $OUT_TREE_TAG; the next run resumes it"
       - name: Upload the Chromium build
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -392,35 +477,6 @@ jobs:
             sudo dmesg 2>/dev/null | grep -Ei 'oom|killed process|out of memory|no space left' | tail -n 20 || true
             printf '```\n'
           } >>"$GITHUB_STEP_SUMMARY"
-      # A run the window cut (or a compile that failed on its own) still holds
-      # ten to twenty gigabytes of finished objects in out/Ash, and the
-      # container it compiled in goes away with the runner. The tree is
-      # imported into a single-layer image and pushed under the fixed tag in
-      # OUT_TREE_TAG, so the next dispatch with resume_out_ash set finishes
-      # the compile instead of repeating it. A run that linked chrome skips
-      # this: its ISO step below packages what it built, and nothing needs
-      # saving. gen/ is left out: the gn gen the package build runs
-      # regenerates it in minutes, and it is the largest part of the tree
-      # that is pure input rather than progress.
-      - name: Save the compile for a later resume
-        if: ${{ always() }}
-        run: |
-          set -Eeuo pipefail
-          src="$KIBAOS_BUILD_DISK/chromium-bootstrap/src"
-          if [ -x "$src/out/Ash/chrome" ]; then
-            echo 'chrome was linked by this run; the ISO below packages it and nothing needs saving'
-            exit 0
-          fi
-          if [ ! -d "$src/out/Ash" ]; then
-            echo 'no out/Ash tree on this run; the compile never started, so there is nothing to save'
-            exit 0
-          fi
-          du -sh "$src/out/Ash"
-          tar -C "$src" --exclude='out/Ash/gen' -cf - out/Ash \
-            | docker import - "$OUT_TREE_TAG"
-          docker push "$OUT_TREE_TAG"
-          docker rmi "$OUT_TREE_TAG" >/dev/null || true
-          echo "the compile was saved to $OUT_TREE_TAG; dispatch again with resume_out_ash set to finish it"
       # Saved here, before the image is made: the checkout and depot_tools are
       # final once the build container has stopped, and the image step below
       # changes neither of them but can hold the job for half an hour. A save
@@ -697,4 +753,57 @@ jobs:
           gh release upload "$tag" \
             kibaos-v*.iso kibaos-v*.iso.sha256 kibaos-v*.iso.sbom.spdx.json kibaos-v*.iso.build-info \
             --clobber
+      # Continue the compile in the next run.
+      #
+      # A compile the window cut is continued by the next run instead of being
+      # left for somebody to dispatch by hand. It does not look at the wait
+      # step's outputs: that step writes running=true when the window expires,
+      # which is the very case this step exists for. It decides from what is on
+      # the disk instead. The save step above has already stopped the compile
+      # and pushed the tree; this run linked no chrome and produced no ISO, so
+      # what there is to do is the compile, and the next run does it. The
+      # publishing step deliberately does not run then (it needs success()), so
+      # the branch is not left waiting on a person either way.
+      #
+      # resume_depth bounds it. A compile continued three times without reaching
+      # the link is not going to finish by being continued a fourth, and each
+      # attempt costs most of a day: at that point this step fails with the
+      # count, so the reason is looked at instead of paid for again. The
+      # observed rate allows it: run 49779451945 reached 15,536 of 15,689
+      # targets, so one continuation is expected and two is slack.
+      #
+      # fromJSON, because a number input is not guaranteed to be a number in
+      # the expression language, and inputs.resume_depth is unset on a dispatch
+      # that does not pass it.
+      - name: Continue the compile in the next run
+        if: >-
+          ${{ !cancelled()
+              && fromJSON(inputs.resume_depth || 0) < 3 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          out="$KIBAOS_BUILD_DISK/chromium-bootstrap/src/out/Ash"
+          if [ -x "$out/chrome" ]; then
+            echo 'chrome was linked by this run; there is no compile to continue'
+            exit 0
+          fi
+          if [ -s "kibaos-v${GITHUB_RUN_NUMBER}.iso" ]; then
+            echo 'this run produced an ISO; there is no compile to continue'
+            exit 0
+          fi
+          # The save step pushed the tree under this tag. If it did not (a
+          # disk that filled, a registry push this token cannot make), a
+          # continuation would resume from an older tree and recompile what it
+          # does not recognize, which is worse than stopping: it says so here.
+          if ! docker manifest inspect "$OUT_TREE_TAG" >/dev/null 2>&1; then
+            echo "::error::no saved compile at $OUT_TREE_TAG, so there is nothing for the next run to resume; the save step above says why"
+            exit 1
+          fi
+          depth=$(( ${{ inputs.resume_depth || 0 }} + 1 ))
+          echo "continuing the compile: dispatch $depth of at most 3"
+          gh workflow run test-iso.yml \
+            --ref "${GITHUB_REF_NAME}" \
+            -f resume_out_ash=true \
+            -f resume_depth="$depth"
 
