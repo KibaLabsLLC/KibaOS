@@ -300,12 +300,16 @@ build_source_packages() {
     local -a artifacts=()
 
     mapfile -t artifacts < <(
+        # makepkg splits a debug package out of each recipe; the release set
+        # has no debug names and the artifact count here is the two source
+        # packages, not four.
         find \
             "${KIBAOSFS_WORK}/pkgdest" \
             "${ASH_WORK}/pkgdest" \
             -maxdepth 1 \
             -type f \
             -name '*.pkg.tar.*' \
+            ! -name '*-debug-*.pkg.tar.*' \
             ! -name '*.sig' \
             -print |
             LC_ALL=C sort
