@@ -59,6 +59,10 @@ jobs:
       - name: Attach the image to its release
         env:
           GH_TOKEN: ${{ github.token }}
+          # There is no checkout in this job: the artifact is the only input,
+          # and gh refuses to run outside a git repository. GH_REPO names the
+          # repository the release is in, so gh does not look for .git.
+          GH_REPO: ${{ github.repository }}
         run: |
           set -Eeuo pipefail
           ls -lh dist
