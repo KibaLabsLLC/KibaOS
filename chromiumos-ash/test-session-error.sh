@@ -99,7 +99,17 @@ cat >"${stubs}/logger" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${KIBAOS_TEST_LOGGER_LOG:?}"
 EOF
-chmod 0755 "${stubs}/weston" "${stubs}/dbus-run-session" "${stubs}/logger"
+# The session refuses to start without Xwayland on PATH, and it is a runtime
+# dependency of the package rather than a build-host tool (makepkg runs
+# --nodeps here, so the builder has no xorg-xwayland). Weston is stubbed and
+# never gets to dependency-check its Xwayland module; the name only has to
+# exist for the session's own probe.
+cat >"${stubs}/Xwayland" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod 0755 "${stubs}/weston" "${stubs}/dbus-run-session" "${stubs}/logger" \
+  "${stubs}/Xwayland"
 
 mkdir -p "${workdir}/dri-none" "${workdir}/dri-gpu"
 : >"${workdir}/dri-none/card0"
