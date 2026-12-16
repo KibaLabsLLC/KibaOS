@@ -188,7 +188,7 @@ arch-chroot "${ARCHROOT}" /usr/bin/runuser -u aurabuild -- \
   'cd /build/chromium-clean-package-src && makepkg --force --noconfirm --clean --nodeps'
 
 package_file="$(find "${package_dest}" -maxdepth 1 -type f \
-  -name 'chromiumos-ash-*.pkg.tar.*' ! -name '*.sig' -print -quit)"
+  -name 'chromiumos-ash-*.pkg.tar.*' ! -name 'chromiumos-ash-debug-*' ! -name '*.sig' -print -quit)"
 [[ -n "${package_file}" ]] || {
   echo "Clean Arch build produced no package." >&2
   exit 1

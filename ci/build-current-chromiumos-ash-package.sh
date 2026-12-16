@@ -45,8 +45,11 @@ export PATH="${CHROME_SRC}/buildtools/linux64:${CHROME_SRC}/third_party/ninja:${
 cd "${PACKAGE_SRC}"
 makepkg --force --noconfirm --clean --nodeps
 
+# The -debug package is written last and matches the same name pattern, so
+# it sorts first by mtime; the package without debug is the one that ships
+# the binaries (and the one whose file list has them).
 package_file="$(find "${PKGDEST}" -maxdepth 1 -type f \
-  -name 'chromiumos-ash-*.pkg.tar.*' ! -name '*.sig' -printf '%T@ %p\n' |
+  -name 'chromiumos-ash-*.pkg.tar.*' ! -name 'chromiumos-ash-debug-*' ! -name '*.sig' -printf '%T@ %p\n' |
   sort -nr | head -1 | cut -d' ' -f2-)"
 if [[ -z "${package_file}" ]]; then
   echo "Package build completed without an artifact in ${PKGDEST}." >&2
