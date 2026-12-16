@@ -190,6 +190,26 @@ elif (( ! STAGE_ONLY )) && (( ISO_RANDOM_SIGNING_KEY )); then
   done
 fi
 
+# A signed repository is detected from the packages beside its index. The
+# builder that signed them (the full build-kibaos.sh path, which holds the
+# release key in its own keyring) exports KIBAOS_REPO_KEY and
+# KIBAOS_REPO_FINGERPRINT for the image; a caller that signed the repository
+# outside that path (a local rerun of build-release-candidate.sh, a release
+# archive handed to build-iso.sh) has the same public key in the archive's
+# kibaos-release.gpg next to the staged repository. When the repository really
+# is signed, the image has to be able to verify it, so the key is resolved
+# here from the archive instead of failing after the packages were copied.
+if [[ $ALLOW_UNSIGNED != 1 && -z ${KIBAOS_REPO_KEY:-} && -z ${KIBAOS_REPO_FINGERPRINT:-} ]]; then
+  repo_parent=$(cd "$KIBAOS_REPO_DIR/.." && pwd)
+  if [[ -r $repo_parent/kibaos-release.gpg ]]; then
+    KIBAOS_REPO_KEY=$repo_parent/kibaos-release.gpg
+    KIBAOS_REPO_FINGERPRINT=${KIBAOS_REPO_FINGERPRINT:-$(gpg --batch --show-keys --with-colons "$KIBAOS_REPO_KEY" 2>/dev/null |
+      awk -F: '/^fpr:/ { print $10; exit }')}
+    export KIBAOS_REPO_KEY KIBAOS_REPO_FINGERPRINT
+    echo "build-iso: using repository key ${KIBAOS_REPO_KEY} (${KIBAOS_REPO_FINGERPRINT:-unknown}) from the release archive"
+  fi
+fi
+
 if [[ $ALLOW_UNSIGNED != 1 ]]; then
   : "${KIBAOS_REPO_KEY:?Signed images require KIBAOS_REPO_KEY}"
   : "${KIBAOS_REPO_FINGERPRINT:?Signed images require KIBAOS_REPO_FINGERPRINT}"
