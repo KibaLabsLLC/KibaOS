@@ -49,6 +49,9 @@ file_permissions=(
   ["/etc/group"]="0:0:644"
   ["/root"]="0:0:750"
   ["/root/.bash_profile"]="0:0:644"
+  ["/root/customize_airootfs.sh"]="0:0:755"
+  ["/etc/kibaos/secure-boot/db.key"]="0:0:600"
+  ["/etc/kibaos/secure-boot/db.pem"]="0:0:644"
 
   # The engine and the programs around it. `kibaos-install` and its helpers
   # run as root from a fixed path, because the boot units start them there.

@@ -66,6 +66,11 @@ cryptsetup
 util-linux
 gptfdisk
 
+# Signing the installed systemd-boot and kernels for Secure Boot. The engine
+# refuses to continue a Secure Boot install when sbsign or sbverify is absent,
+# and these are needed on the live medium itself, not only in the target.
+sbsigntools
+
 # The network, which the installer needs to fetch anything.
 networkmanager
 iwd

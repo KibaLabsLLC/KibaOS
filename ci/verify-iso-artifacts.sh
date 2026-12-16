@@ -113,6 +113,8 @@ if "gui_release" in info:
             raise SystemExit("verify-iso-artifacts: GUI build-info lacks a manifest digest")
     elif manifest_digest != "not-embedded":
         raise SystemExit("verify-iso-artifacts: text build-info embeds a GUI manifest")
+if "secure_boot" in info and info["secure_boot"] not in {"0", "1"}:
+    raise SystemExit("verify-iso-artifacts: build-info has invalid secure_boot")
 packages_lock_sha256 = info.get("packages_lock_sha256", "")
 if not re.fullmatch(r"[0-9A-Fa-f]{64}", packages_lock_sha256):
     raise SystemExit("verify-iso-artifacts: build-info has invalid packages_lock_sha256")

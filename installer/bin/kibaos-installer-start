@@ -146,6 +146,20 @@ done
 
 [[ -z $ANSWERS_IN ]] || export KIBAOS_INSTALLER_ANSWERS=$ANSWERS_IN
 
+# A build with Secure Boot support carries the per-image signing key and its
+# certificate in /etc/kibaos/secure-boot. The image enrolled that certificate
+# in the firmware db on first boot when firmware was in setup mode, and the
+# installer signs the installed systemd-boot and kernel with the same key so
+# the installed system boots with Secure Boot still enabled. Passing the key
+# as environment keeps it out of command lines and journals.
+if [[ -z ${KIBAOS_SECURE_BOOT_KEY:-} && -z ${KIBAOS_SECURE_BOOT_CERT:-} ]]; then
+  SECURE_BOOT_DIR=${KIBAOS_SECURE_BOOT_DIR:-/etc/kibaos/secure-boot}
+  if [[ -r $SECURE_BOOT_DIR/db.key && -r $SECURE_BOOT_DIR/db.pem ]]; then
+    export KIBAOS_SECURE_BOOT_KEY=$SECURE_BOOT_DIR/db.key
+    export KIBAOS_SECURE_BOOT_CERT=$SECURE_BOOT_DIR/db.pem
+  fi
+fi
+
 TUI=$(_find kibaos-installer-tui) || {
   echo 'kibaos-installer-start: the text installer is missing from this image' >&2
   exit 1

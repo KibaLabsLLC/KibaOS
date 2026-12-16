@@ -138,6 +138,36 @@ grep -Fxq 'editor no' <<<"$loader_conf" || {
   echo 'verify-iso-structure: ISO boot editor is not disabled' >&2
   exit 1
 }
+secure_boot_build=0
+if [[ -r $ISO.build-info ]]; then
+  secure_boot_build=$(awk -F= '$1 == "secure_boot" {print $2; exit}' "$ISO.build-info")
+  [[ -n $secure_boot_build ]] || secure_boot_build=0
+  [[ $secure_boot_build == 0 || $secure_boot_build == 1 ]] || {
+    echo 'verify-iso-structure: build-info has an invalid secure_boot value' >&2
+    exit 1
+  }
+fi
+if [[ $secure_boot_build == 1 ]]; then
+  grep -Fxq 'secure-boot-enroll force' <<<"$loader_conf" || {
+    echo 'verify-iso-structure: Secure Boot image does not enable automatic enrollment' >&2
+    exit 1
+  }
+  for auth in PK KEK db; do
+    grep -Fqx "loader/keys/auto/$auth.auth" "$listing" || {
+      echo "verify-iso-structure: Secure Boot enrollment file is missing: $auth.auth" >&2
+      exit 1
+    }
+  done
+  if [[ -r $TMP/esp.img ]]; then
+    esp_keys=$(mdir -b -i "$TMP/esp.img" ::/loader/keys/auto 2>/dev/null || true)
+    for auth in PK KEK db; do
+      grep -Fiq "$auth.AUTH" <<<"$esp_keys" || {
+        echo "verify-iso-structure: EFI system partition is missing Secure Boot key $auth.auth" >&2
+        exit 1
+      }
+    done
+  fi
+fi
 # The entry firmware runs. There is no timeout in this menu, so its default is
 # the only entry that starts unless somebody holds a key down, and a default
 # that names a file which is not there is a machine that shows nothing at all.

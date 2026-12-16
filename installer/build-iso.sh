@@ -59,6 +59,12 @@ if (( ! STAGE_ONLY )); then
     echo 'build-iso: xorriso is required to write the image, and comes from libisoburn' >&2
     exit 1
   fi
+  if [[ ${KIBAOS_SECURE_BOOT:-1} == 1 ]]; then
+    command -v sbctl >/dev/null || {
+      echo 'build-iso: sbctl is required to generate this image Secure Boot key and enrollment files' >&2
+      exit 1
+    }
+  fi
 fi
 
 WORK_ROOT=${KIBAOS_INSTALLER_WORK_ROOT:-/mnt/build/kibaos-work/installer}
@@ -72,6 +78,12 @@ REPO_NAME=${KIBAOS_REPO_NAME:-kibaos-core}
 ALLOW_UNSIGNED=${KIBAOS_ALLOW_UNSIGNED:-0}
 RELEASE_CHANNEL=${KIBAOS_RELEASE_CHANNEL:-development}
 GUI_RELEASE=${KIBAOS_GUI_RELEASE:-0}
+# A per-image Secure Boot key and auto-enrollment set is the default so one
+# medium boots with Secure Boot on firmware in setup mode, installs with the
+# same key, and still boots on firmware without Secure Boot (including the
+# 2011 MacBook Air). KIBAOS_SECURE_BOOT=0 omits the key material for builders
+# without sbctl or for a byte-reproducible build.
+SECURE_BOOT=${KIBAOS_SECURE_BOOT:-1}
 LIVE_WL=${KIBAOS_LIVE_WL:-1}
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date -u -d "${KIBAOS_ARCH_SNAPSHOT//\//-} 00:00:00" +%s)}
 MAX_ISO_BYTES=${KIBAOS_MAX_ISO_BYTES:-4294967296}
@@ -107,6 +119,10 @@ case $RELEASE_CHANNEL in
 esac
 [[ $LIVE_WL == 0 || $LIVE_WL == 1 ]] || {
   echo 'build-iso: KIBAOS_LIVE_WL must be 0 or 1' >&2
+  exit 2
+}
+[[ $SECURE_BOOT == 0 || $SECURE_BOOT == 1 ]] || {
+  echo 'build-iso: KIBAOS_SECURE_BOOT must be 0 or 1' >&2
   exit 2
 }
 [[ $GUI_RELEASE == 0 || $GUI_RELEASE == 1 ]] || {
@@ -154,6 +170,19 @@ fi
   echo 'build-iso: KIBAOS_LIVE_DESKTOP must be 0 or 1' >&2
   exit 2
 }
+
+# The generated key material lives in a private temporary directory only long
+# enough to stage it, and the staged private key is removed from the host work
+# tree once mkarchiso has packed it into the image. The live image intentionally
+# carries the key so the installer can sign the installed boot chain with the
+# same certificate the ISO enrolled; it is not a release signing key.
+SECURE_BOOT_TMP=
+secure_boot_cleanup() {
+  [[ -z ${SECURE_BOOT_TMP:-} ]] || rm -rf -- "$SECURE_BOOT_TMP"
+  rm -f -- "$STAGE/airootfs/etc/kibaos/secure-boot/db.key" \
+    "$BUILD_WORK/x86_64/airootfs/etc/kibaos/secure-boot/db.key"
+}
+trap secure_boot_cleanup EXIT
 
 if [[ -n $ISO_SIGNING_KEY ]]; then
   command -v gpg >/dev/null || { echo 'build-iso: gpg is required for ISO signatures' >&2; exit 1; }
@@ -306,6 +335,10 @@ install -Dm0755 "$ROOT/bin/kibaos-install" "$STAGE/airootfs/usr/local/sbin/kibao
 install -Dm0755 "$ROOT/bin/kibaos-secure-boot-sign" "$STAGE/airootfs/usr/local/sbin/kibaos-secure-boot-sign"
 install -Dm0644 "$ROOT/secure-boot/90-kibaos-secure-boot.hook" \
   "$STAGE/airootfs/usr/local/share/kibaos/90-kibaos-secure-boot.hook"
+# Runs in the airootfs chroot before mkarchiso copies systemd-boot and the
+# kernel out of it. With no key staged (KIBAOS_SECURE_BOOT=0) it is a no-op.
+install -Dm0755 "$ROOT/secure-boot/customize-airootfs.sh" \
+  "$STAGE/airootfs/root/customize_airootfs.sh"
 install -Dm0755 "$ROOT/bin/kibaos-recovery" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery"
 install -Dm0755 "$ROOT/bin/kibaos-hardware-qualify" "$STAGE/airootfs/usr/local/sbin/kibaos-hardware-qualify"
 install -Dm0755 "$ROOT/bin/kibaos-install-failure" "$STAGE/airootfs/usr/local/sbin/kibaos-install-failure"
@@ -647,7 +680,94 @@ check_snapshot_packages() {
 
 check_snapshot_packages
 
+# One image, both firmware worlds. On firmware in setup mode systemd-boot
+# enrolls the generated db/KEK/PK set from /loader/keys/auto together with the
+# Microsoft vendor certificates (so option ROMs and an existing Windows install
+# keep working), then reboots into the signed systemd-boot and kernel. On
+# firmware with Secure Boot off, and on the 2011 MacBook Air which has no
+# Secure Boot, the enrollment files are never read and the same signed binaries
+# boot normally. Firmware already locked to vendor keys cannot start this
+# self-signed boot loader without disabling Secure Boot first; a Microsoft-
+# signed shim is not available in the pinned snapshot.
+stage_secure_boot() {
+  local secure_boot_tmp log
+  secure_boot_tmp=$(mktemp -d "$WORK_ROOT/secure-boot.XXXXXX") || {
+    echo 'build-iso: could not create a private directory for Secure Boot keys' >&2
+    exit 1
+  }
+  SECURE_BOOT_TMP=$secure_boot_tmp
+  chmod 700 "$secure_boot_tmp"
+  install -d -m 0700 "$secure_boot_tmp/keys" "$secure_boot_tmp/auth"
+  cat >"$secure_boot_tmp/sbctl.conf" <<EOF
+---
+keydir: "$secure_boot_tmp/keys"
+guid: "$secure_boot_tmp/GUID"
+files_db: "$secure_boot_tmp/files.json"
+bundles_db: "$secure_boot_tmp/bundles.json"
+landlock: false
+db_additions:
+- microsoft
+EOF
+  log=$secure_boot_tmp/sbctl.log
+  if ! sbctl --config "$secure_boot_tmp/sbctl.conf" create-keys >"$log" 2>&1; then
+    tail -n 10 "$log" >&2
+    echo 'build-iso: sbctl could not create the per-image Secure Boot keys' >&2
+    exit 1
+  fi
+  if ! (cd "$secure_boot_tmp/auth" && \
+      sbctl --config "$secure_boot_tmp/sbctl.conf" enroll-keys --microsoft --export auth \
+      >>"$log" 2>&1); then
+    tail -n 10 "$log" >&2
+    echo 'build-iso: sbctl could not export the Secure Boot enrollment files' >&2
+    exit 1
+  fi
+  local file
+  for file in PK.auth KEK.auth db.auth; do
+    [[ -s $secure_boot_tmp/auth/$file ]] || {
+      echo "build-iso: Secure Boot enrollment file is missing: $file" >&2
+      exit 1
+    }
+  done
+  for file in key pem; do
+    [[ -s $secure_boot_tmp/keys/db/db.$file ]] || {
+      echo "build-iso: generated Secure Boot db.$file is missing" >&2
+      exit 1
+    }
+  done
+  # mkarchiso copies loader.conf and entries into $BUILD_WORK/loader itself
+  # but leaves existing subdirectories alone, and copies that whole directory
+  # into the ISO and the FAT ESP.
+  install -d -m 0755 "$BUILD_WORK/loader/keys/auto"
+  install -m 0644 "$secure_boot_tmp/auth/PK.auth" \
+    "$secure_boot_tmp/auth/KEK.auth" "$secure_boot_tmp/auth/db.auth" \
+    "$BUILD_WORK/loader/keys/auto/"
+  # The live image keeps the key and certificate for the installer. The same
+  # certificate is the one the enrollment files put in the firmware db, so an
+  # installed system signed with it boots under Secure Boot without another
+  # enrollment step.
+  install -d -m 0755 "$STAGE/airootfs/etc/kibaos/secure-boot"
+  install -m 0600 "$secure_boot_tmp/keys/db/db.key" \
+    "$STAGE/airootfs/etc/kibaos/secure-boot/db.key"
+  install -m 0644 "$secure_boot_tmp/keys/db/db.pem" \
+    "$STAGE/airootfs/etc/kibaos/secure-boot/db.pem"
+  touch -h -d "@$SOURCE_DATE_EPOCH" \
+    "$BUILD_WORK/loader/keys/auto/PK.auth" \
+    "$BUILD_WORK/loader/keys/auto/KEK.auth" \
+    "$BUILD_WORK/loader/keys/auto/db.auth" \
+    "$STAGE/airootfs/etc/kibaos/secure-boot/db.key" \
+    "$STAGE/airootfs/etc/kibaos/secure-boot/db.pem"
+  rm -rf -- "$secure_boot_tmp"
+  SECURE_BOOT_TMP=
+}
+if (( SECURE_BOOT )); then
+  stage_secure_boot
+fi
+
 mkarchiso -v -w "$BUILD_WORK" -o "$OUTPUT_DIR" "$STAGE"
+# The signed live image already carries its key for the installer; nothing on
+# the host needs the private half after mkarchiso has packed the squashfs.
+rm -f -- "$STAGE/airootfs/etc/kibaos/secure-boot/db.key" \
+  "$BUILD_WORK/x86_64/airootfs/etc/kibaos/secure-boot/db.key"
 
 iso=$(find "$OUTPUT_DIR" -maxdepth 1 -type f -name "$ISO_NAME-*.iso" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
 [[ -n $iso ]] || { echo 'build-iso: mkarchiso produced no KibaOS ISO' >&2; exit 1; }
@@ -770,6 +890,7 @@ sbom_sha256=$(sha256sum "$sbom" | awk '{print $1}')
   printf 'archiso_version=%s\n' "$(pacman -Q archiso 2>/dev/null || printf unknown)"
   printf 'release_channel=%s\n' "$RELEASE_CHANNEL"
   printf 'gui_release=%s\n' "$GUI_RELEASE"
+  printf 'secure_boot=%s\n' "$SECURE_BOOT"
   if (( GUI_RELEASE )); then
     printf 'gui_manifest_sha256=%s\n' "$(sha256sum "$STAGE/airootfs/etc/kibaos-installer/gui-release-manifest.json" | awk '{print $1}')"
   else

@@ -50,3 +50,9 @@ kmod
 # when wl.ko is linked. Without pahole the Broadcom wl module for the installer
 # fails at the final module link step after compiling the whole driver.
 pahole
+# installer/build-iso.sh generates the per-image Secure Boot key and the
+# enrollment files in /loader/keys/auto with sbctl before mkarchiso runs.
+# sbsigntools is on the image itself for the installer's target signing, and
+# is also useful to a builder checking a finished image.
+sbctl
+sbsigntools

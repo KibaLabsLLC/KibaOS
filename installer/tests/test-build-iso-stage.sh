@@ -89,6 +89,19 @@ if env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
   KIBAOS_REPO_DIR="$TMP/repo" \
   KIBAOS_ALLOW_UNSIGNED=1 \
+  KIBAOS_SECURE_BOOT=2 \
+  KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_invalid_secure_boot" \
+  "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/invalid_secure_boot.out" 2>&1; then
+  echo 'invalid KIBAOS_SECURE_BOOT unexpectedly passed' >&2
+  exit 1
+fi
+grep -Fq 'build-iso: KIBAOS_SECURE_BOOT must be 0 or 1' "$TMP/invalid_secure_boot.out"
+[[ ! -e $TMP/work_invalid_secure_boot ]]
+
+if env \
+  KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
+  KIBAOS_REPO_DIR="$TMP/repo" \
+  KIBAOS_ALLOW_UNSIGNED=1 \
   KIBAOS_GUI_RELEASE=1 \
   KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_gui_development" \
   "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/gui_development.out" 2>&1; then
@@ -293,6 +306,10 @@ done
 # pass while the image lacked the package entirely. A path the installer reads
 # at runtime is a package the image has to carry, and only this test is looking
 # at the image.
+grep -Fxq 'sbsigntools' "$ROOT/installer/archiso/packages.x86_64" || {
+  echo 'test-build-iso-stage: sbsigntools is missing, so Secure Boot installation cannot sign the target boot chain' >&2
+  exit 1
+}
 grep -Fxq 'kbd' "$ROOT/installer/archiso/packages.x86_64" || {
   echo 'test-build-iso-stage: kbd is missing, so no keyboard layout can be chosen' >&2
   exit 1
@@ -496,6 +513,17 @@ for entry in "$entries"/*.conf; do
   }
 done
 grep -Fxq 'editor no' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
+grep -Fxq 'secure-boot-enroll force' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
+grep -Fxq 'secure-boot-enroll-action reboot' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
+[[ -x $TMP/work/profile/airootfs/root/customize_airootfs.sh ]] || {
+  echo 'test-build-iso-stage: the image boot-chain signing hook is not staged' >&2
+  exit 1
+}
+grep -Fq 'sbsign' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
+grep -Fq 'sbverify' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
+grep -Fq 'KIBAOS_SECURE_BOOT_KEY' "$ROOT/installer/bin/kibaos-installer-start"
+grep -Fq 'SECURE_BOOT=${KIBAOS_SECURE_BOOT:-1}' "$ROOT/installer/build-iso.sh"
+grep -Fq 'printf '\''secure_boot=%s\n'\'' "$SECURE_BOOT"' "$ROOT/installer/build-iso.sh"
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-refresh-mirrors ]]
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-install-failure ]]
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-secure-boot-sign ]]
