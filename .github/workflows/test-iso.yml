@@ -290,7 +290,11 @@ jobs:
           set -Eeuo pipefail
           src="$KIBAOS_BUILD_DISK/chromium-bootstrap/src"
           docker pull "$OUT_TREE_TAG"
-          cid=$(docker create "$OUT_TREE_TAG")
+          # The saved layer came from docker import, which records no default
+          # command; create refuses an image with neither CMD nor an argument.
+          # The container is never started, only exported, so the command is
+          # just a placeholder.
+          cid=$(docker create "$OUT_TREE_TAG" /bin/true)
           rm -rf "$src/out/Ash"
           mkdir -p "$src/out"
           docker export "$cid" | tar -C "$src" -xf -
