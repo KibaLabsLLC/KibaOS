@@ -167,9 +167,11 @@ def measure_brand() -> dict[str, tuple[float, float]]:
     measurement by the theme test whenever the artwork is present.
     """
     samples = {
-        # the ribbon mark, and the KibaOS lockup's navy
-        "mark": (0x51, 0x80, 0xDB),
-        "ink": (0x0B, 0x21, 0x68),
+        # the ribbon mark, and the KibaOS lockup's navy, as the shipped
+        # artwork measures them: sample_mark gives (81, 127, 219) and
+        # sample_ink gives (0, 16, 72)
+        "mark": (0x51, 0x7F, 0xDB),
+        "ink": (0x00, 0x10, 0x48),
     }
     try:
         from PIL import Image  # noqa: PLC0415
