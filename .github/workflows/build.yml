@@ -11,9 +11,10 @@ name: "Build KibaOS"
 #                      and is not set on KibaLabsLLC/KibaOS; OTA_SIGNING_KEY
 #                      is the name the repository carries. Either an
 #                      ASCII-armored private key or its base64 encoding; it
-#                      must be the key whose fingerprint is in
-#                      pins/kibaos-release.gpg, and the check at the top of
-#                      the build job tests exactly that in the first minute.
+#                      must be the private half of the key whose fingerprint
+#                      is in pins/kibaos-release.gpg. Leading whitespace, CRLF
+#                      line endings and surrounding quotes are removed before
+#                      import.
 #                      The build container never receives it: a separate step
 #                      signs the finished ISO and the kibaos-core package
 #                      repository.
@@ -112,7 +113,7 @@ jobs:
       # restore without a login to hit.
       BUILDER_REGISTRY: ghcr.io/kibalabsllc/kibaos-builder
       # The release key every artifact is signed with and checked against.
-      RELEASE_FINGERPRINT: BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
+      RELEASE_FINGERPRINT: 048C8D8F72232DA8EB9021826F3ADAA910402491
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -490,29 +491,32 @@ jobs:
             iso_cmd='useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && bash /w/build-kibaos.sh && exec bash /w/installer/build-iso.sh'
           fi
           repo="$KIBAOS_BUILD_DISK/private-repo"
-          if [ ! -d "$repo" ]; then
-            echo "::error::the build produced no package repository at $repo, so there is nothing to install the image from"
-            exit 1
-          fi
+          keyring="$KIBAOS_BUILD_DISK/kibaos-release.gpg"
           # The fingerprint is read from the key itself, never typed: it is the
           # build's own key, made inside the container, and the one every
           # package signature in that repository was made with.
+          #
+          # A container that stopped before the package step left neither the
+          # repository nor this key. The rerun above writes both, and
+          # build-iso.sh finds the key beside the repository on its own, so
+          # they are passed only when they are already here and checked after
+          # the container has finished. Checking before it would fail every
+          # rerun before it started.
           if ! command -v gpg >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -q --no-install-recommends gnupg
           fi
-          keyring="$KIBAOS_BUILD_DISK/kibaos-release.gpg"
-          if [ ! -s "$keyring" ]; then
-            echo "::error::the build left no repository key at $keyring; the image would embed a key nothing signed"
-            exit 1
-          fi
-          # || true, because an unreadable key is the case the message below
-          # is for, and set -e would stop on the pipeline first.
-          fingerprint=$(gpg --batch --with-colons --show-keys "$keyring" 2>/dev/null |
-            awk -F: '$1 == "fpr" {print $10; exit}' || true)
-          if [ -z "$fingerprint" ]; then
-            echo "::error::could not read a fingerprint from $keyring"
-            exit 1
+          repo_env=()
+          if [ -s "$keyring" ]; then
+            # || true, because an unreadable key is the case the message below
+            # is for, and set -e would stop on the pipeline first.
+            fingerprint=$(gpg --batch --with-colons --show-keys "$keyring" 2>/dev/null |
+              awk -F: '$1 == "fpr" {print $10; exit}' || true)
+            if [ -z "$fingerprint" ]; then
+              echo "::error::could not read a fingerprint from $keyring"
+              exit 1
+            fi
+            repo_env=(-e KIBAOS_REPO_KEY=/w/.build/kibaos-release.gpg -e "KIBAOS_REPO_FINGERPRINT=${fingerprint}")
           fi
           # The desktop on this medium is counted twice: once inside the
           # squashfs and once as the package files the squashfs beside it
@@ -536,8 +540,7 @@ jobs:
             -e "KIBAOS_ISO_NAME=kibaos-v${GITHUB_RUN_NUMBER}.iso" \
             -e KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
             -e KIBAOS_REPO_DIR=/w/.build/private-repo \
-            -e KIBAOS_REPO_KEY=/w/.build/kibaos-release.gpg \
-            -e "KIBAOS_REPO_FINGERPRINT=${fingerprint}" \
+            "${repo_env[@]}" \
             -e KIBAOS_MAX_ISO_BYTES=8589934592 \
             "$BUILDER_IMAGE" \
             /bin/bash -c "$iso_cmd"
@@ -552,6 +555,14 @@ jobs:
           code=$(docker inspect -f '{{.State.ExitCode}}' kibaos-iso 2>/dev/null || echo '?')
           if [ "$running" != false ] || [ "$code" != 0 ]; then
             echo "::error::the ISO container did not finish: running=$running exit-code=$code"
+            exit 1
+          fi
+          if [ ! -d "$repo" ]; then
+            echo "::error::the build produced no package repository at $repo, so there is nothing to install the image from"
+            exit 1
+          fi
+          if [ ! -s "$keyring" ]; then
+            echo "::error::the build left no repository key at $keyring; the image would embed a key nothing signed"
             exit 1
           fi
           iso="kibaos-v${GITHUB_RUN_NUMBER}.iso"
@@ -657,6 +668,7 @@ jobs:
           chmod 700 "$keydir"
           printf '%s' "$SIGNING_KEY" >"$keydir/release-key"
           chmod 600 "$keydir/release-key"
+          bash ci/prepare-release-signing-key.sh "$keydir/release-key" "$keydir/import-key"
           trap 'rm -rf "$keydir"' EXIT
           test -d "$KIBAOS_BUILD_DISK/private-repo" || {
             echo "::error::the build produced no package repository at $KIBAOS_BUILD_DISK/private-repo"
@@ -664,7 +676,7 @@ jobs:
           }
           docker run --rm \
             -e GNUPGHOME=/root/kibaos-signing \
-            -e KIBAOS_KEY_FILE=/run/kibaos-key/release-key \
+            -e KIBAOS_KEY_FILE=/run/kibaos-key/import-key \
             -e KIBAOS_KEYRING=/w/pins/kibaos-release.gpg \
             -e KIBAOS_FINGERPRINT="$RELEASE_FINGERPRINT" \
             -v "$PWD:/w" \
@@ -674,10 +686,7 @@ jobs:
             bash -c 'set -Eeuo pipefail
               umask 077
               install -d -m 700 "$GNUPGHOME"
-              case "$(head -c 5 "$KIBAOS_KEY_FILE")" in
-                -----) gpg --batch --import "$KIBAOS_KEY_FILE" ;;
-                *) base64 -d "$KIBAOS_KEY_FILE" | gpg --batch --import ;;
-              esac
+              gpg --batch --import "$KIBAOS_KEY_FILE"
               exec bash /w/ci/sign-release-artifacts.sh \
                 --repo-dir /w/.build/private-repo \
                 --iso /w/dist/*.iso \

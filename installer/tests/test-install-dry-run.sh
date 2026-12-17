@@ -111,7 +111,7 @@ refute grep -Eq '^[[:space:]]*CacheDir[[:space:]]*=' <<<"$local_pacman_conf"
 # release-key install on the default URL, with the disk copy behind it.
 eval "$(sed -n '/^kibaos_mirror_servers() {/,/^}/p' "$ROOT/installer/bin/kibaos-install")"
 DEFAULT_REPO_URL=file:///var/cache/kibaos/repo
-RELEASE_FINGERPRINT=BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
+RELEASE_FINGERPRINT=048C8D8F72232DA8EB9021826F3ADAA910402491
 HOSTED_REPO_URL=https://github.com/KibaLabsLLC/KibaOS/releases/download/kibaos-core
 REPO_URL=$DEFAULT_REPO_URL ALLOW_UNSIGNED=0 expected_fingerprint=$RELEASE_FINGERPRINT
 [[ $(printf '%b' "$(kibaos_mirror_servers)") == "Server = $HOSTED_REPO_URL"$'\n'"Server = $DEFAULT_REPO_URL" ]]

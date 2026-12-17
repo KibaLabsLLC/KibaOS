@@ -47,7 +47,7 @@ sha256sums=(
   'dc641a5820114b11a14491bd0b49e144a2eb5a8989561695a11529bd81498577'  # org.kibaos.Android1.conf
   '2d86c2302948ea1aa67b2f2f430e77660c662c872b5e6dea87f58d472b171039'  # org.kibaos.Android1.service
   'fc4989fd76c8a5c1b1673cd2ecf4131282ef53ef4f24a9e10461e1ebcc52c64a'  # images.json
-  'c75d031002727369daf6ac43ba0d3abdeb96e3b6f91a9fae856a69ec3ac6b4e9'  # release.gpg
+  '66f5da19110ce18e3ef692ce973814e1878c665b05da7db90d39c5e2a6e97d99'  # release.gpg
   'add5bd0656d73c9f620c35d0c2f978f3607f0621f4052b6a4aabfacb5db271a2'  # LICENSE
 )
 

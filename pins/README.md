@@ -62,7 +62,7 @@ fix, and the series was checked against it again before the pin moved.
 that the CI package job builds against, in the archive's `YYYY/MM/DD` form.
 
 `kibaos-release.gpg` is the public half of the release signing key
-(fingerprint `BC390DCF360B2184DBBF008B8B2AB2EFE667CB69`), the same file each
+(fingerprint `048C8D8F72232DA8EB9021826F3ADAA910402491`), the same file each
 release publishes as `kibaos-repository.gpg`. It lets CI and anybody else check
 the hosted repository without a keyring. The private half never enters this
 tree.

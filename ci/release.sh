@@ -50,7 +50,7 @@ REPO_NAME=${KIBAOS_REPO_NAME:-kibaos-core}
 REPO_BASE="https://github.com/${GH_REPO}/releases/download/${REPO_TAG}"
 ISO_NAME=kibaos-1-x86_64.iso
 PUBLIC_KEY=$ROOT/pins/kibaos-release.gpg
-PUBLIC_FINGERPRINT=BC390DCF360B2184DBBF008B8B2AB2EFE667CB69
+PUBLIC_FINGERPRINT=048C8D8F72232DA8EB9021826F3ADAA910402491
 
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 say() { printf 'release: %s\n' "$*"; }

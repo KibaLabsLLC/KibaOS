@@ -234,7 +234,7 @@ drift_in_container() {
   pacman-key --init >/dev/null 2>&1
   pacman-key --populate archlinux >/dev/null 2>&1
   pacman-key --add /src/pins/kibaos-release.gpg >/dev/null 2>&1
-  pacman-key --lsign-key BC390DCF360B2184DBBF008B8B2AB2EFE667CB69 >/dev/null 2>&1
+  pacman-key --lsign-key 048C8D8F72232DA8EB9021826F3ADAA910402491 >/dev/null 2>&1
   printf '\n[kibaos]\nSigLevel = Required\nServer = %s\n' "$HOSTED_REPO" >>/etc/pacman.conf
   pacman -Syu --noconfirm >/dev/null
   mapfile -t pkgs < <(pacman -Slq kibaos)
