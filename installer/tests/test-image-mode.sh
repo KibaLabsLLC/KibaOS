@@ -109,6 +109,17 @@ grep -Fxq 'default 01-kibaos-gui.conf' \
 }
 grep -Fxq 'title   KibaOS installer' \
   "$installer_profile/efiboot/loader/entries/01-kibaos-gui.conf"
+# The help screen looks for the QR matrix beside the installer libraries; a
+# staged image that leaves it out renders the address only and never the code.
+[[ -r $installer_profile/airootfs/usr/local/lib/kibaos/kibaos-qr-help ]] || {
+  echo 'the staged image is missing the help QR matrix' >&2
+  exit 1
+}
+cmp -s "$ROOT/installer/lib/kibaos-qr-help" \
+  "$installer_profile/airootfs/usr/local/lib/kibaos/kibaos-qr-help" || {
+  echo 'the staged help QR matrix differs from the source tree' >&2
+  exit 1
+}
 for entry in gui text speech safe serial none; do
   grep -lq "kibaos.installer=$entry" \
     "$installer_profile"/efiboot/loader/entries/*.conf || {

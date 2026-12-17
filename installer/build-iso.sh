@@ -437,6 +437,9 @@ install -Dm0644 "$ROOT/lib/kibaos-keyboard.sh" "$STAGE/airootfs/usr/local/lib/ki
 install -Dm0644 "$ROOT/lib/kibaos-hardware.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-hardware.sh"
 install -Dm0755 "$ROOT/lib/kibaos-live-wl-guard" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-live-wl-guard"
 install -Dm0644 "$ROOT/lib/kibaos-tui.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-tui.sh"
+# The help screen reads this matrix from beside the libraries. Without it the
+# text installer falls back to printing the address and never draws the code.
+install -Dm0644 "$ROOT/lib/kibaos-qr-help" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-qr-help"
 install -Dm0644 "$ROOT/lib/kibaos-copy.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-copy.sh"
 install -Dm0644 "$ROOT/lib/kibaos-wait.sh" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-wait.sh"
 install -Dm0644 "$ROOT/lib/kibaos-tips" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos-tips"
