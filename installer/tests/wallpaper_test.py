@@ -154,15 +154,22 @@ def test_scoped() -> None:
     with open(THEME, encoding="utf-8") as handle:
         lines = handle.readlines()
 
+    # These are the ChromeOS Flex layer's base sheet rules. Flex paints the
+    # page edge to edge and its choice rows white in every scheme, including
+    # ones with no wallpapers staged; they are not wallpaper additions. What a
+    # wallpaper adds to the sheet - the margins, the row fills under
+    # `.kibaos-grounded` - is still required to be scoped.
+    flex_base = {
+        ".kibaos-sheet {",
+        ".kibaos-sheet,",
+        ".kibaos-sheet list.boxed-list > row,",
+        ".kibaos-sheet row.activatable,",
+    }
+
     for number, line in enumerate(lines, 1):
         if "kibaos-sheet" not in line or line.lstrip().startswith(("*", "/*")):
             continue
-        # The sheet's own rule is the one rule deliberately not scoped under
-        # the class: it is the page's container in every scheme, including
-        # black, high contrast and an image with no wallpapers staged, which
-        # all turn the photograph off. What a wallpaper adds to it - the
-        # margins, the row fills - is still scoped under `.kibaos-grounded`.
-        if line.strip() == ".kibaos-sheet {":
+        if line.strip() in flex_base:
             continue
         check("kibaos-grounded" in line,
               f"theme.css:{number}: a rule for the sheet is not scoped under "
