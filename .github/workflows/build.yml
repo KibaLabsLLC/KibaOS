@@ -41,7 +41,7 @@ on:
         type: boolean
         default: false
       reuse_build_artifact:
-        description: 'Reuse the newest earlier chromiumos-ash-build artifact instead of compiling Lumen again; builds the repository, ISO and checks from it'
+        description: 'Reuse one of the 5 newest earlier chromiumos-ash-build artifacts instead of compiling Lumen again; builds the repository, ISO and checks from it'
         required: false
         type: boolean
         default: false
@@ -329,7 +329,8 @@ jobs:
       # The compile of Lumen is the four hour part of the build. When a build
       # with the same chromiumos-ash package already ran, its chromiumos-ash-build
       # artifact holds the chrome binary and the package that compile made. With
-      # reuse_build_artifact the newest earlier artifact that has both is put
+      # reuse_build_artifact the 5 newest earlier artifacts are checked, and the
+      # newest one that has both is put
       # under the paths build-kibaos.sh looks in, and the package is built
       # without the Lumen checkout or depot_tools: only the other packages, the
       # kibaos-core repository and the ISO are made on this run. The artifact
@@ -357,12 +358,16 @@ jobs:
               python3 -c '
           import json, os, sys
           current = os.environ["GITHUB_RUN_ID"]
+          rows = []
           for a in json.load(sys.stdin).get("artifacts", []):
               run = a.get("workflow_run") or {}
               if a.get("expired") or str(run.get("id")) == current:
                   continue
-              print(a["id"], run.get("id", "?"), run.get("head_sha", "?"),
-                    a["created_at"], a["archive_download_url"], sep="\t")
+              rows.append((a["created_at"], a["id"], run.get("id", "?"),
+                           run.get("head_sha", "?"), a["archive_download_url"]))
+          rows.sort(reverse=True)
+          for created, aid, run, sha, url in rows[:5]:
+              print(aid, run, sha, created, url, sep="\t")
           '
           )
           chosen=
@@ -380,7 +385,7 @@ jobs:
             fi
           done
           if [ -z "$chosen" ]; then
-            echo "::error::no earlier chromiumos-ash-build artifact holds chrome and chromiumos-ash-${pkgver}-${pkgrel}; run one build without reuse first, or clear reuse_build_artifact"
+            echo "::error::none of the 5 newest earlier chromiumos-ash-build artifacts holds chrome and chromiumos-ash-${pkgver}-${pkgrel}; run one build without reuse first, or clear reuse_build_artifact"
             exit 1
           fi
           IFS=$'\t' read -r id run_id head_sha created url <<<"$chosen"
