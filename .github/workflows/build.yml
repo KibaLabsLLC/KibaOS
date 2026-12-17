@@ -378,8 +378,24 @@ jobs:
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
               -H 'Accept: application/vnd.github+json' -o "$work/artifact.zip" "$url" || continue
             unzip -q -o "$work/artifact.zip" -d "$work/unpacked" || continue
-            if [ -f "$work/unpacked/chrome" ] && [ -f "$work/unpacked/chrome_sandbox" ] &&
-               compgen -G "$work/unpacked/${pkgname}.*" >/dev/null; then
+            # upload-artifact keeps the path under the common root, so the zip
+            # holds chromium-bootstrap/src/out/Ash/... and current-package/pkgdest/....
+            chrome_zip=""
+            sandbox_zip=""
+            pkg_zip=""
+            for f in "$work/unpacked/chromium-bootstrap/src/out/Ash/chrome" \
+                     "$work/unpacked/chrome"; do
+              [ -f "$f" ] && chrome_zip="$f" && break
+            done
+            for f in "$work/unpacked/chromium-bootstrap/src/out/Ash/chrome_sandbox" \
+                     "$work/unpacked/chrome_sandbox"; do
+              [ -f "$f" ] && sandbox_zip="$f" && break
+            done
+            for f in "$work/unpacked/current-package/pkgdest/${pkgname}".* \
+                     "$work/unpacked/${pkgname}".*; do
+              [ -f "$f" ] && pkg_zip="$f" && break
+            done
+            if [ -n "$chrome_zip" ] && [ -n "$sandbox_zip" ] && [ -n "$pkg_zip" ]; then
               chosen="$row"
               break
             fi
@@ -390,9 +406,9 @@ jobs:
           fi
           IFS=$'\t' read -r id run_id head_sha created url <<<"$chosen"
           echo "reusing chromiumos-ash-build artifact $id from run $run_id (commit ${head_sha:0:12}, built $created)"
-          install -m 0755 "$work/unpacked/chrome" "$out/chrome"
-          install -m 0755 "$work/unpacked/chrome_sandbox" "$out/chrome_sandbox"
-          cp -f "$work/unpacked/${pkgname}".* "$pkgdest/"
+          install -m 0755 "$chrome_zip" "$out/chrome"
+          install -m 0755 "$sandbox_zip" "$out/chrome_sandbox"
+          cp -f "$pkg_zip" "$pkgdest/"
           rm -rf "$work"
           ls -lh "$out/chrome" "$out/chrome_sandbox" "$pkgdest/${pkgname}".*
       # The build user takes the runner's uid, so what it writes to the cached
