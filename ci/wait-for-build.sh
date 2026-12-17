@@ -96,6 +96,43 @@ done
 printf 'Build container %s: running=%s exit-code=%s\n' \
     "$container" "$running" "$exit_code"
 
+# The step's outputs are written before any verdict below: the workflow reads
+# them from a step that failed too, and a missing output reads as a success in
+# the conditions that use it.
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    {
+        printf 'running=%s\n' "$running"
+        printf 'exit-code=%s\n' "$exit_code"
+    } >>"$GITHUB_OUTPUT"
+fi
+
+# The reason a stopped build gives, from the lines the build wrote. ninja
+# writes "FAILED: <output>" and then the compiler's first diagnostic under
+# it; makepkg writes "==> ERROR: A failure occurred in <function>". Neither
+# is written by a finished build: the patch-series step prints its own
+# "error: patch failed:" for every patch it skips and carries on, and that
+# line is not one of these.
+build_verdict() {
+    awk '
+      /^FAILED: / { failed = $0; next }
+      failed != "" && /:[0-9]+:[0-9]+: (error|fatal error): / {
+        print failed
+        print
+        exit
+      }
+      /^==> ERROR: A failure occurred in/ { print; exit }
+    ' "$1"
+}
+
+# The log position belongs in a temporary directory, not in the checkout, and
+# the way the whole log is read once here belongs beside it.
+verdict_file="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/kibaos-build-verdict.log"
+verdict=''
+if [[ $running == false ]]; then
+    container_logs "$container" >"$verdict_file" 2>&1 || true
+    verdict="$(build_verdict "$verdict_file")"
+fi
+
 # A build that stopped with a code is a failed build, and the code on its own
 # says nothing about where it stopped. An annotation puts it in the run's
 # summary, beside the log lines that came before it.
@@ -109,13 +146,51 @@ if [[ $running == false && $exit_code != 0 && $exit_code != '?' ]]; then
     sleep "${KIBAOS_BUILD_TAIL_PAUSE:-2}"
     printf '\n===== tail of the build log =====\n'
     container_logs --tail 60 "$container"
-    printf '::error::the build container exited with code %s; the failing step is in the log above\n' \
-        "$exit_code"
+    if [[ -z $verdict ]]; then
+        verdict="$(build_verdict "$verdict_file")"
+    fi
+    # The annotation is what a reader of the run sees without the job log, and
+    # an exit code alone sends them into twenty thousand lines to find the one
+    # FAILED line that stopped it.
+    printf '\n===== what stopped the build =====\n'
+    printf '%s\n' "${verdict:-no FAILED: line and no failure in build() in the log}"
+    reason=${verdict:-the reason is not in the log, see the tail above}
+    printf '::error::the build container exited with code %s: %s\n' \
+        "$exit_code" "${reason//$'\n'/ | }"
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+        {
+            printf '### The build container exited with code %s\n\n' "$exit_code"
+            printf '```\n%s\n```\n' \
+                "${verdict:-no FAILED: line and no failure in build() in the log}"
+        } >>"$GITHUB_STEP_SUMMARY"
+    fi
 fi
 
-if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-    {
-        printf 'running=%s\n' "$running"
-        printf 'exit-code=%s\n' "$exit_code"
-    } >>"$GITHUB_OUTPUT"
+# A build that wrote its failure and still exited 0 is a failed build whose
+# status does not describe it. The package build refuses this on its own side
+# (chromiumos-ash/PKGBUILD reads ninja's status, and the resumed build
+# refuses an output no finished build recorded); this is the same refusal for
+# any step in the container that reported success around a failure.
+if [[ $running == false && $exit_code == 0 && -n $verdict ]]; then
+    printf '\n===== a build that reported success wrote this =====\n'
+    printf '%s\n' "$verdict"
+    printf '::error::the build container exited with code 0 but wrote a failure: %s\n' \
+        "${verdict//$'\n'/ | }"
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+        {
+            printf '### The build reported success and wrote a failure\n\n'
+            printf '```\n%s\n```\n' "$verdict"
+        } >>"$GITHUB_STEP_SUMMARY"
+    fi
+    exit 1
+fi
+
+# The window is the time this job has for the compile, and it is shorter than
+# the job on purpose. A build still running when it ends has no artifact to
+# collect, and the steps after this one would fail on a file that was never
+# written; say that here instead.
+if [[ $running == true ]]; then
+    printf '::error::the build container was still running after %s minutes; this job has no artifact from it\n' \
+        "$minutes"
+    exit 1
 fi

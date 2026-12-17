@@ -2,6 +2,8 @@
 
 pkgname=kibaos-power
 pkgver=0.2.0
+# 3: package() added. 2 built an empty metapackage, so the daemon, its unit,
+# its sleep hook and its D-Bus policy were installed on no machine at all.
 pkgrel=3
 pkgdesc="Linux laptop power lifecycle service for KibaOS"
 arch=('any')
@@ -23,23 +25,48 @@ source=(
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
+  # The daemon, at the path kibaos-powerd.service starts it from. It is under
+  # /usr/lib/kibaos rather than /usr/bin because nothing else is meant to run
+  # it, and the unit is the only thing that names a path for it.
   install -Dm755 "${srcdir}/kibaos-powerd" \
     "${pkgdir}/usr/lib/kibaos/kibaos-powerd"
+
+  # The status line the desktop and the hardware report read. This one is a
+  # command the person can run, and ci/vm-smoke.sh asks pacman which package
+  # owns /usr/bin/kibaos-power-status.
   install -Dm755 "${srcdir}/kibaos-power-status" \
     "${pkgdir}/usr/bin/kibaos-power-status"
-  # systemd runs what it finds here around sleep, as root.
-  install -Dm755 "${srcdir}/kibaos-power-sleep" \
-    "${pkgdir}/usr/lib/systemd/system-sleep/kibaos-power-sleep"
+
   install -Dm644 "${srcdir}/kibaos-powerd.service" \
     "${pkgdir}/usr/lib/systemd/system/kibaos-powerd.service"
+
+  # Before and after system sleep. systemd runs every executable in
+  # system-sleep with the word pre or post, which is the argument this script
+  # switches on, so it belongs in that directory and nowhere on PATH.
+  install -Dm755 "${srcdir}/kibaos-power-sleep" \
+    "${pkgdir}/usr/lib/systemd/system-sleep/kibaos-power-sleep"
+
+  # logind's lid policy, which is the setting the daemon reads rather than
+  # owning a second lid handler. Editable by the person at the machine, so it
+  # is in backup= and an upgrade leaves an edited copy alone.
   install -Dm644 "${srcdir}/60-kibaos-laptop.conf" \
     "${pkgdir}/etc/systemd/logind.conf.d/60-kibaos-laptop.conf"
+
+  # The brightness keys. The kernel hands the attribute to root and read only,
+  # so the rule below gives the video group write access, and the desktop runs
+  # as a member of it.
   install -Dm644 "${srcdir}/60-kibaos-backlight.rules" \
     "${pkgdir}/usr/lib/udev/rules.d/60-kibaos-backlight.rules"
+
+  # Who may talk to org.kibaos.Power on the system bus.
   install -Dm644 "${srcdir}/org.kibaos.Power.conf" \
     "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.Power.conf"
+
+  # /run/kibaos and /var/lib/kibaos, which the unit's ReadWritePaths names and
+  # the daemon writes its state into. Neither belongs to another package.
   install -Dm644 "${srcdir}/kibaos-power.tmpfiles" \
     "${pkgdir}/usr/lib/tmpfiles.d/kibaos-power.conf"
+
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

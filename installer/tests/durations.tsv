@@ -5,7 +5,7 @@ test-accessibility.sh	3
 test-answers-fuzz.sh	41
 test-arcade.sh	0
 test-badge.sh	0
-test-build-iso-stage.sh	2
+test-build-iso-stage.sh	6
 test-crash-log.sh	0
 test-die-cause.sh	0
 test-disk-identity.sh	1
@@ -24,11 +24,15 @@ test-gui-runtime.sh	0
 test-gui-theme.sh	1
 test-gui-widgets.sh	0
 test-hardware-qualify-args.sh	0
+test-image-mode.sh	2
+test-mac-boot-media.sh	12
 test-install-dry-run.sh	5
 test-installer-failure.sh	0
 test-iso-signing.sh	12
 test-journal.sh	1
 test-leak-gate.sh	2
+test-live-desktop.sh	8
+test-mac-installed-boot.sh	2
 test-network-diagnostics.sh	0
 test-no-timeouts.sh	3
 test-package-staging.sh	0
@@ -54,4 +58,5 @@ test-tui-wifi.sh	6
 test-voice.sh	0
 test-wallpapers.sh	0
 test-hardware.sh	0
+test-live-scrub.sh	1
 test-live-wl-guard.sh	0

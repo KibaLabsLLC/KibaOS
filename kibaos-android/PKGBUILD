@@ -1,7 +1,10 @@
 # Maintainer: KibaOS Contributors
 
 pkgname=kibaos-android
-pkgver=158.0.8115.0
+pkgver=160.0.8157.0
+# 2: package() added. 1 built an empty metapackage from an install script, two
+# units, a sysusers entry, a tmpfiles entry, a pacman hook, a D-Bus service
+# and the bridge APK, all of which were installed on no machine at all.
 pkgrel=2
 pkgdesc="Android apps for KibaOS: the system service behind Ash's own ARC code"
 arch=('any')
@@ -28,59 +31,92 @@ source=(
   'release.gpg'
   'LICENSE'
 )
+sha256sums=(
+  '708751b7c7426c9b26b1905bc9ddcfccc6f0cad03fd4e823fc84164c8ef4b791'  # kibaos-android
+  '019d485f2971dd87b339d0e46cd94f8fdeade86de7b5271ee316b0ad4079b44c'  # kibaos-android.service
+  '2af628842d42d0eb3b7ef30e3634caca35bb1c3bffa0403b17725c02a87dc068'  # kibaos-android.sysusers
+  'dd21f066115277f6c6002868aad87a1d24ae6fe9d05145f1913d4ec6e4307ef1'  # kibaos-android.tmpfiles
+  '7bb4230e664e3a264c9eff003dc78632764037276dc667b57f3649fc9bcb7f38'  # kibaos-android-loop
+  '23c7a8d9ea41b673bc84f8ee8e138b8f5f88ec93b0fe16f932b6ce74be4754d7'  # kibaos-android-loop.conf
+  '09255a97e8d82ee588e2bd5a1c16db6936a379913092d0fdafbcedf740d78777'  # kibaos-android-patch-waydroid
+  '894368653c46a85d40f305b7c2f076c1f871edbe2bc1b09be462c71c30095d7b'  # kibaos-android-waydroid.hook
+  'ce7f74e7b0096d2d7487c144e06a96d1426761e432a5acc220439ac4e5e34840'  # kibaos-apk-check
+  'cc16cd6e1269e1c61509dd39bc315bccec5650a64b4abe172ce3f328e87e565b'  # kibaos-android-install
+  '66d051fed2119884820655b3cdce54bd77d11f15bf0a43663c0a12ed7ecff8e5'  # kibaos-android-install.desktop
+  'ad7bff2024a5bf844efa8f4ac63c202314962f387da19952211bb01bc666a4ad'  # kibaos-bridge.apk
+  'dc641a5820114b11a14491bd0b49e144a2eb5a8989561695a11529bd81498577'  # org.kibaos.Android1.conf
+  '2d86c2302948ea1aa67b2f2f430e77660c662c872b5e6dea87f58d472b171039'  # org.kibaos.Android1.service
+  'fc4989fd76c8a5c1b1673cd2ecf4131282ef53ef4f24a9e10461e1ebcc52c64a'  # images.json
+  'c75d031002727369daf6ac43ba0d3abdeb96e3b6f91a9fae856a69ec3ac6b4e9'  # release.gpg
+  'add5bd0656d73c9f620c35d0c2f978f3607f0621f4052b6a4aabfacb5db271a2'  # LICENSE
+)
 
 package() {
-  # The service, its loop-device drop-in and the Waydroid patch hook. The
-  # unit starts this exact path, and the hook runs this exact path after an
-  # upgrade of the files it patches.
+  # The service, at the path its unit starts it from, and the three helpers
+  # that run beside it. kibaos-android.service names the first and
+  # kibaos-android-loop.conf the second; kibaos-android-waydroid.hook names
+  # the third, and the fourth is the checker the service itself runs by
+  # /usr/bin/kibaos-apk-check.
   install -Dm755 "${srcdir}/kibaos-android" \
     "${pkgdir}/usr/lib/kibaos-android/kibaos-android"
   install -Dm755 "${srcdir}/kibaos-android-loop" \
     "${pkgdir}/usr/lib/kibaos-android/kibaos-android-loop"
   install -Dm755 "${srcdir}/kibaos-android-patch-waydroid" \
     "${pkgdir}/usr/lib/kibaos-android/kibaos-android-patch-waydroid"
-  # The user-facing tools: one checks an APK before it is offered, the other
-  # installs it, and the desktop entry calls it by name.
   install -Dm755 "${srcdir}/kibaos-apk-check" \
     "${pkgdir}/usr/bin/kibaos-apk-check"
-  install -Dm755 "${srcdir}/kibaos-android-install" \
-    "${pkgdir}/usr/bin/kibaos-android-install"
-  install -Dm644 "${srcdir}/kibaos-android-install.desktop" \
-    "${pkgdir}/usr/share/applications/kibaos-android-install.desktop"
 
+  # The unit, the arc-bridge user, and /run/arc with the props file Android
+  # reads. The unit is a system unit; the sysusers and tmpfiles entries are
+  # read by systemd-sysusers and systemd-tmpfiles at boot.
   install -Dm644 "${srcdir}/kibaos-android.service" \
     "${pkgdir}/usr/lib/systemd/system/kibaos-android.service"
-  # Android 17 mounts its APEX files through loop devices, and the container
-  # only sees the nodes that exist when it starts. The drop-in runs the helper
-  # before the service.
-  install -Dm644 "${srcdir}/kibaos-android-loop.conf" \
-    "${pkgdir}/usr/lib/systemd/system/kibaos-android.service.d/kibaos-android-loop.conf"
-  install -Dm644 "${srcdir}/kibaos-android-waydroid.hook" \
-    "${pkgdir}/usr/share/libalpm/hooks/kibaos-android-waydroid.hook"
   install -Dm644 "${srcdir}/kibaos-android.sysusers" \
     "${pkgdir}/usr/lib/sysusers.d/kibaos-android.conf"
   install -Dm644 "${srcdir}/kibaos-android.tmpfiles" \
     "${pkgdir}/usr/lib/tmpfiles.d/kibaos-android.conf"
 
-  # The name belongs to root on the system bus, and the service is activated by
-  # it; a machine without the file starts Android through nothing at all.
+  # The loop devices, added to waydroid's container unit as a drop-in rather
+  # than as a second unit: the container has to have them before it starts, and
+  # its own unit is the thing that starts it.
+  install -Dm644 "${srcdir}/kibaos-android-loop.conf" \
+    "${pkgdir}/usr/lib/systemd/system/waydroid-container.service.d/kibaos-android-loop.conf"
+
+  # A pacman hook, run after waydroid is installed or upgraded, because the
+  # patch this package applies to waydroid's own Python files does not survive
+  # a package that replaces them.
+  install -Dm644 "${srcdir}/kibaos-android-waydroid.hook" \
+    "${pkgdir}/usr/share/libalpm/hooks/kibaos-android-waydroid.hook"
+
+  # Installing an APK from the file manager: the command its desktop file
+  # starts by name, and that desktop file itself.
+  install -Dm755 "${srcdir}/kibaos-android-install" \
+    "${pkgdir}/usr/bin/kibaos-android-install"
+  install -Dm644 "${srcdir}/kibaos-android-install.desktop" \
+    "${pkgdir}/usr/share/applications/kibaos-android-install.desktop"
+
+  # The bridge APK and the key the image manifest is checked against. Both
+  # paths are named by kibaos-android itself: BRIDGE_APK and RELEASE_KEYRING.
+  install -Dm644 "${srcdir}/kibaos-bridge.apk" \
+    "${pkgdir}/usr/share/kibaos-android/kibaos-bridge.apk"
+  install -Dm644 "${srcdir}/release.gpg" \
+    "${pkgdir}/usr/share/kibaos-android/release.gpg"
+
+  # The image manifest, at the path kibaos-android reads it from: MANIFEST is
+  # /etc/kibaos-android/images.json. The signature beside it is release.gpg
+  # above, which is why it is not in backup=: the manifest and the key that
+  # signs it are one pair, and preserving an old manifest across an upgrade
+  # leaves it checked against a key it was not signed with.
+  install -Dm644 "${srcdir}/images.json" \
+    "${pkgdir}/etc/kibaos-android/images.json"
+
+  # The bus name and its activation file. org.kibaos.Android1.service starts
+  # the unit above, so the name is activatable and the permission is here.
   install -Dm644 "${srcdir}/org.kibaos.Android1.conf" \
     "${pkgdir}/usr/share/dbus-1/system.d/org.kibaos.Android1.conf"
   install -Dm644 "${srcdir}/org.kibaos.Android1.service" \
     "${pkgdir}/usr/share/dbus-1/system-services/org.kibaos.Android1.service"
 
-  # What the service installs from and what it verifies with. Both paths are
-  # written into the daemon, so neither is a place of its own.
-  install -Dm644 "${srcdir}/kibaos-bridge.apk" \
-    "${pkgdir}/usr/share/kibaos-android/kibaos-bridge.apk"
-  install -Dm644 "${srcdir}/release.gpg" \
-    "${pkgdir}/usr/share/kibaos-android/release.gpg"
-  # The image list is read from /etc/kibaos-android/images.json, so a machine
-  # can pin an older one without the package fighting it back on an upgrade.
-  install -Dm644 "${srcdir}/images.json" \
-    "${pkgdir}/etc/kibaos-android/images.json"
-
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

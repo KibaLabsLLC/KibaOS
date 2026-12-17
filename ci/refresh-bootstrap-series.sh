@@ -1,5 +1,9 @@
 #!/bin/bash
-# Refresh a warm pinned Chromium checkout to the current KibaOS patch series.
+# Refresh a warm pinned Lumen checkout to the current KibaOS patch series.
+#
+# A patch that no longer applies is skipped only when patches/STATUS records it
+# as carried or obsolete, and the run fails on one that has no decision, so this
+# cannot quietly refresh a tree to a series it does not match.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,14 +93,42 @@ git -C "${VERIFY_DIR}" checkout --detach "${REVISION}" >/dev/null
 # stopping the refresh, and the files it owns are left out of the set below:
 # in the reference worktree they still hold the tree's own content, and
 # copying that over the checkout would undo whatever the tree already says.
+#
+# A skip is only allowed when patches/STATUS says the pinned tree already
+# carries the change or the file it edits is gone. A patch that has stopped
+# applying with no decision recorded is the drift ci/verify-patch-series.sh
+# fails on, and this exits on it before it copies anything over the tree.
+declare -A status_of=()
+status_file="${REPO_ROOT}/patches/STATUS"
+if [[ -r "${status_file}" ]]; then
+  while IFS=$'\t' read -r state name evidence; do
+    [[ -z "${state}" || "${state}" == \#* ]] && continue
+    case "${state}" in
+      carried|obsolete) status_of["${name}"]="${state}" ;;
+      *)
+        echo "Unknown status '${state}' in ${status_file}" >&2
+        exit 2
+        ;;
+    esac
+  done <"${status_file}"
+fi
+
 : >"${APPLIED_PATHS_FILE}"
 skipped=0
+drift=0
+drift_patches=()
 while IFS= read -r patch_name; do
   [[ -z "${patch_name}" || "${patch_name}" == \#* ]] && continue
   if ! git -C "${VERIFY_DIR}" apply --check --whitespace=error-all \
       "${REPO_ROOT}/patches/${patch_name}"; then
-    echo "  skipping ${patch_name}: it does not apply to ${REVISION:0:12}" >&2
-    skipped=$((skipped + 1))
+    if [[ -n "${status_of[${patch_name}]:-}" ]]; then
+      echo "  ${patch_name} is ${status_of[${patch_name}]}; it owns no file to refresh" >&2
+      skipped=$((skipped + 1))
+      continue
+    fi
+    echo "  ${patch_name} does not apply to ${REVISION:0:12} and patches/STATUS says nothing about it" >&2
+    drift_patches+=("${patch_name}")
+    drift=$((drift + 1))
     continue
   fi
   echo "  applying ${patch_name}"
@@ -107,7 +139,13 @@ while IFS= read -r patch_name; do
 done < "${REPO_ROOT}/patches/SERIES"
 sort -u -o "${APPLIED_PATHS_FILE}" "${APPLIED_PATHS_FILE}"
 if (( skipped > 0 )); then
-  echo "  ${skipped} patch(es) skipped; their files keep the tree's content" >&2
+  echo "  ${skipped} patch(es) recorded as carried or obsolete; their files keep the tree's content" >&2
+fi
+if (( drift > 0 )); then
+  echo "Patch(es) that no longer apply and have no decision in ${status_file}:" >&2
+  printf '  %s\n' "${drift_patches[@]}" >&2
+  echo "Refusing to refresh a tree to a series that is not decided." >&2
+  exit 1
 fi
 
 if [[ "${check_only}" == 1 ]]; then

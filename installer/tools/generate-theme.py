@@ -174,7 +174,10 @@ def measure_brand() -> dict[str, tuple[float, float]]:
     # same ramps as the one that wrote the tokens rather than a palette close
     # to them that fails the hue check on a different ink blue.
     samples = {
-        # the ribbon mark, and the KibaOS lockup's navy
+        # the ribbon mark, and the KibaOS lockup's navy, as the shipped
+        # artwork measures them: sample_mark gives (81, 127, 219) and
+        # sample_ink gives (0, 16, 72)
+
         "mark": (0x51, 0x7F, 0xDB),
         "ink": (0x00, 0x10, 0x48),
     }

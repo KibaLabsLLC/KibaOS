@@ -7,6 +7,12 @@
 # argument list here, rather than teaching each front end to read the command
 # line, keeps one reader for one file.
 #
+# One of those requests is not an installer. `desktop` asks for the KibaOS
+# desktop itself, so somebody can try the medium before installing it; that is a
+# user session of its own and kibaos-live-desktop.service starts it. This
+# answers that request here - the vocabulary stays in one file - and starts
+# nothing, because an installer is the one thing the entry did not ask for.
+#
 # It replaces the getty on tty1, so there is no session and no terminal of its
 # own to pass on. Everything it starts is a program that draws on the console
 # itself.
@@ -102,6 +108,19 @@ case $request in
     # choice an answer like any other, so the installed system talks after the
     # reboot instead of falling silent the moment the live medium is gone.
     KIBAOS_ACCESS_SCREEN_READER=yes "$START" --text "${COMMON[@]}"
+    ;;
+  desktop)
+    # The menu asked for the desktop, not an installer: the KibaDE desktop the
+    # installer would put on a disk, running from this medium so somebody can
+    # try it first. That is a session of its own - a user session with a
+    # compositor, on this console - and kibaos-live-desktop.service starts it,
+    # which is also why that unit and this one are ordered out of each other's
+    # way by their conditions. An installer started here would be the one thing
+    # the entry did not ask for, so this answers the request and starts
+    # nothing.
+    say 'This entry starts the KibaOS desktop, on this same console'
+    say 'Run kibaos-installer-start to install KibaOS from here'
+    exit 0
     ;;
   none)
     # The recovery console. Somebody chose it to run commands, and an

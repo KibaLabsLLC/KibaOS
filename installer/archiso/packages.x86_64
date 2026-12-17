@@ -8,6 +8,13 @@
 base
 linux
 linux-firmware
+
+# The Wi-Fi in the 2011 MacBook Air, which is the machine this image has to
+# install from Wi-Fi alone. That card is a BCM43224 and its driver, brcmsmac,
+# reads brcm/bcm43xx-0.fw and brcm/bcm43xx_hdr-0.fw; linux-firmware pulls
+# this package in today, and it is named because the same split made the Marvell
+# files optional and an image that loses these cannot install that Mac at all.
+linux-firmware-broadcom
 amd-ucode
 intel-ucode
 mkinitcpio
@@ -58,6 +65,11 @@ mtools
 cryptsetup
 util-linux
 gptfdisk
+
+# Signing the installed systemd-boot and kernels for Secure Boot. The engine
+# refuses to continue a Secure Boot install when sbsign or sbverify is absent,
+# and these are needed on the live medium itself, not only in the target.
+sbsigntools
 
 # The network, which the installer needs to fetch anything.
 networkmanager

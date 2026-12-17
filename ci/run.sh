@@ -10,6 +10,7 @@
 #   ci/run.sh gates           leak and docs gates
 #   ci/run.sh installer [I/N] the installer suite, or shard I of N
 #   ci/run.sh fixtures        ci/tests and the component tests
+#   ci/run.sh tests           ci/tests only, which is what the push gate runs
 #   ci/run.sh packages        build, check and install the Arch packages in a clean
 #                             Arch container (docker or podman)
 #   ci/run.sh fast            lint and gates, which is what the pre-push hook runs
@@ -94,7 +95,11 @@ job_lint() {
   endgroup
 
   group 'python syntax'
-  git ls-files -z -- '*.py' | python3 -B -c '
+  # A machine with no working python3 (a store alias that is not Python, say)
+  # skips this loudly: the shell syntax above has already run, and a skip that
+  # names what is missing is not the same as a pass.
+  if python3 -B -c 'import sys' >/dev/null 2>&1; then
+    git ls-files -z -- '*.py' | python3 -B -c '
 import sys
 paths = [p for p in sys.stdin.read().split("\0") if p]
 for path in paths:
@@ -102,6 +107,9 @@ for path in paths:
         compile(handle.read(), path, "exec")
 print(f"{len(paths)} python files compile")
 '
+  else
+    echo 'SKIP python syntax (no working python3 on this machine)'
+  fi
   endgroup
 
   group 'patch series manifest'
@@ -153,6 +161,13 @@ job_fixtures() {
   bash chromiumos-ash/test-local-account-flags.sh
   bash chromiumos-ash/test-google-api-config.sh
   endgroup
+}
+
+# ci/tests alone. The push gate runs these and nothing else here: the component
+# suites above need a python-dbus, a virtual machine and a compositor, and this
+# job is the one that can run next to the source gate on every push.
+job_tests() {
+  group 'ci/tests'; ci/tests/run.sh; endgroup
 }
 
 # Whether a change could affect the Arch packages, for the workflow to decide
@@ -431,6 +446,7 @@ case $job in
   gates) job_gates ;;
   installer) job_installer "$@" ;;
   fixtures) job_fixtures ;;
+  tests) job_tests ;;
   packages) job_packages ;;
   fast) job_fast ;;
   changes) job_changes "$@" ;;

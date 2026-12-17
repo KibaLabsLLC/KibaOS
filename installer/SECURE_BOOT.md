@@ -10,10 +10,36 @@ firmware. If neither path is available, the installer explains what is
 missing before the erase gate instead of leaving an installation that cannot
 boot.
 
-The installer image itself may be unsigned during development. Some firmware
-will require setup mode or a trusted removable-media path to boot it. ISO
-signing is separate from signing the installed boot chain.
+## One image, with or without Secure Boot
 
-Keep signing keys offline, protected, and out of repositories, images, logs,
-and diagnostic exports. Read the release notice for the exact certificate and
-verification instructions used by a particular image.
+`installer/build-iso.sh` builds a Secure Boot capable medium by default. For
+each build it generates a throwaway KibaOS certificate and key, signs the
+image's systemd-boot and kernel with it, and places a signed enrollment set in
+`/loader/keys/auto` on the EFI system partition:
+
+- **Firmware in setup mode:** systemd-boot enrolls the KibaOS `db`, `KEK` and
+  `PK` together with the Microsoft vendor certificates (Windows and option
+  ROMs), then reboots into the signed loader and kernel. The live installer
+  signs the installed systemd-boot and kernels with the same certificate, so
+  the installed system boots with Secure Boot enabled.
+- **Firmware with Secure Boot off, or a Mac with no Secure Boot:** the
+  enrollment files are never used and the signed loader and kernel boot
+  normally. The installed boot chain is signed too, which changes nothing on
+  firmware that does not verify signatures.
+- **Firmware already locked to vendor Secure Boot keys:** a self-signed
+  systemd-boot is not trusted by firmware and the pinned Arch snapshot has no
+  Microsoft-signed shim, so Secure Boot must be disabled in firmware setup to
+  boot this medium. The installed system then boots with Secure Boot disabled.
+
+`KIBAOS_SECURE_BOOT=0` builds the image without this key material, for a
+builder without `sbctl` or for a reproducible build. A build with signing
+support requires `sbctl` on the builder and `sbsigntools` on the image.
+
+The per-image Secure Boot key is generated at build time and is not sourced
+from the repository. Because one ISO must enroll its own certificate and also
+sign the installed system after that enrollment, the private half is carried
+inside that ISO's live filesystem (root-only, mode 0600) and copied to
+`/etc/kernel` on the installed target only when Secure Boot signing is active.
+It is not the offline release signing key. Release signing keys stay offline,
+protected, and out of repositories, images, logs, and diagnostic exports; an
+ISO GPG signature is separate from signing the boot chain.

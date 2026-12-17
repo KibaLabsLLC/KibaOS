@@ -1,0 +1,81 @@
+The version clamp cannot deduce one type
+
+`lumen/wayland/lde_wayland_server.cc` clamps every advertised protocol
+version with `std::min`. In this Wayland `wl_resource_get_version` returns
+`int` and every `kXxxVersion` constant is `uint32_t`, so the call cannot
+deduce `_Tp` and the compile stops at line 162:
+
+  ../../third_party/libc++/src/include/__algorithm/min.h:35: note:
+  candidate template ignored: deduced conflicting types for parameter '_Tp'
+  ('int' vs 'uint32_t')
+
+The explicit template argument makes both arguments `uint32_t` — every one of the
+seven sites is a version clamp, so the conversion is exact for the values involved
+and a compiler that returns `uint32_t` still matches (run 49321689957).
+diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
+index c4fb6e6..11a2058 100644
+--- a/lumen/wayland/lde_wayland_server.cc
++++ b/lumen/wayland/lde_wayland_server.cc
+@@ -155,7 +155,7 @@ Surface* SurfaceOf(wl_resource* resource) {
+ }
+ 
+ uint32_t ClampVersion(wl_resource* resource, uint32_t max_version) {
+-  return std::min(wl_resource_get_version(resource), max_version);
++  return std::min<uint32_t>(wl_resource_get_version(resource), max_version);
+ }
+ 
+ // wl_region. LDE does not clip to regions, so the requests only exist to keep
+@@ -374,7 +374,7 @@ const struct wl_output_interface kOutputImpl = {
+ void BindOutput(wl_client* client, void* data, uint32_t version, uint32_t id) {
+   auto* server = static_cast<Server*>(data);
+   wl_resource* resource = wl_resource_create(
+-      client, &wl_output_interface, std::min(version, kOutputVersion), id);
++      client, &wl_output_interface, std::min<uint32_t>(version, kOutputVersion), id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+     return;
+@@ -462,7 +462,7 @@ const struct wl_seat_interface kSeatImpl = {
+ 
+ void BindSeat(wl_client* client, void*, uint32_t version, uint32_t id) {
+   wl_resource* resource = wl_resource_create(
+-      client, &wl_seat_interface, std::min(version, kSeatVersion), id);
++      client, &wl_seat_interface, std::min<uint32_t>(version, kSeatVersion), id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+     return;
+@@ -696,7 +696,7 @@ const struct xdg_wm_base_interface kWmBaseImpl = {
+ 
+ void BindWmBase(wl_client* client, void*, uint32_t version, uint32_t id) {
+   wl_resource* resource = wl_resource_create(
+-      client, &xdg_wm_base_interface, std::min(version, kXdgShellVersion), id);
++      client, &xdg_wm_base_interface, std::min<uint32_t>(version, kXdgShellVersion), id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+     return;
+@@ -710,7 +710,7 @@ void BindCompositor(wl_client* client,
+                     uint32_t id) {
+   auto* server = static_cast<Server*>(data);
+   wl_resource* resource = wl_resource_create(
+-      client, &wl_compositor_interface, std::min(version, kCompositorVersion),
++      client, &wl_compositor_interface, std::min<uint32_t>(version, kCompositorVersion),
+       id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+@@ -725,7 +725,7 @@ void BindSubcompositor(wl_client* client,
+                        uint32_t id) {
+   wl_resource* resource = wl_resource_create(
+       client, &wl_subcompositor_interface,
+-      std::min(version, kSubcompositorVersion), id);
++      std::min<uint32_t>(version, kSubcompositorVersion), id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+     return;
+@@ -830,7 +830,7 @@ void LdeWaylandServer::Server::CreateSurface(wl_client* client,
+   surface->id = next_surface_id_++;
+ 
+   wl_resource* resource = wl_resource_create(
+-      client, &wl_surface_interface, std::min(version, kCompositorVersion), id);
++      client, &wl_surface_interface, std::min<uint32_t>(version, kCompositorVersion), id);
+   if (!resource) {
+     wl_client_post_no_memory(client);
+     return;

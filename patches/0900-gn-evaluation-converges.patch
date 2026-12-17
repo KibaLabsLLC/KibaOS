@@ -31,24 +31,6 @@ index 4f3945de..9a454d4c 100644
      "model_execution/on_device_model_names.h",
      "model_execution/on_device_prefs.cc",
      "model_execution/on_device_prefs.h",
-diff --git a/content/browser/resources/indexed_db/BUILD.gn b/content/browser/resources/indexed_db/BUILD.gn
-index e2208fe3..c2be2450 100644
---- a/content/browser/resources/indexed_db/BUILD.gn
-+++ b/content/browser/resources/indexed_db/BUILD.gn
-@@ -55,6 +55,13 @@ build_webui("build") {
-   ]
- 
-   mojo_files_deps = [
-+    "//components/services/storage/privileged/mojom:mojom_webui_ts__generator",
-+    "//components/services/storage/public/mojom/buckets:buckets_ts__generator",
-+    "//content/browser/indexed_db:internals_mojo_bindings_ts__generator",
-+    "//services/network/public/mojom:mojom_schemeful_site_ts__generator",
-+    "//third_party/blink/public/mojom/quota:quota_ts__generator",
-+    "//third_party/blink/public/mojom/storage_key:storage_key_ts__generator",
-+    "//third_party/blink/public/mojom/tokens:tokens_ts__generator",
-   ]
- 
-   grit_output_dir = "$root_gen_dir/content"
 diff --git a/net/BUILD.gn b/net/BUILD.gn
 index a4a2ea21..99369be0 100644
 --- a/net/BUILD.gn

@@ -1,3 +1,12 @@
 #!/usr/bin/env bash
 # Start KibaOS inside the current graphical session.
-exec /usr/bin/chrome "$@"
+#
+# This is the application entry that kibaos-shell.desktop starts from a desktop
+# that is already running, so it is the launcher and not a session wrapper:
+# starting another compositor inside a session is a second compositor on one
+# seat. /usr/bin/chromiumos-ash is installed by chromiumos-ash and assembles
+# the flags; /usr/lib/chromiumos-ash/chrome is the binary underneath it.
+#
+# This was changed to /usr/bin/chrome once, which no package installs, so the
+# entry started nothing and said so nowhere.
+exec /usr/bin/chromiumos-ash "$@"

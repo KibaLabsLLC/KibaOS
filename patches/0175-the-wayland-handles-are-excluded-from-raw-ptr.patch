@@ -1,0 +1,90 @@
+The Wayland handles are not raw_ptr<T> candidates
+
+`lumen/wayland/lde_wayland_server.cc` holds eleven pointer members the Clang
+raw_ptr plugin refuses as errors, and the object file never compiles (run
+49406567327, the last failure before `LINK ./chrome`):
+
+  lde_wayland_server.cc:102:15: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:121:11: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:123:16: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:124:16: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:125:15: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:126:16: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:127:29: error: [chromium-containers] Use raw_ptr<T> instead of T* in the container template argument.
+  lde_wayland_server.cc:140:11: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:142:16: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:146:11: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+  lde_wayland_server.cc:148:16: error: [chromium-rawptr] Use raw_ptr<T> instead of a raw pointer.
+
+They are the libwayland handles this server only passes through (`wl_display*`,
+`wl_resource*`, and the `std::vector<wl_resource*>` that keeps a surface's frame
+callbacks) and the non-owning back-pointers among its own structs (`Server*`,
+`XdgSurface*`, `XdgToplevel*`). The libwayland objects are allocated outside
+PartitionAlloc, and the structs are cleared by the Wayland request handlers that
+destroy them. `RAW_PTR_EXCLUSION` is the plugin's documented exclusion for such
+fields (`base/memory/raw_ptr.md`): it annotates the declaration with
+`raw_ptr_exclusion`, which is what `isRawPtrExclusionAnnotated` reads, and it is
+not stripped by the plugin in an `is_official_build = false` build like this one
+(`base/memory/raw_ptr_exclusion.h`). Every type and every use of these members
+stays a plain pointer; the annotation is the whole change.
+diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
+index 0a8d388..c985b50 100644
+--- a/lumen/wayland/lde_wayland_server.cc
++++ b/lumen/wayland/lde_wayland_server.cc
+@@ -21,6 +21,7 @@
+ #include "base/functional/bind.h"
+ #include "base/location.h"
+ #include "base/logging.h"
++#include "base/memory/raw_ptr_exclusion.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/time.h"
+@@ -99,7 +100,7 @@ class LdeWaylandServer::Server {
+   void PostClosed(uint32_t surface_id);
+ 
+  private:
+-  wl_display* display_ = nullptr;
++  RAW_PTR_EXCLUSION wl_display* display_ = nullptr;
+   std::string socket_name_;
+   gfx::Size output_size_;
+   uint32_t next_surface_id_ = 1;
+@@ -118,13 +119,13 @@ using Server = LdeWaylandServer::Server;
+ // A client surface. Owned by Server::surfaces_ and destroyed when the client
+ // destroys its wl_surface.
+ struct Surface {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t id = 0;
+-  wl_resource* resource = nullptr;
+-  wl_resource* pending_buffer = nullptr;
+-  XdgSurface* xdg_surface = nullptr;
+-  XdgToplevel* xdg_toplevel = nullptr;
+-  std::vector<wl_resource*> callbacks;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* pending_buffer = nullptr;
++  RAW_PTR_EXCLUSION XdgSurface* xdg_surface = nullptr;
++  RAW_PTR_EXCLUSION XdgToplevel* xdg_toplevel = nullptr;
++  RAW_PTR_EXCLUSION std::vector<wl_resource*> callbacks;
+ 
+   // A committed picture, copied at attach time so no buffer resource is kept
+   // alive between requests.
+@@ -137,15 +138,15 @@ struct Surface {
+ // The xdg_surface object. It only remembers the surface id, so it stays valid
+ // when the client destroys the wl_surface first.
+ struct XdgSurface {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t surface_id = 0;
+-  wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+ };
+ 
+ struct XdgToplevel {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t surface_id = 0;
+-  wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+ };
+ 
+ namespace {

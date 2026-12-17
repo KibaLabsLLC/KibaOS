@@ -7,12 +7,21 @@ _mbpfan_ver=2.4.0
 pkgdesc="Hardware support for KibaOS: Wi-Fi tuning, Surface laptops and Intel Macs"
 arch=('x86_64')
 url="https://github.com/KibaLabsLLC/KibaOS"
-license=('BSD-3-Clause' 'GPL-3.0-only')
-depends=('glibc' 'iw' 'mkinitcpio' 'systemd' 'tzdata')
+# The KibaOS files are BSD-3-Clause. mbpfan's COPYING is the GPL version 3,
+# and its source headers say "either version 3 of the License, or (at your
+# option) any later version", so the licence is -or-later.
+license=('BSD-3-Clause' 'GPL-3.0-or-later')
+# build() runs mbpfan's own Makefile, which compiles C with gcc and links it with
+# make. Nothing in the container the package job runs on implies them: the image is
+# base-devel here, but makepkg -s in a clean chroot installs what the recipe
+# names and nothing else, so a build without these stops at "make: command not
+# found" rather than at anything to do with this package.
 makedepends=('gcc' 'make')
+depends=('glibc' 'iw' 'mkinitcpio' 'systemd' 'tzdata')
 provides=('mbpfan')
 conflicts=('mbpfan')
 backup=('etc/mkinitcpio.conf.d/90-kibaos-hardware.conf'
+        'etc/NetworkManager/conf.d/90-kibaos-wifi.conf'
         'etc/mbpfan.conf')
 source=(
   "mbpfan-${_mbpfan_ver}.tar.gz::https://github.com/linux-on-mac/mbpfan/archive/refs/tags/v${_mbpfan_ver}.tar.gz"
@@ -20,6 +29,7 @@ source=(
   'kibaos-hardware-initcpio.conf'
   'kibaos-mbpfan.service'
   'test-hardware-initramfs.sh'
+  'test-package-contents.sh'
   '90-kibaos-wifi.conf'
   'kibaos-wifi-country'
   'kibaos-wifi-country.service'
@@ -28,43 +38,62 @@ source=(
   'test-wifi-country.sh'
   'LICENSE'
 )
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 build() {
   cd "${srcdir}/mbpfan-${_mbpfan_ver}"
+  # mbpfan is C with no build system of its own beyond this Makefile, which
+  # links bin/mbpfan and the test binary from the same objects.
   make
 }
 
+# Without this function the package is empty: makepkg makes an empty
+# metapackage when a recipe has no package() at all, and every file below was
+# then missing from every installed system while this recipe looked complete.
 package() {
-  cd "${srcdir}/mbpfan-${_mbpfan_ver}"
-  # This package provides mbpfan, so it is installed under the name the
-  # service starts and the configuration under the path backup= names.
-  install -Dm755 bin/mbpfan "${pkgdir}/usr/bin/mbpfan"
-  install -Dm644 mbpfan.conf "${pkgdir}/etc/mbpfan.conf"
+  local src="${srcdir}/mbpfan-${_mbpfan_ver}"
 
-  # The country a Wi-Fi card may transmit in, from the machine's time zone.
-  # The udev rule starts it when a card appears, the dispatcher checks it
-  # again once a connection is up, and both name this path.
+  # The fan daemon, at the path its unit starts: kibaos-mbpfan.service runs
+  # /usr/bin/mbpfan, and upstream's own unit runs /usr/sbin/mbpfan, which is
+  # the same file through Arch's /usr/sbin symlink. The unit here names the
+  # path, so the binary goes to the path it names.
+  install -Dm755 "${src}/bin/mbpfan" "${pkgdir}/usr/bin/mbpfan"
+  install -Dm644 "${src}/mbpfan.conf" "${pkgdir}/etc/mbpfan.conf"
+  # mbpfan refuses to start unless /sys/devices/platform/coretemp.0 exists
+  # (src/mbpfan.c check_requirements), which is what this module to load is
+  # for. It is upstream's own file, with the one word in it.
+  install -Dm644 "${src}/mbpfan.depend.conf" \
+    "${pkgdir}/usr/lib/modules-load.d/mbpfan.depend.conf"
+  install -Dm644 "${src}/COPYING" "${pkgdir}/usr/share/licenses/${pkgname}/COPYING"
+  install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+  # The fan unit, whose ConditionPathExists is Apple's System Management
+  # Controller, so it starts on an Intel Mac and nowhere else.
+  install -Dm644 "${srcdir}/kibaos-mbpfan.service" \
+    "${pkgdir}/usr/lib/systemd/system/kibaos-mbpfan.service"
+
+  # The keyboard at the disk unlock prompt: the drop-in mkinitcpio reads, and
+  # the rules it sources from /usr/lib/initcpio, which is where the drop-in
+  # looks so that a package update rebuilds the initramfs.
+  install -Dm644 "${srcdir}/90-kibaos-hardware.conf" \
+    "${pkgdir}/etc/mkinitcpio.conf.d/90-kibaos-hardware.conf"
+  install -Dm644 "${srcdir}/kibaos-hardware-initcpio.conf" \
+    "${pkgdir}/usr/lib/initcpio/kibaos-hardware.conf"
+
+  # Wi-Fi power saving off, which is a NetworkManager setting and not a
+  # modprobe one.
+  install -Dm644 "${srcdir}/90-kibaos-wifi.conf" \
+    "${pkgdir}/etc/NetworkManager/conf.d/90-kibaos-wifi.conf"
+
+  # The Wi-Fi country, from the time zone: the script, the unit that runs it
+  # when a card appears, the NetworkManager hook that runs it after a
+  # connection, and the udev rule that starts the unit.
   install -Dm755 "${srcdir}/kibaos-wifi-country" \
     "${pkgdir}/usr/lib/kibaos/kibaos-wifi-country"
   install -Dm644 "${srcdir}/kibaos-wifi-country.service" \
     "${pkgdir}/usr/lib/systemd/system/kibaos-wifi-country.service"
+  install -Dm755 "${srcdir}/90-kibaos-wifi-country.dispatcher" \
+    "${pkgdir}/etc/NetworkManager/dispatcher.d/90-kibaos-wifi-country.dispatcher"
   install -Dm644 "${srcdir}/90-kibaos-wifi-country.rules" \
     "${pkgdir}/usr/lib/udev/rules.d/90-kibaos-wifi-country.rules"
-  install -Dm755 "${srcdir}/90-kibaos-wifi-country.dispatcher" \
-    "${pkgdir}/etc/NetworkManager/dispatcher.d/90-kibaos-wifi-country"
-
-  install -Dm644 "${srcdir}/kibaos-mbpfan.service" \
-    "${pkgdir}/usr/lib/systemd/system/kibaos-mbpfan.service"
-
-  # The built-in keyboard at the disk unlock prompt. The rules live under
-  # /usr/lib/initcpio so installing this package rebuilds the initramfs, and
-  # the drop-in is what reads them from there.
-  install -Dm644 "${srcdir}/kibaos-hardware-initcpio.conf" \
-    "${pkgdir}/usr/lib/initcpio/kibaos-hardware.conf"
-  install -Dm644 "${srcdir}/90-kibaos-hardware.conf" \
-    "${pkgdir}/etc/mkinitcpio.conf.d/90-kibaos-hardware.conf"
-
-  install -Dm644 "${srcdir}/LICENSE" \
-    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

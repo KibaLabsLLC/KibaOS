@@ -1,0 +1,43 @@
+/* Let the person at this live desktop start the installer.
+ *
+ * The live desktop is a user session with no login behind it: no greetd, no PAM,
+ * and so no logind session either. polkit builds its view of a caller from the
+ * logind session the caller is in, and a process in no session is neither
+ * `subject.local` nor `subject.active`. A rule written the way the power rule is
+ * written - local, and in the wheel group - would therefore never match here,
+ * and the Install KibaOS entry would fail every time on the one medium it exists
+ * for.
+ *
+ * So this rule asks for two things and no more:
+ *
+ * `subject.isInGroup("wheel")`. On this medium that is one account, the live
+ * account the session runs as, made by /etc/sysusers.d/kibaos-live.conf. There
+ * is no password anywhere on the live image, so there is no weaker check to
+ * offer and no stronger one to ask for: whoever is at the keyboard is the only
+ * person who could be.
+ *
+ * One action, on one unit: starting kibaos-live-installer.service, which runs
+ * kibaos-installer-start on the console the desktop gives up. The unit name is
+ * the whole of the permission - this rule cannot start anything else, cannot
+ * stop anything, and cannot enable or disable a unit, because any other `verb`
+ * on any other `unit` falls through to NOT_HANDLED below.
+ *
+ * Reboot and power off are not listed: kibaos-system-helper's power rule
+ * already covers them for the wheel group, and a second copy here would be a
+ * second answer to the same question.
+ */
+polkit.addRule(function (action, subject) {
+    if (action.id != "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (!subject.isInGroup("wheel")) {
+        return polkit.Result.NOT_HANDLED;
+    }
+
+    var verb = action.lookup("verb");
+    var unit = action.lookup("unit");
+    if (verb == "start" && unit == "kibaos-live-installer.service") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

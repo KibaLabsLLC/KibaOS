@@ -3,9 +3,9 @@ new file mode 100644
 --- /dev/null
 +++ b/chrome/VERSION
 @@ -0,0 +1,4 @@
-+MAJOR=158
++MAJOR=160
 +MINOR=0
-+BUILD=8115
++BUILD=8157
 +PATCH=0
 diff --git a/chrome/app/theme/chromium/BRANDING b/chrome/app/theme/chromium/BRANDING
 new file mode 100644

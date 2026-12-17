@@ -221,6 +221,54 @@ def test_an_empty_directory_is_not_a_crash() -> None:
           "a missing session directory did not produce an empty list")
 
 
+def test_kibaos_leads_whatever_its_file_is_called() -> None:
+    """The package installs the Wayland entry under a short name.
+
+    `chromiumos-ash-wayland.desktop` is the source file's name and
+    `chromiumos-ash.desktop` is the name it is installed under, and a machine
+    carries one of them. Matching only the source name, which is what this
+    did, left the machine's own desktop behind anything that sorts earlier on
+    the one screen that decides what it starts.
+    """
+    fixture = Fixture({"chromiumos-ash.desktop": KIBAOS,
+                       "aaa-fallback.desktop": WESTON})
+    try:
+        found = [session.ident for session in S.sessions()]
+        check(found == ["chromiumos-ash.desktop", "aaa-fallback.desktop"],
+              f"the installed name of the KibaOS session does not lead: {found}")
+    finally:
+        fixture.close()
+
+
+def test_a_wrapper_that_is_not_installed_is_not_run() -> None:
+    """A missing supervisor used to be a sign in that could not start.
+
+    The wrapper is put in front of the session command, so a wrapper that is
+    not on the machine makes the whole command unexecutable: greetd answers
+    the sign in request before it knows that, and the screen comes back with
+    nothing said. A desktop without supervision is worse than a desktop, and
+    far better than a sign in that cannot happen.
+    """
+    saved = os.environ.get("KIBAOS_GREETER_WRAPPER")
+    absent = "/nowhere/at/all/kibaos-session-supervisor"
+    os.environ["KIBAOS_GREETER_WRAPPER"] = absent
+    try:
+        check(S.wrapped(["/usr/bin/weston"]) == ["/usr/bin/weston"],
+              "a wrapper that is not installed was still put in front")
+        check(S.missing_supervisor() == absent,
+              "a missing supervisor was not reported at all")
+    finally:
+        if saved is None:
+            os.environ.pop("KIBAOS_GREETER_WRAPPER", None)
+        else:
+            os.environ["KIBAOS_GREETER_WRAPPER"] = saved
+    # A wrapper a caller names is used as named: that is how the tests above
+    # and any machine with its own supervisor say so.
+    check(S.wrapped(["/usr/bin/weston"], "/nowhere/supervisor") ==
+          ["/nowhere/supervisor", "/usr/bin/weston"],
+          "a wrapper named by the caller was ignored")
+
+
 def test_every_session_goes_through_the_supervisor() -> None:
     """Not only the KibaOS one.
 

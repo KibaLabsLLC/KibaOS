@@ -11,13 +11,15 @@ trap 'rm -rf "$TMP"' EXIT
 
 fail() { echo "live wl guard test: $*" >&2; exit 1; }
 
-# A modprobe that writes down what it was asked, and has wl or not.
+# A modprobe that writes down what it was asked, and has wl and brcmsmac or not.
 cat >"$TMP/modprobe" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CALLS"
-if [[ $* == '-q wl' ]]; then
-  [[ ${HAVE_WL:-1} == 1 ]]
-fi
+case $* in
+  '-q wl') [[ ${HAVE_WL:-1} == 1 ]] ;;
+  '-q --ignore-install brcmsmac') [[ ${HAVE_BRCMSCMAC:-1} == 1 ]] ;;
+  *) true ;;
+esac
 STUB
 chmod +x "$TMP/modprobe"
 
@@ -30,6 +32,7 @@ machine() {
 machine mac 43a0      # BCM4360, a 2013 to 2015 MacBook Pro
 machine macbook43 4331  # BCM4331, the open b43 claims it and has no firmware
 machine brcmfmac 43ba # BCM43602, a 2016 MacBook Pro: the open driver works
+machine air41 4353    # BCM43224, the Wi-Fi in the 2011 MacBook Air
 mkdir -p "$TMP/plain/sys/bus/pci/devices"
 
 guard() {
@@ -54,6 +57,26 @@ out=$(guard brcmfmac bcma)
 
 out=$(guard plain ssb)
 [[ $out == '--ignore-install ssb' ]] || fail "a machine without Broadcom Wi-Fi lost ssb, got: $out"
+
+# The one chip two open drivers claim. b43 asking for it is answered with
+# brcmsmac, because Arch carries no b43 firmware, and b43 winning the race
+# leaves the machine with no Wi-Fi at all.
+out=$(guard air41 b43)
+[[ $out == '-q --ignore-install brcmsmac' ]] || fail "a BCM43224 should get brcmsmac instead of b43, got: $out"
+
+# brcmsmac's own load, and its dependency, are left alone: the redirect is on
+# b43 only, so the hook that loads brcmsmac does not ask for brcmsmac again.
+out=$(guard air41 brcmsmac)
+[[ $out == '--ignore-install brcmsmac' ]] || fail "brcmsmac asking for itself was redirected, got: $out"
+out=$(guard air41 bcma)
+[[ $out == '--ignore-install bcma' ]] || fail "brcmsmac's dependency was redirected, got: $out"
+
+# An image built without brcmsmac: b43 is what is left, and it is asked for.
+ENVS=(env HAVE_BRCMSCMAC=0)
+out=$(guard air41 b43)
+[[ $out == $'-q --ignore-install brcmsmac\n--ignore-install b43' ]] ||
+  fail "with no brcmsmac on the image, b43 did not load, got: $out"
+ENVS=(env)
 
 # An image built without wl: the open driver, which is better than nothing.
 ENVS=(env HAVE_WL=0)
@@ -85,4 +108,20 @@ lib_ids=$(KIBAOS_HW_ROOT=$TMP/plain bash -c '. "$1"; printf "%s\n" "${KIBAOS_HW_
 grep -Fq 'RUN+="/usr/bin/modprobe wl"' "$RULE" ||
   fail "the udev rule does not load wl by name with modprobe, which a blacklist does not stop"
 
-echo 'live wl guard test: PASS (BCM4360 and BCM4331 get wl, BCM43602 and others keep the open drivers, no wl falls back, options pass)'
+# The 2011 MacBook Air's chip is not on that list. wl is not its driver, and
+# installing it would switch the open driver off for it.
+if grep -Fxq 4353 <<<"$lib_ids"; then
+  fail 'BCM43224, the Wi-Fi in the 2011 MacBook Air, is on the wl list'
+fi
+
+# The other half of the decision: the chips where b43 is answered with
+# brcmsmac, in the library the guard reads, so the two cannot drift apart.
+grep -Fq 'KIBAOS_HW_BRCMSCMAC_DEVICES' "$GUARD" ||
+  fail 'the guard does not use the list of chips brcmsmac is loaded for'
+brcmsmac_ids=$(KIBAOS_HW_ROOT=$TMP/plain bash -c \
+  '. "$1"; printf "%s\n" "${KIBAOS_HW_BRCMSCMAC_DEVICES[@]}"' _ "$ROOT/lib/kibaos-hardware.sh")
+grep -Fxq 4353 <<<"$brcmsmac_ids" ||
+  fail "BCM43224 is missing from the chips brcmsmac is loaded for: ${brcmsmac_ids//$'\n'/ }"
+grep -Fxq 4353 <<<"$rule_ids" && fail 'BCM43224 is named in the live wl rule as well'
+
+echo 'live wl guard test: PASS (BCM4360 and BCM4331 get wl, BCM43224 gets brcmsmac instead of b43, BCM43602 and others keep the open drivers, no wl or no brcmsmac falls back, options pass)'

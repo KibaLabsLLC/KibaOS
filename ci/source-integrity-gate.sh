@@ -72,6 +72,33 @@ done
 bad_tracked=$(git -C "${REPO_ROOT}" ls-files | grep -E -n -- '(^|/)(__pycache__/|.*\\.py[co]$|.*\\.(iso|pkg\\.tar\\.|log|core|dump)$)' || true)
 [[ -z ${bad_tracked} ]] || fail "generated/build output is tracked:\n${bad_tracked}"
 
+# The Chromium pin files were removed, so a recipe that still reads one is a
+# recipe that expands an empty string into pkgver or into a source URL, and the
+# package it builds is named with nothing in the version field. Comments are
+# stripped first: saying the pins are gone is not reading one.
+for package in "${packages[@]}"; do
+  if sed 's/#.*//' "${REPO_ROOT}/${package}/PKGBUILD" |
+      grep -Eq 'pins/chromium\.(sha|version|provenance)'; then
+    fail "${package}/PKGBUILD reads a removed pin file (pins/chromium.*)"
+  fi
+done
+
+# backup= makes pacman keep a file the package installs across an upgrade, and
+# it names the installed path relative to the package root. A leading slash is a
+# path pacman never matches, and a path nothing installs is a file the copy
+# protects that does not exist: both leave the edited file to be overwritten
+# silently, which is the failure backup= exists to prevent.
+for package in "${packages[@]}"; do
+  while IFS= read -r path; do
+    [[ -n ${path} ]] || continue
+    [[ ${path} != /* ]] || fail "${package}/PKGBUILD backup= names a path with a leading slash: ${path}"
+    grep -Fq -- "\${pkgdir}/${path}" "${REPO_ROOT}/${package}/PKGBUILD" ||
+      fail "${package}/PKGBUILD backup= names ${path} and package() does not install it"
+  done < <(cd "${REPO_ROOT}/${package}" && bash -c '
+    . ./PKGBUILD
+    for name in "${backup[@]}"; do printf "%s\n" "$name"; done' 2>/dev/null || true)
+done
+
 git -C "${REPO_ROOT}" diff --check || fail 'whitespace errors are present'
 [[ -x ${REPO_ROOT}/installer/build-iso.sh ]] || fail 'installer/build-iso.sh is not executable'
 [[ -x ${REPO_ROOT}/ci/public-release-leak-gate.sh ]] || fail 'public leak gate is not executable'

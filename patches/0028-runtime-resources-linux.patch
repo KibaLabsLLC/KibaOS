@@ -1,27 +1,3 @@
-diff --git a/ash/webui/settings/public/constants/gen_routes.py b/ash/webui/settings/public/constants/gen_routes.py
-index 28cdfc667b..195a181e35 100755
---- a/ash/webui/settings/public/constants/gen_routes.py
-+++ b/ash/webui/settings/public/constants/gen_routes.py
-@@ -18,17 +18,8 @@ import sys
- 
- # Path of the <chromium>/src directory.
- CHROMIUM_SRC_PATH = pathlib.Path(__file__).parents[5].resolve(strict=True)
--
--# CoG workspaces have a .citc directory in the parent of the repository root,
--# and the repository root itself is named 'chromium' instead of 'src'.
--is_cog = (CHROMIUM_SRC_PATH.parent / '.citc').is_dir()
--if CHROMIUM_SRC_PATH.name != 'src' and not (
--  is_cog and CHROMIUM_SRC_PATH.name == 'chromium'
--):
--  raise AssertionError(
--    f'CHROMIUM_SRC_PATH "{CHROMIUM_SRC_PATH}" should end in "src" (or '
--    f'"chromium" in CoG).'
--  )
-+# KibaOS compatibility: validation builds may bind the Chromium source root at
-+# a path whose basename is not "src".
- 
- # Insert chromium mojom path to beginning to make sure we prefer this one.
- # https://crbug.com/1422422
 diff --git a/ui/base/l10n/localized_strings.cc b/ui/base/l10n/localized_strings.cc
 index 79e4ec6294..9d96c75c79 100644
 --- a/ui/base/l10n/localized_strings.cc

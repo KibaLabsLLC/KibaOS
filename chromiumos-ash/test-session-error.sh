@@ -86,6 +86,7 @@ cat >"${stubs}/weston" <<'EOF'
 #!/usr/bin/env bash
 {
   printf 'software=%s\n' "${KIBAOS_SOFTWARE_RENDERING:-unset}"
+  printf 'verbose=%s\n' "${KIBAOS_SESSION_VERBOSE:-unset}"
   printf 'arg=%s\n' "$@"
 } >"${KIBAOS_TEST_WESTON_LOG:?}"
 EOF
@@ -98,7 +99,17 @@ cat >"${stubs}/logger" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${KIBAOS_TEST_LOGGER_LOG:?}"
 EOF
-chmod 0755 "${stubs}/weston" "${stubs}/dbus-run-session" "${stubs}/logger"
+# The session refuses to start without Xwayland on PATH, and it is a runtime
+# dependency of the package rather than a build-host tool (makepkg runs
+# --nodeps here, so the builder has no xorg-xwayland). Weston is stubbed and
+# never gets to dependency-check its Xwayland module; the name only has to
+# exist for the session's own probe.
+cat >"${stubs}/Xwayland" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod 0755 "${stubs}/weston" "${stubs}/dbus-run-session" "${stubs}/logger" \
+  "${stubs}/Xwayland"
 
 mkdir -p "${workdir}/dri-none" "${workdir}/dri-gpu"
 : >"${workdir}/dri-none/card0"
@@ -130,6 +141,7 @@ run_session() {
     KIBAOS_TEST_SESSION_ERROR="${workdir}/child-error" \
     KIBAOS_TEST_WESTON_LOG="${workdir}/weston.log" \
     KIBAOS_TEST_LOGGER_LOG="${workdir}/logger.log" \
+    KIBAOS_CMDLINE_FILE="${workdir}/cmdline" \
     XDG_RUNTIME_DIR="${workdir}/runtime" \
     XDG_STATE_HOME="${workdir}/state" \
     PATH="${stubs}:${PATH}" \
@@ -276,6 +288,157 @@ grep -Fxq 'arg=--ozone-platform=wayland' "${lt}/output"
 grep -Fxq 'arg=--enable-wayland-server' "${lt}/output"
 if grep -Fxq 'arg=--disable-gpu-compositing' "${lt}/output"; then
   echo 'the launcher asked for software compositing on a machine with a GPU' >&2
+  exit 1
+fi
+
+# --- the reason survives the login screen coming back ------------------------
+#
+# The screen after a failed sign in is the same screen as before it, which is
+# the failure this section is about: greetd starts the greeter again as soon
+# as the session command exits, so a message painted on the VT lasts about a
+# second. The note and the session log are the two places that do not.
+printf 'previous line of the desktop\n' >"${workdir}/desktop.log"
+set +e
+KIBAOS_ERROR_STATE_DIR="${workdir}/state" \
+  KIBAOS_ERROR_TTY="${workdir}/tty" \
+  KIBAOS_SESSION_FAILURE_FILE="${workdir}/note" \
+  KIBAOS_SESSION_LOG="${workdir}/session.log" \
+  KIBAOS_SESSION_OUTPUT_LOG="${workdir}/desktop.log" \
+  "${error_script}" compositor-failed 'status=134' \
+  >"${workdir}/note-stdout" 2>"${workdir}/note-stderr"
+status=$?
+set -e
+[[ "${status}" == 79 ]]
+[[ -f "${workdir}/note" ]] || {
+  echo 'no note was written for the login screen' >&2; exit 1; }
+grep -Fq 'reason=The compositor exited before a usable desktop appeared.' \
+  "${workdir}/note"
+grep -Fq 'detail=status=134' "${workdir}/note"
+grep -Fq 'kind=compositor-failed' "${workdir}/note"
+grep -Fq 'text=previous line of the desktop' "${workdir}/note"
+grep -Fq "log=${workdir}/session.log" "${workdir}/note"
+grep -Fq "output_log=${workdir}/desktop.log" "${workdir}/note"
+grep -Eq '^epoch=[0-9]+$' "${workdir}/note"
+grep -Eq '^boot=' "${workdir}/note"
+[[ "$(stat -c %a "${workdir}/note")" == 644 ]] || {
+  echo 'the note is not readable by the greeter user' >&2; exit 1; }
+# The same reason, in the account that survives a reboot, with the last lines
+# of the desktop's own log under it.
+grep -Fq '=== KibaOS session failed ' "${workdir}/session.log"
+grep -Fq 'kind=compositor-failed' "${workdir}/session.log"
+grep -Fq 'previous line of the desktop' "${workdir}/session.log"
+# A note is one boot's worth: the login screen ignores one from another boot.
+boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
+grep -Fxq "boot=${boot_id}" "${workdir}/note"
+
+# A refused note is not a reason to take the screen away. The note directory
+# is writable by every account, so an account may fill it, and the report in
+# the session's own directory still has to be written when it is.
+set +e
+KIBAOS_ERROR_STATE_DIR="${workdir}/state" \
+  KIBAOS_ERROR_TTY="${workdir}/tty" \
+  KIBAOS_SESSION_FAILURE_FILE="${workdir}/tty/note" \
+  KIBAOS_SESSION_LOG="${workdir}/tty/session.log" \
+  "${error_script}" missing-dri 'unit-test-blocked' \
+  >"${workdir}/blocked-stdout" 2>"${workdir}/blocked-stderr"
+status=$?
+set -e
+[[ "${status}" == 78 ]]
+grep -Fq 'kind=missing-dri' "${workdir}/state/session-error.txt"
+
+# --- the mode a boot asked for --------------------------------------------
+#
+# One reader for one file, the way the installer reads kibaos.installer= from
+# it. kibaos.session=safe is the one that has to work on a machine whose
+# desktop will not start: software rendering, and a log that says why.
+: >"${workdir}/cmdline"
+run_session "${workdir}/dri-gpu"
+grep -Fxq 'software=0' "${workdir}/weston.log"
+grep -Fxq 'verbose=0' "${workdir}/weston.log"
+[[ ! -e "${workdir}/logger.log" ]]
+
+printf 'quiet splash kibaos.session=safe\n' >"${workdir}/cmdline"
+run_session "${workdir}/dri-gpu"
+[[ "${session_status}" == 0 ]]
+grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'verbose=1' "${workdir}/weston.log"
+grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
+grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
+
+# Verbose without safe keeps the GPU: a desktop that starts and then
+# misbehaves is not a machine to take the GPU away from.
+printf 'kibaos.session=verbose\n' >"${workdir}/cmdline"
+run_session "${workdir}/dri-gpu"
+[[ "${session_status}" == 0 ]]
+grep -Fxq 'software=0' "${workdir}/weston.log"
+grep -Fxq 'verbose=1' "${workdir}/weston.log"
+grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
+
+# The kernel takes the last occurrence of a repeated parameter, and a person
+# editing the boot entry is the one who repeats it.
+printf 'kibaos.session=verbose kibaos.session=safe\n' >"${workdir}/cmdline"
+run_session "${workdir}/dri-gpu"
+grep -Fxq 'software=1' "${workdir}/weston.log"
+
+# A typo must never be the reason a machine has no desktop.
+printf 'kibaos.session=load\n' >"${workdir}/cmdline"
+run_session "${workdir}/dri-gpu"
+[[ "${session_status}" == 0 ]]
+grep -Fxq 'software=0' "${workdir}/weston.log"
+grep -Fxq 'verbose=0' "${workdir}/weston.log"
+grep -Fq 'unknown kibaos.session=load' "${workdir}/session-stderr"
+: >"${workdir}/cmdline"
+
+# --- the desktop is asked to be louder ------------------------------------
+#
+# The mode reaches the desktop as arguments, because that is how the launcher
+# already takes extra flags. Checked against the real child, with a stub
+# desktop that records what it was given.
+cat >"${workdir}/arg-recorder" <<'EOF'
+#!/usr/bin/env bash
+{
+  printf 'arg=%s\n' "$@"
+} >"${KIBAOS_TEST_ARGS:?}"
+EOF
+chmod 0755 "${workdir}/arg-recorder"
+set +e
+KIBAOS_SESSION_VERBOSE=1 \
+  KIBAOS_SESSION_ON_EXIT=exit \
+  KIBAOS_CHROME_COMMAND="${workdir}/arg-recorder" \
+  KIBAOS_SESSION_ERROR="${workdir}/nonexistent-error-handler" \
+  KIBAOS_REMOVABLE_AUTOMOUNT=0 \
+  KIBAOS_EXO_SOCKET=wayland-quiet \
+  KIBAOS_TEST_ARGS="${workdir}/args" \
+  XDG_RUNTIME_DIR="${workdir}/runtime" \
+  XDG_STATE_HOME="${workdir}/state" \
+  "${session_script%/*}/chromiumos-ash-session-child.sh" quiet-run \
+  >"${workdir}/quiet-stdout" 2>"${workdir}/quiet-stderr"
+status=$?
+set -e
+[[ "${status}" == 0 ]]
+grep -Fxq 'arg=--v=2' "${workdir}/args"
+
+# A machine that asked for nothing is not made louder, and its desktop is
+# given no arguments it did not ask for.
+rm -f "${workdir}/args"
+set +e
+KIBAOS_SESSION_ON_EXIT=exit \
+  KIBAOS_CHROME_COMMAND="${workdir}/arg-recorder" \
+  KIBAOS_SESSION_ERROR="${workdir}/nonexistent-error-handler" \
+  KIBAOS_REMOVABLE_AUTOMOUNT=0 \
+  KIBAOS_EXO_SOCKET=wayland-quiet \
+  KIBAOS_TEST_ARGS="${workdir}/args" \
+  XDG_RUNTIME_DIR="${workdir}/runtime" \
+  XDG_STATE_HOME="${workdir}/state" \
+  "${session_script%/*}/chromiumos-ash-session-child.sh" quiet-run \
+  >"${workdir}/quiet-stdout" 2>"${workdir}/quiet-stderr"
+status=$?
+set -e
+[[ "${status}" == 0 ]]
+[[ -f "${workdir}/args" ]] || {
+  echo 'the desktop was not started at all' >&2; exit 1; }
+if grep -Fq 'arg=--v=2' "${workdir}/args"; then
+  echo 'a desktop that asked for nothing was made louder' >&2
   exit 1
 fi
 

@@ -1,7 +1,17 @@
 # Maintainer: KibaOS Contributors
 
 pkgname=kibaos
-pkgver=158.0.8115.0
+# The Chromium milestone this desktop is built against, which is the Lumen
+# tree's own //VERSION (160.0.8157.0) and not a pin in this repository: the
+# pins/chromium.* files are gone and nothing here reads them. It has to equal
+# chromiumos-ash/PKGBUILD's pkgver, because this metapackage requires that
+# package at this version and nothing else; ci/tests/pkgbuild-version-test.sh
+# fails when the two disagree, and also when a Lumen tree on the machine
+# carries a different //VERSION.
+pkgver=160.0.8157.0
+# 2: package() added. 1 built an empty metapackage, so the desktop launcher,
+# the session command and the audio and hardware report tools were installed
+# on no machine at all.
 pkgrel=2
 pkgdesc="ChromiumOS-style desktop environment for Arch Linux"
 arch=('any')
@@ -48,22 +58,38 @@ source=(
     'kibaos-shell.desktop'
     'LICENSE'
 )
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
-  # The launchers, under the names the desktop entries and the greeter use.
-  # `kibaos` is the command, and the session and shell entries are what a
-  # display manager starts, so all three have to be here.
+  # The launcher, which ci/vm-smoke.sh asks pacman about by this path, and the
+  # session command it execs. Both are names a person types, so both are on
+  # PATH.
   install -Dm755 "${srcdir}/kibaos" "${pkgdir}/usr/bin/kibaos"
   install -Dm755 "${srcdir}/kibaos-session" "${pkgdir}/usr/bin/kibaos-session"
+
+  # A second entry point: the shell on top of a session that is already
+  # running. Its desktop file starts it by this path.
   install -Dm755 "${srcdir}/kibaos-shell" "${pkgdir}/usr/bin/kibaos-shell"
+
+  # The two tools. kibaos-hardware-report writes the bring-up archive and
+  # kibaos-audio drives PipeWire; each names itself without a path in its own
+  # usage text, and both run as the person using the machine.
   install -Dm755 "${srcdir}/kibaos-hardware-report" \
     "${pkgdir}/usr/bin/kibaos-hardware-report"
   install -Dm755 "${srcdir}/kibaos-audio" "${pkgdir}/usr/bin/kibaos-audio"
+
+  # The session entry. tuigreet lists /usr/share/wayland-sessions, which is
+  # where kibaos-login points it, and this is the entry that starts the full
+  # KibaOS desktop the way chromiumos-ash.desktop starts the browser.
   install -Dm644 "${srcdir}/kibaos.desktop" \
-    "${pkgdir}/usr/share/applications/kibaos.desktop"
+    "${pkgdir}/usr/share/wayland-sessions/kibaos.desktop"
+
+  # The second entry point is an application in that session and not a
+  # session: NoDisplay=true keeps it out of a menu list while the desktop can
+  # still start it.
   install -Dm644 "${srcdir}/kibaos-shell.desktop" \
     "${pkgdir}/usr/share/applications/kibaos-shell.desktop"
+
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

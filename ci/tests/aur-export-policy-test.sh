@@ -10,6 +10,14 @@ digest=$(printf '0%.0s' {1..64})
 ash=$(printf 'a%.0s' {1..64})
 fail() { echo "aur-export-policy: $*" >&2; exit 1; }
 
+# ci/export-aur-bundles.sh rewrites the kibaosfs recipe with python3. A machine
+# without a working one (a store alias that is not Python, say) says so here
+# instead of reporting the export as broken.
+if ! python3 -B -c 'import sys' >/dev/null 2>&1; then
+  echo 'aur-export-policy: SKIP (no working python3, which the exporter uses)'
+  exit 0
+fi
+
 KIBAOS_AUR_OUTPUT="$TMP/aur" KIBAOS_AUR_REF=v9.9.9 \
   KIBAOS_AUR_SOURCE_SHA256="$digest" KIBAOS_AUR_CHROMIUM_SHA256="$ash" \
   "$ROOT/ci/export-aur-bundles.sh" >"$TMP/export.out"

@@ -59,10 +59,15 @@ ci/public-release-leak-gate.sh
 KIBAOS_VERIFY_CHROMIUMOS_ASH=0 ci/arch-package-smoke.sh
 ~~~
 
-verify-patch-series.sh checks that the pinned Chromium source and patches/SERIES
-describe the same tree. A patch that no longer applies is reported and skipped
-so one stale repair does not stop the check. The package smoke scripts check
-PKGBUILD, .SRCINFO, dependencies, and package contents.
+`verify-patch-series.sh` checks that the pinned Lumen source and
+`patches/SERIES` describe the same tree. Every patch applies, or
+`patches/STATUS` records it as carried (the tree already has the change) or
+obsolete (the file it edits is gone), with the evidence that was checked. A
+patch that no longer applies without a decision fails the check and is named,
+so a stale series cannot go green by dropping patches.
+`diagnose-patch-drift.sh` is the same check without the scratch worktree and
+prints the worklist. The package smoke scripts check PKGBUILD, .SRCINFO,
+dependencies, and package contents.
 
 ## Installer and ISO checks
 

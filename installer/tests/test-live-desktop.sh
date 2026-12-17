@@ -1,0 +1,422 @@
+#!/usr/bin/env bash
+# The live desktop entry: the desktop with no login, and the installer from it.
+#
+# The medium grows a third way to boot. `gui` and `text` start an installer;
+# `desktop` starts the KibaDE desktop from this medium so somebody can try it,
+# and the desktop carries an entry that starts the same installer. None of that
+# may turn into a login screen, a black screen, or a disk that was written
+# without being asked.
+#
+# Everything here runs against fakes: no seatd, no systemd, no live account and
+# no GPU. What a real boot has to prove is named at the end of the file.
+set -Eeuo pipefail
+
+ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+AIROOTFS=$ROOT/installer/archiso/airootfs
+AUTOSTART=$AIROOTFS/usr/local/sbin/kibaos-installer-autostart
+LIVE=$AIROOTFS/usr/local/sbin/kibaos-live-desktop
+LAUNCH=$AIROOTFS/usr/local/bin/kibaos-installer-launch
+DESKTOP_FILE=$AIROOTFS/usr/share/applications/kibaos-installer.desktop
+RULE=$AIROOTFS/etc/polkit-1/rules.d/49-kibaos-live-installer.rules
+SYSUSERS=$AIROOTFS/etc/sysusers.d/kibaos-live.conf
+TMPFILES=$AIROOTFS/etc/tmpfiles.d/kibaos-live.conf
+UNIT=$AIROOTFS/etc/systemd/system/kibaos-live-desktop.service
+INSTALLER_UNIT=$AIROOTFS/etc/systemd/system/kibaos-live-installer.service
+AUTOSTART_UNIT=$AIROOTFS/etc/systemd/system/kibaos-installer-autostart.service
+PROBE=$ROOT/installer/lib/kibaos-probe.sh
+BASH_BIN=$(command -v bash)
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+fail() { echo "live desktop test: $*" >&2; exit 1; }
+
+# Fail if a file matches, with a sentence rather than a line number. `! grep`
+# under `set -e` is a comment and cannot fail, which is why the repository
+# has assert.sh; this file only needs the negative half.
+refute() { # pattern, file, message
+  if grep -Eiq -- "$1" "$2"; then
+    printf 'live desktop test: %s: %s\n' "$3" "${2##*/}" >&2
+    exit 1
+  fi
+}
+
+install -d -m 0755 "$TMP/bin" "$TMP/bin-no-weston"
+
+# A fake machine in the shape kibaos-probe.sh already reads.
+machine() { # name, available memory in kB, driver
+  local name=$1 kib=$2 driver=$3
+  install -d -m 0755 "$TMP/$name/dri" "$TMP/$name/sys/renderD128/device"
+  : >"$TMP/$name/dri/renderD128"
+  printf 'DRIVER=%s\n' "$driver" >"$TMP/$name/sys/renderD128/device/uevent"
+  printf 'MemTotal: %s kB\nMemAvailable: %s kB\n' "$kib" "$kib" \
+    >"$TMP/$name/meminfo"
+}
+machine roomy 8000000 i915   # 7.6 GB: the desktop has somewhere to run
+machine tight 1500000 i915   # 1.4 GB: below the probe's own graphical floor
+
+# The fakes the live path runs. Each writes down what it was asked to do, in a
+# directory the test owns, because half of these assertions are about a program
+# that must not have run at all.
+cat >"$TMP/start" <<STUB
+#!$BASH_BIN
+printf '%s\n' "\$*" >>"$TMP/start.calls"
+printf 'reader=%s\n' "\${KIBAOS_ACCESS_SCREEN_READER:-}" >>"$TMP/start.calls"
+STUB
+cat >"$TMP/session" <<STUB
+#!$BASH_BIN
+printf 'ran\n' >>"$TMP/session.calls"
+printf 'user=%s\n' "\${USER:-}" >>"$TMP/session.calls"
+printf 'home=%s\n' "\${HOME:-}" >>"$TMP/session.calls"
+printf 'runtime=%s\n' "\${XDG_RUNTIME_DIR:-}" >>"$TMP/session.calls"
+printf 'session-type=%s\n' "\${XDG_SESSION_TYPE:-}" >>"$TMP/session.calls"
+STUB
+cat >"$TMP/setpriv" <<STUB
+#!$BASH_BIN
+printf '%s\n' "\$*" >>"$TMP/setpriv.calls"
+while (( \$# )); do
+  [[ \$1 != -- ]] || { shift; break; }
+  shift
+done
+exec "\$@"
+STUB
+cat >"$TMP/shell" <<STUB
+#!$BASH_BIN
+printf 'shell\n' >>"$TMP/shell.calls"
+STUB
+cat >"$TMP/systemctl" <<STUB
+#!$BASH_BIN
+printf '%s\n' "\$*" >>"$TMP/systemctl.calls"
+exit "\${FAKE_SYSTEMCTL_STATUS:-0}"
+STUB
+cat >"$TMP/bin/weston" <<STUB
+#!$BASH_BIN
+exit 0
+STUB
+# A renderer string, so the probe's optional GL step answers the same thing on
+# every machine this test runs on. Without it, a host with a real eglinfo that
+# reports a software rasteriser stops the probe before it reaches the memory
+# floor, and the low-memory case would test the host rather than the file.
+cat >"$TMP/bin/eglinfo" <<STUB
+#!$BASH_BIN
+printf 'Renderer string: Mesa Intel(R) HD Graphics 3000\n'
+STUB
+# A file that says what it is. An empty one is not executable on a filesystem
+# that decides the bit from the contents, and the check this stands in for is
+# one the image's own file_permissions sets.
+printf '#!%s\nexit 0\n' "$BASH_BIN" >"$TMP/ash"
+: >"$TMP/no-such-socket"
+chmod +x "$TMP/start" "$TMP/session" "$TMP/setpriv" "$TMP/shell" \
+  "$TMP/systemctl" "$TMP/bin/weston" "$TMP/bin/eglinfo" "$TMP/ash"
+
+uid=$(id -u)
+gid=$(id -g)
+
+# The live path, with everything faked around it. `KIBAOS_LIVE_SEAT_PRESENT`
+# is the file's own test seam: a unix socket cannot be made in a checkout, and
+# the seat check itself is one `test -S` that only a real boot can prove.
+live() { # name, machine, then extra environment
+  local name=$1 machine_dir=$2
+  shift 2
+  : >"$TMP/console.$name"
+  rm -f "$TMP/session.calls" "$TMP/setpriv.calls" "$TMP/shell.calls"
+  env \
+    KIBAOS_LIVE_USER="$(id -un)" \
+    KIBAOS_LIVE_CONSOLE="$TMP/console.$name" \
+    KIBAOS_LIVE_RUNTIME="$TMP/runtime.$name" \
+    KIBAOS_LIVE_SHELL="$TMP/shell" \
+    KIBAOS_SETPRIV="$TMP/setpriv" \
+    KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+    KIBAOS_LIVE_SEAT_SOCKET="$TMP/no-such-socket" \
+    KIBAOS_PROBE_LIB="$PROBE" \
+    KIBAOS_PROBE_DRI_DIR="$TMP/$machine_dir/dri" \
+    KIBAOS_PROBE_DRM_DIR="$TMP/$machine_dir/sys" \
+    KIBAOS_PROBE_MEMINFO="$TMP/$machine_dir/meminfo" \
+    KIBAOS_PROBE_GL_TIMEOUT=0 \
+    KIBAOS_LIVE_SESSION="$TMP/session" \
+    KIBAOS_LIVE_ASH="$TMP/ash" \
+    PATH="$TMP/bin:$PATH" \
+    "$@" \
+    "$LIVE" >"$TMP/live.$name.out" 2>&1 ||
+    fail "the live path failed on $name"
+}
+
+autostart() { # request
+  printf 'quiet splash kibaos.installer=%s\n' "$1" >"$TMP/cmdline"
+  rm -f "$TMP/start.calls" "$TMP/stamp"
+  env \
+    KIBAOS_CMDLINE_FILE="$TMP/cmdline" \
+    KIBAOS_INSTALLER_START="$TMP/start" \
+    KIBAOS_AUTOSTART_STAMP="$TMP/stamp" \
+    KIBAOS_ANSWERS_DEVICE= \
+    "$AUTOSTART" >"$TMP/autostart.out" 2>&1 ||
+    fail "the autostart failed on '$1'"
+}
+
+# 1. The request the menu writes, read once.
+#
+# `desktop` is understood and starts nothing here: the session is a user
+# session on the same console and its own unit starts it. Falling into the typo
+# branch would tell somebody their boot line was wrong when it was not, and
+# starting an installer would be the one thing the entry did not ask for.
+autostart desktop
+[[ ! -s $TMP/start.calls ]] ||
+  fail "kibaos.installer=desktop started an installer"
+grep -Fq 'This entry starts the KibaOS desktop' "$TMP/autostart.out" ||
+  fail 'kibaos.installer=desktop was not answered'
+grep -Fq 'kibaos-installer-start' "$TMP/autostart.out" ||
+  fail 'the desktop request did not say how to reach the installer'
+
+# And every request that existed still starts exactly what it started.
+autostart gui
+grep -Fxq -- '--graphical' "$TMP/start.calls" ||
+  fail 'gui no longer starts the graphical installer'
+autostart safe
+grep -Fxq -- '--graphical --safe-graphics' "$TMP/start.calls" ||
+  fail 'safe is no longer the safe-graphics installer'
+autostart text
+grep -Fxq -- '--text' "$TMP/start.calls" ||
+  fail 'text no longer starts the text installer'
+autostart speech
+grep -Fxq -- 'reader=yes' "$TMP/start.calls" ||
+  fail 'speech no longer records the screen reader'
+grep -Fxq -- '--text' "$TMP/start.calls" ||
+  fail 'speech no longer starts the text installer'
+autostart none
+[[ ! -s $TMP/start.calls ]] || fail 'the recovery console now starts an installer'
+autostart nonsense
+[[ ! -s $TMP/start.calls ]] || fail 'a typo now starts an installer'
+grep -Fq "'nonsense' is not one of the installers" "$TMP/autostart.out" ||
+  fail 'a typo is no longer reported'
+
+# 2. Exactly one unit claims tty1, whichever entry was booted, and the desktop
+# one is not an installer and has no login in it.
+grep -Fxq 'ConditionKernelCommandLine=kibaos.installer=desktop' "$UNIT" || {
+  echo 'the live desktop unit would start on every boot entry' >&2
+  exit 1
+}
+grep -Fxq 'ConditionKernelCommandLine=!kibaos.installer=desktop' "$AUTOSTART_UNIT" || {
+  echo 'the installer console would also start on the desktop entry' >&2
+  exit 1
+}
+grep -Fxq 'ExecStart=/usr/local/sbin/kibaos-live-desktop' "$UNIT" || {
+  echo 'the live desktop unit does not run the live desktop' >&2
+  exit 1
+}
+grep -Fxq 'Conflicts=getty@tty1.service' "$UNIT" || {
+  echo 'the live desktop does not replace the console it draws on' >&2
+  exit 1
+}
+grep -Fxq 'Before=getty@tty1.service' "$UNIT" || {
+  echo 'the login console could take tty1 before the desktop does' >&2
+  exit 1
+}
+grep -Fxq 'After=plymouth-quit.service' "$UNIT" || {
+  echo 'the desktop can start before the boot screen has gone' >&2
+  exit 1
+}
+grep -Fxq 'After=seatd.service' "$UNIT" || {
+  echo 'the desktop can start before there is a seat to open' >&2
+  exit 1
+}
+for file in "$UNIT" "$INSTALLER_UNIT"; do
+  refute '^[[:space:]]*PAMName=' "$file" 'the live path starts a PAM session'
+  refute '^[[:space:]]*Exec[A-Za-z]*=.*greetd' "$file" \
+    'the live path starts the greeter'
+done
+# The script itself, with its comments taken out: only code counts here, and
+# the header deliberately says that this path starts no greetd and no PAM.
+if sed 's/#.*//' "$LIVE" | grep -Eiq 'greetd|PAMName'; then
+  echo 'the live desktop script starts a greetd or a PAM session' >&2
+  exit 1
+fi
+grep -Fq '/usr/bin/chromiumos-ash-session' "$LIVE" || {
+  echo 'the live session does not start the packaged desktop session' >&2
+  exit 1
+}
+
+# The installer is a root program on the console, started by the desktop and
+# never by a boot, so it is a separate unit with no [Install] section.
+grep -Fxq 'ExecStart=/usr/local/sbin/kibaos-installer-start' "$INSTALLER_UNIT" || {
+  echo 'the desktop launcher does not open the installer every entry starts' >&2
+  exit 1
+}
+grep -Eq '^Conflicts=.*(^|[[:space:]])kibaos-live-desktop\.service([[:space:]]|$)' \
+  "$INSTALLER_UNIT" || {
+  echo 'the installer would leave the desktop holding the console' >&2
+  exit 1
+}
+grep -Fxq 'TTYPath=/dev/tty1' "$INSTALLER_UNIT" || {
+  echo 'the installer does not draw on the console the desktop gave up' >&2
+  exit 1
+}
+if grep -Eq '^\[Install\]' "$INSTALLER_UNIT"; then
+  echo 'the desktop installer unit can be enabled, and would start at boot' >&2
+  exit 1
+fi
+
+# 3. The desktop, as the unprivileged live account.
+live good roomy KIBAOS_LIVE_SEAT_PRESENT=1
+grep -Fxq 'ran' "$TMP/session.calls" ||
+  fail 'the desktop session never ran on a machine that can draw one'
+grep -Fq -- "--reuid=$uid" "$TMP/setpriv.calls" ||
+  fail 'the session did not drop to the live account'
+grep -Fq -- "--regid=$gid" "$TMP/setpriv.calls" ||
+  fail "the session did not drop to the live account's group"
+grep -Fxq 'runtime='"$TMP"'/runtime.good' "$TMP/session.calls" ||
+  fail 'the session did not get the private runtime directory'
+grep -Fxq 'session-type=wayland' "$TMP/session.calls" ||
+  fail 'the session was not told it is a Wayland session'
+grep -Fq 'This is a trial' "$TMP/live.good.out" ||
+  fail 'the live session did not say what is temporary'
+grep -Fq 'Install KibaOS' "$TMP/live.good.out" ||
+  fail 'the live session did not say how to keep KibaOS'
+grep -Fq 'The KibaOS desktop stopped' "$TMP/live.good.out" ||
+  fail 'a desktop that ended was not explained'
+grep -Fq 'kibaos-installer-start' "$TMP/live.good.out" ||
+  fail 'the end of a session did not say how to reach the installer'
+[[ -s $TMP/shell.calls ]] ||
+  fail 'a session that ended left the console with nothing to type at'
+
+# The trial notice and the ending are on the console, not only in a journal.
+grep -Fq 'The KibaOS desktop stopped' "$TMP/console.good" ||
+  fail 'the reason a session ended never reached the console'
+
+# 4. Low memory: the console, with the probe's own number, and the way to the
+# installer. No desktop attempt at all.
+live tight tight KIBAOS_LIVE_SEAT_PRESENT=1
+[[ ! -s $TMP/session.calls ]] ||
+  fail 'the desktop started on a machine below the probe graphical floor'
+[[ ! -s $TMP/setpriv.calls ]] || fail 'the live account was dropped to anyway'
+grep -Fq 'needs more memory' "$TMP/live.tight.out" ||
+  fail 'a machine below the graphical floor was not told why'
+grep -Fq 'needs 4 GB of free memory' "$TMP/live.tight.out" ||
+  fail 'the low-memory message does not use the floor kibaos-probe.sh sets'
+grep -Fq 'KIBAOS_PROBE_MIN_GUI_MIB' "$LIVE" ||
+  fail 'the live path keeps its own copy of the graphical memory floor'
+grep -Fq 'kibaos-installer-start --text' "$TMP/live.tight.out" ||
+  fail 'the low-memory message does not say how to install'
+grep -Fq 'needs more memory' "$TMP/console.tight" ||
+  fail 'the low-memory message never reached the console'
+[[ -s $TMP/shell.calls ]] || fail 'the low-memory path left no way to type'
+
+# 5. The desktop is missing from the image, piece by piece.
+live nosession roomy KIBAOS_LIVE_SEAT_PRESENT=1 KIBAOS_LIVE_SESSION="$TMP/absent"
+[[ ! -s $TMP/session.calls ]] || fail 'a missing session was run anyway'
+grep -Fq 'no KibaOS desktop in it' "$TMP/live.nosession.out" ||
+  fail 'a missing desktop was not explained'
+grep -Fq "$TMP/absent" "$TMP/live.nosession.out" ||
+  fail 'a missing desktop did not say which piece is missing'
+grep -Fq 'kibaos-installer-start' "$TMP/live.nosession.out" ||
+  fail 'a missing desktop did not say how to reach the installer'
+[[ -s $TMP/shell.calls ]] || fail 'a missing desktop left no way to type'
+
+live noash roomy KIBAOS_LIVE_SEAT_PRESENT=1 KIBAOS_LIVE_ASH="$TMP/absent"
+grep -Fq 'the desktop itself' "$TMP/live.noash.out" ||
+  fail 'a missing desktop binary was not named'
+
+# A path without weston on it, and everything else still there.
+env \
+  KIBAOS_LIVE_USER="$(id -un)" \
+  KIBAOS_LIVE_CONSOLE="$TMP/console.nocompositor" \
+  KIBAOS_LIVE_RUNTIME="$TMP/runtime.nocompositor" \
+  KIBAOS_LIVE_SHELL="$TMP/shell" \
+  KIBAOS_SETPRIV="$TMP/setpriv" \
+  KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+  KIBAOS_LIVE_SEAT_PRESENT=1 \
+  KIBAOS_PROBE_LIB="$PROBE" \
+  KIBAOS_PROBE_DRI_DIR="$TMP/roomy/dri" \
+  KIBAOS_PROBE_DRM_DIR="$TMP/roomy/sys" \
+  KIBAOS_PROBE_MEMINFO="$TMP/roomy/meminfo" \
+  KIBAOS_LIVE_SESSION="$TMP/session" \
+  KIBAOS_LIVE_ASH="$TMP/ash" \
+  PATH="$TMP/bin-no-weston:$PATH" \
+  "$LIVE" >"$TMP/live.nocompositor.out" 2>&1 || true
+grep -Fq 'the compositor the desktop draws on (weston)' \
+  "$TMP/live.nocompositor.out" ||
+  fail 'a missing compositor was not named'
+grep -Fq 'no KibaOS desktop in it' "$TMP/live.nocompositor.out" ||
+  fail 'a missing compositor was not reported as a missing desktop'
+
+# 6. No account, and no seat: both say what to do rather than leaving a bare
+# prompt on a medium that has no password to type at it.
+env \
+  KIBAOS_LIVE_USER=no-such-kibaos-user \
+  KIBAOS_LIVE_CONSOLE="$TMP/console.noaccount" \
+  KIBAOS_LIVE_SHELL="$TMP/shell" \
+  KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+  "$LIVE" >"$TMP/live.noaccount.out" 2>&1 || true
+grep -Fq 'has no account to run as' "$TMP/live.noaccount.out" ||
+  fail 'a missing live account was not explained'
+
+live noseat roomy
+grep -Fq 'cannot reach the screen' "$TMP/live.noseat.out" ||
+  fail 'a missing seat was not explained'
+grep -Fq 'Restart this computer' "$TMP/live.noseat.out" ||
+  fail 'a missing seat gave nothing to do next'
+[[ ! -s $TMP/session.calls ]] || fail 'the desktop started with no seat'
+
+# 7. The installer, from the desktop.
+[[ -x $LAUNCH ]] || {
+  echo "the installer launcher is not executable: $LAUNCH" >&2
+  echo 'it has to be added with mode 100755 (on a checkout with core.filemode=false, git update-index --chmod=+x)' >&2
+  exit 1
+}
+grep -Fxq 'Exec=kibaos-installer-launch' "$DESKTOP_FILE" || {
+  echo 'the desktop entry does not start the installer launcher' >&2
+  exit 1
+}
+grep -Fq 'temporary' "$DESKTOP_FILE" || {
+  echo 'the desktop entry does not say what is temporary' >&2
+  exit 1
+}
+
+: >"$TMP/console.launch"
+rm -f "$TMP/systemctl.calls"
+env \
+  KIBAOS_SYSTEMCTL="$TMP/systemctl" \
+  KIBAOS_LIVE_CONSOLE="$TMP/console.launch" \
+  "$LAUNCH" >"$TMP/launch.out" 2>&1 ||
+  fail 'the launcher failed when the system manager accepted the request'
+grep -Fxq -- '--no-ask-password start kibaos-live-installer.service' \
+  "$TMP/systemctl.calls" ||
+  fail 'the launcher did not ask for the installer unit, without waiting on a prompt'
+
+if env \
+  KIBAOS_SYSTEMCTL="$TMP/systemctl" \
+  KIBAOS_LIVE_CONSOLE="$TMP/console.launch" \
+  FAKE_SYSTEMCTL_STATUS=1 \
+  "$LAUNCH" >"$TMP/launch.refused.out" 2>&1; then
+  fail 'a refused request was reported as success'
+fi
+grep -Fq 'Restart this computer and choose KibaOS from the boot menu' \
+  "$TMP/launch.refused.out" ||
+  fail 'a refused request gave no way forward'
+grep -Fq 'The installer did not start' "$TMP/console.launch" ||
+  fail 'a refused request never reached the console'
+
+# 8. The one privileged step, the account it runs as, and the home that does
+# not survive a reboot.
+grep -Fq 'org.freedesktop.systemd1.manage-units' "$RULE" ||
+  fail 'the polkit rule does not name the action it grants'
+grep -Fq 'kibaos-live-installer.service' "$RULE" ||
+  fail 'the polkit rule does not name the unit it grants'
+grep -Fq 'subject.isInGroup("wheel")' "$RULE" ||
+  fail 'the polkit rule is not scoped to the wheel group'
+grep -Fq 'polkit.Result.YES' "$RULE" ||
+  fail 'the polkit rule never grants anything'
+refute '^[[:space:]]*(if|return).*subject\.(local|active)' "$RULE" \
+  'the polkit rule requires a logind session, and this session has none'
+grep -Fq 'u liveuser 1000 "KibaOS Live User" /home/liveuser /bin/bash' "$SYSUSERS" ||
+  fail 'the live account is not made by sysusers'
+grep -Fq 'd /home/liveuser 0700 liveuser liveuser -' "$TMPFILES" ||
+  fail 'the live home is not made private'
+grep -Fq 'RAM-backed' "$TMPFILES" ||
+  fail 'the temporary home is not described as temporary'
+
+echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account, low memory and a missing desktop say why and how to install, and the installer opens from the desktop through one polkit rule)'
+
+# What only a real boot can prove: that seatd gives the compositor the device,
+# that weston and Ash draw on the MacBook Air, that 4 GB is the right floor for
+# this desktop, and that stopping the desktop with the installer unit's
+# Conflicts releases DRM master before cage takes it.

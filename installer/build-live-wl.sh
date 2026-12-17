@@ -18,8 +18,26 @@ WORK=${2:?usage: build-live-wl.sh STAGE WORK}
 
 fail() { echo "build-live-wl: $*" >&2; exit 1; }
 
-for command in pacman bsdtar make gcc zstd modinfo strip; do
-  command -v "$command" >/dev/null || fail "$command is required"
+# Which package a missing command comes from. A build that stops for a program
+# it does not have is a build nobody installs a package from, and this one runs
+# after the profile is staged: it is the last step before mkarchiso, so what it
+# asks for is a package name and nothing else.
+tool_package() {
+  case $1 in
+    pacman) printf 'pacman' ;;
+    bsdtar) printf 'libarchive' ;;
+    zstd) printf 'zstd' ;;
+    modinfo) printf 'kmod' ;;
+    strip) printf 'binutils' ;;
+    make | gcc) printf 'base-devel' ;;
+    pahole) printf 'pahole' ;;
+    *) printf 'the builder image' ;;
+  esac
+}
+
+for command in pacman bsdtar make gcc zstd modinfo strip pahole; do
+  command -v "$command" >/dev/null ||
+    fail "$command is required to build the image's Wi-Fi driver; it comes from the $(tool_package "$command") package"
 done
 grep -qx linux "$STAGE/packages.x86_64" || fail 'the image does not use the linux kernel package'
 [[ $WORK == /* && $WORK != / ]] || fail 'WORK must be an absolute path other than /'

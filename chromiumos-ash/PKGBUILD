@@ -10,7 +10,7 @@
 pkgname=chromiumos-ash
 # Version mirrors the upstream ChromeOS milestone + build revision.
 # Run the update-patches script to refresh before bumping.
-pkgver=158.0.8115.0
+pkgver=160.0.8157.0
 pkgrel=3
 pkgdesc="ChromeOS Ash desktop environment for Linux (Ozone X11/Wayland/DRM build)"
 arch=('x86_64')
@@ -230,6 +230,11 @@ build() {
     # a release package the exact verified Chromium build without copying a
     # multi-gigabyte Ninja tree into the Arch build root.
     local out_dir="${KIBAOS_OUT_DIR:-${chrome_src}/out/Ash}"
+    local ci_dir="${KIBAOS_CI_DIR:-${startdir}/../ci}"
+    # The checks this package makes around the compile: the syntax check
+    # before ninja and the record of a finished build that a resumed run
+    # needs (ci/chromiumos-ash-build-gate.sh).
+    local gate="${ci_dir}/chromiumos-ash-build-gate.sh"
 
     if [ ! -d "${chrome_src}" ]; then
         echo "ERROR: CHROME_SRC not found at ${chrome_src}"
@@ -245,12 +250,22 @@ build() {
             echo "Expected ${out_dir}/chrome and ${out_dir}/chrome_sandbox."
             exit 1
         fi
+        # The chrome here is what an earlier attempt left. The output directory
+        # is cached between runs, so an attempt that restored a tree and then
+        # stopped in the compile still leaves an executable chrome behind, from
+        # the tree the cache was written with. Only a build that this checkout
+        # and these gn arguments finished is a build, and the record below is
+        # what says so.
+        if [ -f "${gate}" ]; then
+            bash "${gate}" require-stamp "${chrome_src}" "${out_dir}" || exit 1
+        else
+            echo "warning: ${gate} is missing, so this package cannot tell" >&2
+            echo "         whether ${out_dir} holds a finished build" >&2
+        fi
         echo "Using existing ChromiumOS Ash build artifacts from ${out_dir}."
         _place_files_page "${out_dir}"
         return
     fi
-
-    local ci_dir="${KIBAOS_CI_DIR:-${startdir}/../ci}"
 
     # GN arguments for the tools ci/system-tools.sh took from pacman instead of
     # Chromium's prebuilt downloads. They are written beside the checkout's own
@@ -275,9 +290,14 @@ build() {
     # dependencies and the pruned tree configures cleanly. --root-pattern
     # cannot do this job: it only restricts which targets generate, and gn
     # still boots from root BUILD.gn, so nothing ever loads //lumen/BUILD.gn
-    # and the graph ends up empty. chrome_sandbox is a data_dep of
-    # //lumen:chrome (patch 0163), so building chrome builds the sandbox
-    # helper too.
+    # and the graph ends up empty.
+    #
+    # //lumen:chrome is the group that builds the desktop executable, whose
+    # file is still named chrome (output_name in //lumen:lde), so the binary
+    # this package ships lands at ${out_dir}/chrome either way. The sandbox
+    # helper is asked for by its output name as well: patch 0163 adds it as a
+    # data_dep, and the target list below is what builds it when that patch
+    # does not apply to the tree.
     #
     # --export-compile-commands writes the database the tree check reads; gn
     # does it in the same run, so the check never configures this tree again.
@@ -367,8 +387,8 @@ build() {
     # which look like real connections in Ash. What made them real on generic
     # Linux was patch 0038: ash_dbus_helper routed the Shill clients to their
     # own narrowly scoped bus rather than to the global one, which does not
-    # exist here. That call site left with the chrome/ tree — //lumen:chrome is
-    # the shell delegation entry, not a browser — and the routing now lives on
+    # exist here. That call site left with the chrome/ tree: //lumen:chrome is
+    # the shell delegation entry, not a browser, and the routing now lives on
     # the KibaOS side: the shill-nm-adapter service at the root of this repo
     # owns org.chromium.flimflam on the system bus, this package depends on it,
     # and patch 0055 keeps the remaining dbus clients off the fake environment.
@@ -389,23 +409,26 @@ build() {
         return 1
     fi
 
-    # Compile every translation unit with -fsyntax-only before ninja starts.
-    # A broken include or signature then costs the check's minutes instead of
-    # an hour of build, and exits non-zero here instead of failing mid-build.
-    # The commands come from the gn gen above, which is why it exports them.
+    # Compile the Lumen sources with -fsyntax-only before ninja starts. A
+    # broken include or signature then costs the check's minutes instead of an
+    # hour of build, and exits non-zero here instead of failing mid-build.
+    # The flags come from the gn gen above, which is why it exports the
+    # compile commands.
     #
-    # The check is the tree's own tools/lumen/fast_build.sh, and only a script
-    # that has the --check-tree mode can run it. An older one takes the unknown
-    # word as a target and falls through to a full build of its own: it writes
-    # its own args.gn, which still sets enable_nacl (removed upstream by M150),
-    # and gn gen stops on that before any check runs. Probe for the mode first.
+    # The check is the checkout's own tools/lumen/fast_build.sh --check FILE.
+    # This used to ask for a --check-tree mode that Lumen does not have, probe
+    # for it, and then skip the check on every build: a symbol the tree no
+    # longer had (ash::kShellWindowId_DefaultContainer in
+    # lumen/ash_shell_init.cc) went through the entire compile and stopped it
+    # 20700 objects in. ci/chromiumos-ash-build-gate.sh is what runs it now,
+    # and what names a file whose generated header the build has not written
+    # yet as unchecked instead of as a defect.
     echo "==> tree check"
-    if grep -q -- '--check-tree' tools/lumen/fast_build.sh 2>/dev/null; then
-        OUT_DIR="${out_dir}" tools/lumen/fast_build.sh --check-tree || exit 1
+    if [ -f "${gate}" ]; then
+        bash "${gate}" tree-check "${chrome_src}" "${out_dir}" || exit 1
     else
-        echo 'warning: this checkout has no tools/lumen/fast_build.sh with the' >&2
-        echo '         --check-tree mode, so the syntax check is skipped; refresh' >&2
-        echo '         the checkout to get the check back' >&2
+        echo "warning: ${gate} is missing, so the syntax check is skipped;" >&2
+        echo "         build from a full repository checkout to get it back" >&2
     fi
 
     # Build the chrome target and its setuid sandbox helper.
@@ -414,7 +437,55 @@ build() {
     # output back 4 KB at a time. The last block is the one with FAILED and the
     # error under it, so a link that is killed (out of memory, say) takes the
     # reason the build stopped with it, and the log ends at the LINK line.
-    stdbuf -oL -eL ninja -C "${out_dir}" -j"$(nproc)" chrome chrome_sandbox
+    #
+    # The status is the verdict, and it is read here instead of left to the
+    # next command: a stopped ninja prints FAILED and "build stopped:
+    # subcommand failed", and a build() that carried on after it would report
+    # a package nobody compiled. The log is not grepped or the status inferred:
+    # a pipe is what drops the last block above, and ci/wait-for-build.sh
+    # already reads the same markers from the container's log.
+    #
+    # -k 5 keeps going after a compile error, so one run names every broken
+    # translation unit it can reach instead of only the first. The default
+    # stops at the first, and this tree's last four hours went on one error at
+    # a time: a run that stopped on one file said nothing about whether the
+    # next file behind it was also broken. Five is a bound rather than 0 on
+    # purpose: a cascade (a header or a config that everything depends on)
+    # should still stop near the start instead of compiling for four hours
+    # with nothing to report. It would not have saved the two runs on
+    # lde_wayland_server.cc:117, where both errors sit on one expression and
+    # fixing the first is what reveals the second; it saves the next one.
+    #
+    # The exit status below is ninja's and is non-zero when any target failed,
+    # so the verdict is unchanged; what changes is that the run is worth
+    # reading when it ends.
+    if ! stdbuf -oL -eL ninja -C "${out_dir}" -k 5 -j"$(nproc)" \
+        chrome chrome_sandbox; then
+        echo "ERROR: ninja stopped before it built chrome and chrome_sandbox." >&2
+        echo "       The reason is the FAILED line above, with its compiler" >&2
+        echo "       error under it." >&2
+        exit 1
+    fi
+
+    # A ninja that returned 0 must have written what this package ships. A
+    # build whose target list no longer names an output exits 0 through the
+    # rest of build() and hands package() a tree with nothing to copy.
+    local output
+    for output in chrome chrome_sandbox; do
+        if [ ! -x "${out_dir}/${output}" ]; then
+            echo "ERROR: ninja returned 0 but did not build ${output}." >&2
+            echo "       Expected an executable at ${out_dir}/${output}." >&2
+            exit 1
+        fi
+    done
+
+    # Record that this checkout, with these gn arguments, finished compiling.
+    # A resumed build (KIBAOS_SKIP_CHROMIUM_BUILD=1) packages this output
+    # without compiling it, and the record is what separates the chrome this
+    # build wrote from the one a stopped attempt left in the cached tree.
+    if [ -f "${gate}" ]; then
+        bash "${gate}" stamp "${chrome_src}" "${out_dir}" || exit 1
+    fi
 
     _place_files_page "${out_dir}"
 }

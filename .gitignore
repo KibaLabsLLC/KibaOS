@@ -160,3 +160,9 @@ kibaos-boot/build/
 # deliverable like the wallpapers, not a screenshot: the `*.png` rule above
 # would otherwise swallow it.
 !kibaos-kai/assets/*.png
+
+# A Windows host writes its registry cache here when something expands
+# %SystemDrive% in a shell that does not know the name. It is not source, and a
+# commit that carried it in put forty kilobytes of another operating system's
+# state in this tree.
+%SystemDrive%/

@@ -1,11 +1,11 @@
 pkgbase = kibaos
 	pkgdesc = ChromiumOS-style desktop environment for Arch Linux
-	pkgver = 158.0.8115.0
+	pkgver = 160.0.8157.0
 	pkgrel = 2
 	url = https://github.com/KibaLabsLLC/KibaOS
 	arch = any
 	license = BSD-3-Clause
-	depends = chromiumos-ash>=158.0.8115.0
+	depends = chromiumos-ash>=160.0.8157.0
 	depends = kibaosfs
 	depends = kibaos-webapp-shortcuts
 	depends = kibaos-login

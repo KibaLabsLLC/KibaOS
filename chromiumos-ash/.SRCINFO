@@ -1,6 +1,6 @@
 pkgbase = chromiumos-ash
 	pkgdesc = ChromeOS Ash desktop environment for Linux (Ozone X11/Wayland/DRM build)
-	pkgver = 158.0.8115.0
+	pkgver = 160.0.8157.0
 	pkgrel = 3
 	url = https://www.chromium.org/chromium-os/
 	arch = x86_64

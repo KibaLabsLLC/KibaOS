@@ -109,7 +109,13 @@ if [[ -z $KIBAOS_TUI_PLAIN ]]; then
   # every rule and every pad space is spoken as punctuation. Braille wants the
   # drawing gone because it costs cells; speech wants it gone because it gets
   # read out. One rendering answers both.
-  if [[ ${TERM:-dumb} == dumb ]] ||
+  #
+  # `${TERM:-dumb}` treated an unset TERM as a dumb terminal too, which made
+  # every run with no terminal at all - a pipe, a captured render, CI - plain
+  # and took the frame and the colours out of it. An unset TERM is the absence
+  # of a terminal, not a serial console someone is reading: it gets the ascii
+  # frame, which is what `_tui_detect` below gives it, and not plain mode.
+  if [[ ${TERM:-} == dumb ]] ||
      pgrep -x brltty >/dev/null 2>&1 ||
      pgrep -x espeakup >/dev/null 2>&1; then
     KIBAOS_TUI_PLAIN=1

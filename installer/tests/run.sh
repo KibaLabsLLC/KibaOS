@@ -3,6 +3,16 @@ set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")" && pwd -P)
 
+# GitHub Actions runs every step with TERM=dumb, and a test runner is not the
+# serial console that value means: the installer reads it as one and selects
+# plain mode, which took the frame, the marks and the progress bar out of every
+# screen rendered without naming a terminal. Eleven tests failed on the hosted
+# runner for exactly that. The tests that mean to exercise TERM=dumb set it
+# themselves; the rest of the suite runs as a terminal that can draw.
+if [[ ${TERM:-} == dumb ]]; then
+  export TERM=xterm-256color
+fi
+
 # Every script runs, and the run ends with the list of the ones that failed.
 # Stopping at the first failure used to hide every failure after it, and a
 # script that fails says so on its own output above its FAIL line.
@@ -62,8 +72,15 @@ TESTS=(
   test-stage-reproducibility.sh
   test-journal.sh
   test-install-dry-run.sh
+  test-hardware.sh
+  test-live-wl-guard.sh
   test-secure-boot.sh
   test-build-iso-stage.sh
+  test-image-mode.sh
+  test-mac-boot-media.sh
+  test-live-scrub.sh
+  test-live-desktop.sh
+  test-mac-installed-boot.sh
   test-iso-signing.sh
   test-execute-path-contract.sh
   test-execute-path-gate.sh

@@ -23,25 +23,3 @@ index 6e8963e84eef..26bdbe43ff6c 100644
        user_prefs::PrefRegistrySyncable::SYNCABLE_OS_PREF);
    registry->RegisterBooleanPref(
        prefs::kAccessibilitySelectToSpeakBackgroundShading,
-diff --git a/ash/accessibility/accessibility_controller_unittest.cc b/ash/accessibility/accessibility_controller_unittest.cc
-index de08b4350288..5601a2b2ceaf 100644
---- a/ash/accessibility/accessibility_controller_unittest.cc
-+++ b/ash/accessibility/accessibility_controller_unittest.cc
-@@ -50,6 +50,7 @@
- #include "base/run_loop.h"
- #include "base/scoped_observation.h"
- #include "base/strings/utf_string_conversions.h"
-+#include "base/system/sys_info.h"
- #include "base/test/bind.h"
- #include "base/test/metrics/histogram_tester.h"
- #include "base/test/scoped_feature_list.h"
-@@ -328,6 +329,9 @@ TEST_F(AccessibilityControllerTest, PrefsAreRegistered) {
-       prefs()->FindPreference(prefs::kAccessibilityVirtualKeyboardEnabled));
-   EXPECT_TRUE(prefs()->FindPreference(
-       prefs::kAccessibilityEnhancedNetworkVoicesInSelectToSpeakAllowed));
-+  EXPECT_EQ(base::SysInfo::IsRunningOnChromeOS(),
-+            prefs()->GetBoolean(
-+                prefs::kAccessibilityEnhancedNetworkVoicesInSelectToSpeakAllowed));
-   EXPECT_TRUE(
-       prefs()->FindPreference(prefs::kAccessibilityColorCorrectionEnabled));
-   EXPECT_TRUE(prefs()->FindPreference(

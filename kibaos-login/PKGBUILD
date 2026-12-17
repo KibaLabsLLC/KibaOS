@@ -2,6 +2,8 @@
 
 pkgname=kibaos-login
 pkgver=0.2.0
+# 7: package() added. 6 built an empty metapackage, so greetd had no KibaOS
+# config, no supervisor and no session control on any installed machine.
 pkgrel=7
 pkgdesc="PAM, greetd, and logind session integration for KibaOS"
 arch=('any')
@@ -34,37 +36,60 @@ source=(
   'test-session-child'
   'test-greetd'
 )
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 check() {
   # The supervisor, the secondary-VT greeter and the config migration, driven
   # for real inside bubblewrap. Each case binds a scratch /usr/bin, so this
   # needs no installed system and touches none of this one.
-  ( cd "${srcdir}" && bash ./test-session-supervisor.sh )
+  #
+  # It needs a user namespace to start at all, which is why ci/run.sh runs the
+  # package job privileged. A machine that cannot give it one skips loudly
+  # rather than failing: that is a missing kernel feature and not a broken
+  # package.
+  if command -v bwrap >/dev/null 2>&1 &&
+      bwrap --unshare-user --dev-bind / / true >/dev/null 2>&1; then
+    ( cd "${srcdir}" && bash ./test-session-supervisor.sh )
+  else
+    echo 'kibaos-login check: SKIP the supervisor test (bubblewrap cannot make a user namespace here)'
+  fi
 }
 
 package() {
+  # The two commands the greeter config passes to greetd and to tuigreet, and
+  # that the desktop's own sign out runs. ci/vm-smoke.sh asks pacman which
+  # package owns /usr/bin/kibaos-session-control, and chromiumos-ash-session-child.sh
+  # runs it by that path.
   install -Dm755 "${srcdir}/kibaos-session-control" \
     "${pkgdir}/usr/bin/kibaos-session-control"
   install -Dm755 "${srcdir}/kibaos-session-supervisor" \
     "${pkgdir}/usr/bin/kibaos-session-supervisor"
-  # tuigreet's --session-wrapper and the graphical greeter's fallback both name
-  # this path, so it is a program of its own rather than a unit-only helper.
-  install -Dm755 "${srcdir}/kibaos-greetd-vt" \
-    "${pkgdir}/usr/lib/kibaos-login/kibaos-greetd-vt"
+
+  # The greeter pair. kibaos-greetd.service is the display manager unit
+  # installer/bin/kibaos-install enables and build-kibaos.sh expects at this
+  # path; the template unit starts the secondary greeter that switch-user
+  # starts as kibaos-greetd-vt@NN.service.
   install -Dm644 "${srcdir}/kibaos-greetd.service" \
     "${pkgdir}/usr/lib/systemd/system/kibaos-greetd.service"
   install -Dm644 "${srcdir}/kibaos-greetd-vt@.service" \
     "${pkgdir}/usr/lib/systemd/system/kibaos-greetd-vt@.service"
-  # The configuration the unit starts greetd with. `backup=` keeps a local
-  # edit through an upgrade, and the .install file migrates the one legacy
-  # command line that started the supervisor as the session itself.
+
+  # The per-VT config writer, which the template unit starts from the path its
+  # ExecStart names, and which writes its greetd config under /run.
+  install -Dm755 "${srcdir}/kibaos-greetd-vt" \
+    "${pkgdir}/usr/lib/kibaos-login/kibaos-greetd-vt"
+
+  # greetd's own config, the one kibaos-greetd.service passes with --config.
+  # It is in backup=: it names the greeter command, which is the thing this
+  # package's installer script migrates and a person may change.
   install -Dm644 "${srcdir}/kibaos.toml" \
     "${pkgdir}/etc/greetd/kibaos.toml"
-  # Switching to a fresh greeter on another VT is a systemd action, and without
-  # this rule the switch-user path is refused for the one user who needs it.
+
+  # Starting a second greeter is a systemd unit start, which is a polkit
+  # action. Without the rule the switch-user button fails on the VT it needs.
   install -Dm644 "${srcdir}/49-kibaos-greeter-switch.rules" \
     "${pkgdir}/usr/share/polkit-1/rules.d/49-kibaos-greeter-switch.rules"
+
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')

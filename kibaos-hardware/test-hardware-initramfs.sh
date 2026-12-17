@@ -49,6 +49,13 @@ has "$out" 'applespi?' || fail 'the 2016 MacBook Pro keyboard driver is missing'
 out=$(modules_for 'MacBookPro11,1')
 [[ $out == existing ]] || fail "a 2014 MacBook Pro, whose keyboard is USB, got extra modules: $out"
 
+# The 2011 Airs keep their keyboard and trackpad on USB, which the keyboard
+# hook already carries, so the disk unlock prompt has them and this adds none.
+out=$(modules_for 'MacBookAir4,1')
+[[ $out == existing ]] || fail "a 2011 MacBook Air, whose keyboard is USB, got extra modules: $out"
+out=$(modules_for 'MacBookAir4,2')
+[[ $out == existing ]] || fail "the 13-inch 2011 MacBook Air, whose keyboard is USB, got extra modules: $out"
+
 out=$(modules_for 'XPS 13 9310')
 [[ $out == existing ]] || fail "a machine that needs nothing got: $out"
 
@@ -68,4 +75,4 @@ if awk '/MODULES\+=\(/ {in_list = 1; sub(/.*MODULES\+=\(/, "")}
   fail 'a module is not marked optional, and a kernel without it would fail the build'
 fi
 
-echo 'hardware initramfs test: PASS (Surface Laptop 1, 2 and 4, 2016 and 2014 MacBook Pro, other machines)'
+echo 'hardware initramfs test: PASS (Surface Laptop 1, 2 and 4, 2016 and 2014 MacBook Pro, 2011 MacBook Air, other machines)'

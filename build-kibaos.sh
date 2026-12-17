@@ -73,6 +73,9 @@ Environment:
   RUN_NUM              ISO version suffix (default: timestamp).
   KIBAOS_ISO_DEST      Directory the ISO is moved to (default: /w).
   KIBAOS_BUILD_USER    Unprivileged user for the Chromium compile.
+  KIBAOS_SKIP_ISO      1 = stop after the signed package repository, with no
+                       ISO: installer/build-iso.sh builds the image in the
+                       release workflow, and it is the only ISO builder there.
 EOF
 }
 
@@ -297,12 +300,16 @@ build_source_packages() {
     local -a artifacts=()
 
     mapfile -t artifacts < <(
+        # makepkg splits a debug package out of each recipe; the release set
+        # has no debug names and the artifact count here is the two source
+        # packages, not four.
         find \
             "${KIBAOSFS_WORK}/pkgdest" \
             "${ASH_WORK}/pkgdest" \
             -maxdepth 1 \
             -type f \
             -name '*.pkg.tar.*' \
+            ! -name '*-debug-*.pkg.tar.*' \
             ! -name '*.sig' \
             -print |
             LC_ALL=C sort
@@ -1594,9 +1601,22 @@ full_build() {
         --archive-out "$WORKDIR" ||
         die "Could not sign and verify the package repository."
 
-    build_iso
+    # The ISO is made after this in the release workflow, by
+    # installer/build-iso.sh, from the repository signed above. That builder
+    # writes the UEFI medium this project ships: a systemd-boot loader in an
+    # EFI system partition Apple firmware starts, the kibaos.installer=
+    # entries, and the live desktop. build_iso below stages a grub profile of
+    # its own instead and writes an image with none of that, so
+    # KIBAOS_SKIP_ISO=1 is what the workflow sets: exactly one ISO builder
+    # runs there, and it is the gated one. Left unset, a local full build
+    # still produces the grub image, which is what the code below is for.
+    if [[ "${KIBAOS_SKIP_ISO:-0}" == "1" ]]; then
+        log "Skipping the ISO build"
+    else
+        build_iso
 
-    finish_iso
+        finish_iso
+    fi
 
     printf 'Repository: %s\n' "$OUTPUT_REPO"
 

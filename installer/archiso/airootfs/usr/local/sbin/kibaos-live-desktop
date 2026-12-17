@@ -1,0 +1,329 @@
+#!/usr/bin/env bash
+# Start the KibaOS desktop as a live session: no login, no installer, nothing on disk.
+#
+# This is the third thing a boot entry can ask for. `kibaos.installer=gui` and
+# `kibaos.installer=text` start an installer; `kibaos.installer=desktop` starts
+# the desktop the installer would install, so somebody can try KibaOS before
+# deciding to keep it. The request is read in kibaos-installer-autostart, which
+# is the one reader of the kernel command line: it answers this entry by leaving
+# the console to this service rather than by starting an installer for it, and
+# the conditions in the two unit files are what decide which of them claims the
+# console on a boot.
+#
+# There is no login anywhere on this path. The account the desktop runs as is a
+# live account made by /etc/sysusers.d/kibaos-live.conf, and the session is an
+# ordinary unprivileged process that this script starts: no greetd, no PAM, no
+# password, and nothing of the installed system's greeter. What runs as root
+# here is only what cannot run as anything else - the boot screen's DRM master,
+# the seat manager, the account's group membership, and the drop to the account
+# itself.
+#
+# Nothing is written to any disk by trying it. The live home and everything the
+# desktop saves live in the RAM-backed copy-on-write layer archiso mounts over
+# the read-only image, so they are gone at the next reboot and the disk is
+# untouched. The installer is the only thing on this medium that writes, and it
+# asks before it does.
+#
+# The same console is reused for the message when there is no desktop, because
+# a live medium that fails to draw has no other surface: the journal is not
+# where the person standing in front of the machine can read it, and a bare
+# prompt with no reason is the black screen this file exists to avoid.
+set -Eeuo pipefail
+
+LIVE_USER=${KIBAOS_LIVE_USER:-liveuser}
+SESSION=${KIBAOS_LIVE_SESSION:-/usr/bin/chromiumos-ash-session}
+ASH=${KIBAOS_LIVE_ASH:-/usr/bin/chromiumos-ash}
+CONSOLE=${KIBAOS_LIVE_CONSOLE:-/dev/tty1}
+RUNTIME=${KIBAOS_LIVE_RUNTIME:-/run/kibaos/live}
+CONSOLE_SHELL=${KIBAOS_LIVE_SHELL:-/bin/bash}
+SETPRIV=${KIBAOS_SETPRIV:-setpriv}
+PLYMOUTH=${KIBAOS_PLYMOUTH:-plymouth}
+# The seat manager's socket. libseat has exactly two ways to find a seat, the
+# seatd daemon on this socket and a logind session, and this session is
+# deliberately neither a login nor a PAM session, so it is seatd or nothing.
+SEAT_SOCKET=${KIBAOS_LIVE_SEAT_SOCKET:-/run/seatd.sock}
+# The probe both front ends already use, and the one place the graphical
+# floor is written down. Staged at the installed path by build-iso.sh; the
+# override exists because this file is run from a source checkout by
+# installer/tests/test-live-desktop.sh, which is the only place it is not at
+# that path.
+PROBE_LIB=${KIBAOS_PROBE_LIB:-/usr/local/lib/kibaos/kibaos-probe.sh}
+
+INSTALL_HINT='To install KibaOS, run kibaos-installer-start on this console.'
+
+LIVE_UID=
+LIVE_GID=
+LIVE_GROUPS=
+LIVE_HOME=
+SESSION_STATUS=0
+
+# The message that must not be a black screen.
+#
+# Three lines, in the voice of installer/UI_CONTRACT.md: what happened, what
+# it means for the person, and one thing to do next. It goes to the console
+# because that is the only surface this machine has before the desktop exists,
+# to stderr because the session's own output goes to the journal, and to the
+# journal because that is where it can be read back afterwards.
+#
+# `clear` or `keep` is about what is already on the console. Before the session
+# there is boot text there, and a reason underneath it is a reason nobody
+# finishes reading. After the session there may be the session's own report -
+# the compositor's refusal is written in the desktop's voice, and it is better
+# than anything this file could say about it - so that one is kept.
+show() { # title, text, clear|keep
+  local title=$1 text=$2 erase=$3
+  printf '%s' "$text" >&2
+  if command -v logger >/dev/null 2>&1; then
+    logger -t kibaos-live-desktop -- "$title" 2>/dev/null || true
+  fi
+  [[ -w $CONSOLE ]] || return 0
+  if [[ $erase == clear ]]; then
+    printf '\033[2J\033[H%s' "$text" >>"$CONSOLE" 2>/dev/null || true
+  else
+    printf '%s' "$text" >>"$CONSOLE" 2>/dev/null || true
+  fi
+}
+
+# There is no desktop to have, so say why and leave the console.
+#
+# It does not return: the console is left to the shell below, and a caller that
+# carried on after it would start the desktop the message just said could not
+# start.
+stop_here() {
+  show "$1" "$(printf '\n%s\n\n%s\n\n%s\n\n' "$1" "$2" "$3")" clear
+  console_shell
+  exit 1
+}
+
+# The desktop ended. Keep whatever it left on the screen and say what is true
+# now: nothing was written to a disk, and the installer is one command away.
+desktop_ended() {
+  local title='The KibaOS desktop stopped'
+  show "$title" "$(printf '\n%s\n\n%s\n\n%s\n\n' \
+    "$title" \
+    "The desktop session ended (status $SESSION_STATUS). What it wrote down is in $LIVE_HOME/.local/state/kibaos/." \
+    'Restart this computer to try the desktop again, or run kibaos-installer-start here to install KibaOS. Nothing has been written to any disk.')" keep
+  console_shell
+  exit "$SESSION_STATUS"
+}
+
+# Leave the person on the console the message is on.
+#
+# An agetty clears the console before its first prompt, which would take the
+# reason above away with it, so the shell is started here instead of handing
+# the console back to one. This is the same root console the other boot
+# entries use - the live medium has no passwords, and the prompt says so - and
+# nothing here is a login.
+console_shell() {
+  local shell_path
+  shell_path=$(command -v "$CONSOLE_SHELL" 2>/dev/null) || shell_path=
+  [[ -n $shell_path ]] || return 0
+  # Appended, not truncated: a console is not a file and ignores O_APPEND, and
+  # truncating the last thing the shell writes onto would be the one way to
+  # lose the reason above it.
+  exec "$shell_path" -l <"$CONSOLE" >>"$CONSOLE" 2>&1
+}
+
+# The boot screen holds the graphics device until it is told to go, and a
+# compositor cannot become DRM master while that is true. The same three
+# commands kibaos-installer-autostart runs, in the same order and for the same
+# reason; the ping first is what makes the wait safe on the entries that carry
+# no splash at all, because a wait for a daemon that was never started never
+# returns.
+retire_boot_screen() {
+  command -v "$PLYMOUTH" >/dev/null 2>&1 || return 0
+  "$PLYMOUTH" --ping >/dev/null 2>&1 || return 0
+  "$PLYMOUTH" quit >/dev/null 2>&1 || true
+  "$PLYMOUTH" --wait >/dev/null 2>&1 || true
+}
+
+# The account, all of it from the user database rather than repeated here: the
+# name is the only thing this file knows, and /etc/sysusers.d owns the uid, the
+# home and the shell.
+live_account() {
+  LIVE_UID=$(id -u -- "$LIVE_USER" 2>/dev/null) || return 1
+  LIVE_GID=$(id -g -- "$LIVE_USER" 2>/dev/null) || return 1
+  LIVE_GROUPS=$(id -G -- "$LIVE_USER" 2>/dev/null | tr ' ' ',') || return 1
+  LIVE_HOME=$(getent passwd "$LIVE_USER" 2>/dev/null | cut -d: -f6) || LIVE_HOME=
+  [[ -n $LIVE_HOME ]] || LIVE_HOME=/home/$LIVE_USER
+}
+
+# The seatd group, which is the seat manager's own group and not this file's.
+#
+# It is done here rather than as a `m liveuser seatd` line in the sysusers file
+# because /etc/sysusers.d is read before /usr/lib/sysusers.d, and seatd's group
+# is defined by seatd's own file: a membership written there is a warning and
+# nothing else, because the group does not exist yet. This runs once per boot,
+# before the session, and is idempotent.
+seat_group_membership() {
+  getent group seatd >/dev/null 2>&1 || return 0
+  [[ ,${LIVE_GROUPS}, != *,seatd,* ]] || return 0
+  command -v usermod >/dev/null 2>&1 || return 1
+  usermod -aG seatd -- "$LIVE_USER" >/dev/null 2>&1 || return 1
+  LIVE_GROUPS=$(id -G -- "$LIVE_USER" 2>/dev/null | tr ' ' ',')
+  [[ ,${LIVE_GROUPS}, == *,seatd,* ]]
+}
+
+seat_ready() {
+  # A seam for the tests, and the only one in this file. A socket cannot be
+  # made in a source checkout on a machine with no seatd, and what this check
+  # is worth is a real boot's evidence anyway; saying the seat is there lets
+  # installer/tests/test-live-desktop.sh exercise everything around it.
+  [[ ${KIBAOS_LIVE_SEAT_PRESENT:-0} != 1 ]] || return 0
+  [[ -S $SEAT_SOCKET ]]
+}
+
+wait_for_seat() {
+  local waited=0
+  seat_ready && return 0
+  # Three seconds, in tenths, and the same three kibaos-installer-start waits:
+  # the daemon either binds its socket almost at once or is not going to, and a
+  # longer wait only adds to the console with nothing on it this file is
+  # written to prevent.
+  while (( waited < 30 )); do
+    seat_ready && return 0
+    sleep 0.1
+    waited=$(( waited + 1 ))
+  done
+  return 1
+}
+
+# What the desktop needs that this image may not have.
+#
+# The packages that make the desktop exist are the build's business, and this
+# image may be one that does not carry them. Saying which piece is missing is
+# the difference between a report somebody can act on and a compositor that
+# starts, draws nothing and exits.
+desktop_missing() {
+  if [[ ! -x $SESSION ]]; then
+    printf 'the session that starts the desktop (%s) is not on this image' "$SESSION"
+    return 0
+  fi
+  if ! command -v weston >/dev/null 2>&1; then
+    printf 'the compositor the desktop draws on (weston) is not on this image'
+    return 0
+  fi
+  if [[ ! -x $ASH ]]; then
+    printf 'the desktop itself (%s) is not on this image' "$ASH"
+    return 0
+  fi
+  return 1
+}
+
+# Whether this machine is below the graphical floor both front ends use.
+#
+# The threshold is not written here on purpose. kibaos-probe.sh is where the
+# number, the reason and KIBAOS_FORCE_GUI live, and a second number in a second
+# file is a second answer to the same question. Only low memory stops this
+# path: the probe also declines software rendering for the installer, and the
+# desktop draws in software by itself (chromiumos-ash-session.sh) and says so,
+# so using that part of its advice here would take away the one thing this
+# entry exists for.
+low_memory() {
+  [[ -r $PROBE_LIB ]] || return 1
+  # shellcheck source=/dev/null
+  . "$PROBE_LIB"
+  kibaos_probe_renderer
+  [[ ${KIBAOS_PROBE_REASON:-} == low-memory ]]
+}
+
+# A runtime directory the session owns.
+#
+# systemd does not make /run/user for a process that is not a session and this
+# session is deliberately not one, so it is made here. What cannot be left to
+# the session is the owner: the directory is created by this root program, and
+# chromiuos-ash-session.sh refuses a runtime directory that is not the user's
+# own. The mode is set here as well, but the session's own chmod is the
+# authority on it - it makes the same 0700 and reports its own failure - so a
+# chmod that could not be done is not a reason to withhold the desktop.
+prepare_runtime_dir() {
+  install -d -- "$RUNTIME" 2>/dev/null || [[ -d $RUNTIME ]] || return 1
+  chmod 0700 -- "$RUNTIME" 2>/dev/null || true
+  if [[ $(stat -c '%u:%g' -- "$RUNTIME" 2>/dev/null) != "$LIVE_UID:$LIVE_GID" ]]; then
+    chown -- "$LIVE_UID:$LIVE_GID" "$RUNTIME" 2>/dev/null || return 1
+  fi
+  return 0
+}
+
+# What this session is, said on the console before the desktop covers it. The
+# desktop is what the person is here to judge, so the terms of the trial are
+# stated in the same breath and not in a document nobody opens.
+trial_notice() {
+  local text
+  text=$(printf '\nKibaOS live desktop\n\nThis is a trial. There is no login here, and nothing is kept:\nyour home folder, your settings and the files you make live in\nmemory and are gone when this computer restarts.\n\nTo keep KibaOS, open Install KibaOS from the desktop. It asks\nwhich disk, shows you what it will erase, and writes nothing\nuntil you confirm it.\n\n')
+  printf '%s' "$text" >&2
+  if [[ -w $CONSOLE ]]; then
+    printf '\033[2J\033[H%s' "$text" >"$CONSOLE" 2>/dev/null || true
+  fi
+}
+
+# The desktop, as the unprivileged live account.
+#
+# `setpriv` rather than `su` or `runuser` because both of those start a PAM
+# session, and a PAM session is a login; there is no login on this path. The
+# capability sets are left alone on purpose: chromiumos-ash ships chrome-sandbox
+# setuid root, and a sandbox helper inherits its bounding set from here, so
+# trimming it would take the desktop's sandbox with it.
+#
+# Not `exec`, because the session ending has something to say: quitting the
+# desktop - or a compositor that fell over - must leave the reason and the way
+# to the installer on the console, not a prompt that looks like it worked.
+start_session() {
+  set +e
+  env -i \
+    HOME="$LIVE_HOME" \
+    USER="$LIVE_USER" \
+    LOGNAME="$LIVE_USER" \
+    SHELL=/bin/bash \
+    PATH=/usr/local/bin:/usr/bin \
+    TERM=linux \
+    XDG_RUNTIME_DIR="$RUNTIME" \
+    XDG_SESSION_TYPE=wayland \
+    XDG_CURRENT_DESKTOP=KibaOS \
+    "$SETPRIV" --reuid="$LIVE_UID" --regid="$LIVE_GID" --groups="$LIVE_GROUPS" \
+    -- "$SESSION"
+  SESSION_STATUS=$?
+  set -e
+}
+
+retire_boot_screen
+
+if ! live_account; then
+  stop_here \
+    'The KibaOS desktop has no account to run as' \
+    "This image did not make the $LIVE_USER account, so there is nobody for the desktop to run as. The installer does not need one." \
+    "$INSTALL_HINT"
+fi
+
+missing=$(desktop_missing) || missing=
+if [[ -n $missing ]]; then
+  stop_here \
+    'This image has no KibaOS desktop in it' \
+    "The desktop is not here: $missing. The installer is, and it installs the system this desktop would have shown." \
+    "$INSTALL_HINT Nothing has been written to any disk."
+fi
+
+if ! seat_group_membership || ! wait_for_seat; then
+  stop_here \
+    'The KibaOS desktop cannot reach the screen' \
+    'A compositor asks libseat for a seat before it opens the graphics device, and there is no seat manager running on this boot.' \
+    'Restart this computer. If it says this again, run kibaos-installer-start --text here: the text installer does not need a seat.'
+fi
+
+if low_memory; then
+  stop_here \
+    'The KibaOS desktop needs more memory than this computer has' \
+    "The desktop needs $(( KIBAOS_PROBE_MIN_GUI_MIB / 1024 )) GB of free memory, and this computer has ${KIBAOS_PROBE_MEMORY:-less than that} available. The live image is held in memory as well, so the desktop and the image compete for the same memory." \
+    "To install KibaOS, run kibaos-installer-start --text here. The system it installs is the same one, and nothing has been written to any disk."
+fi
+
+if ! prepare_runtime_dir; then
+  stop_here \
+    'The KibaOS desktop has nowhere private to run' \
+    "This machine did not give the desktop a private runtime directory ($RUNTIME), which is where its Wayland socket lives." \
+    "$INSTALL_HINT"
+fi
+
+trial_notice
+start_session
+desktop_ended

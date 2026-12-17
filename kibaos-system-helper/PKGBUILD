@@ -2,6 +2,9 @@
 
 pkgname=kibaos-system-helper
 pkgver=0.1.0
+# 4: package() added. 3 built an empty metapackage, so nothing below was
+# installed on any machine and every power request went to a pkexec that had no
+# helper and no rule to authorize it.
 pkgrel=4
 pkgdesc="Privileged system helper for KibaOS desktop integration"
 arch=('any')
@@ -17,16 +20,23 @@ source=(
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
+  # The binary, at the path the policy below names in its exec.path annotation
+  # and the path Ash spawns (patches/0024-power-linux-host.patch). pkexec runs
+  # a file, not a name on PATH, so this path is the contract.
   install -Dm755 "${srcdir}/kibaos-system-helper" \
     "${pkgdir}/usr/bin/kibaos-system-helper"
+
+  # The polkit action behind pkexec. Without it the request has no action to
+  # authorize and pkexec refuses before the helper is ever started.
   install -Dm644 "${srcdir}/org.kibaos.system-helper.policy" \
     "${pkgdir}/usr/share/polkit-1/actions/org.kibaos.system-helper.policy"
-  # System polkit reads rules here, not from /etc. The multiple-sessions
-  # power actions are the ones greetd's leftover greeter session makes logind
-  # check, so this file is the difference between the power menu working and
-  # the call waiting for an agent nobody runs.
+
+  # Poweroff, reboot and suspend from the desktop menu, as a polkit rule. The
+  # comment at the top of the rule says why the multiple-sessions variants are
+  # the ones that matter here, and why a rule and not a policy action.
   install -Dm644 "${srcdir}/49-kibaos-power.rules" \
     "${pkgdir}/usr/share/polkit-1/rules.d/49-kibaos-power.rules"
+
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

@@ -157,6 +157,13 @@ def test_scoped() -> None:
     for number, line in enumerate(lines, 1):
         if "kibaos-sheet" not in line or line.lstrip().startswith(("*", "/*")):
             continue
+        # The sheet's own rule is the one rule deliberately not scoped under
+        # the class: it is the page's container in every scheme, including
+        # black, high contrast and an image with no wallpapers staged, which
+        # all turn the photograph off. What a wallpaper adds to it - the
+        # margins, the row fills - is still scoped under `.kibaos-grounded`.
+        if line.strip() == ".kibaos-sheet {":
+            continue
         check("kibaos-grounded" in line,
               f"theme.css:{number}: a rule for the sheet is not scoped under "
               ".kibaos-grounded, so it would paint with no photograph behind it")

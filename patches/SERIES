@@ -26,4 +26,9 @@
 0170-branding-and-version-carry-identity-again.patch
 0171-js2gtest-js-libraries-are-defined-again.patch
 0172-webui-tabstrip-buildflag-is-defined-again.patch
+0173-the-desktop-server-is-a-nested-name.patch
+0174-the-version-clamp-deduces-one-type.patch
+0175-the-wayland-handles-are-excluded-from-raw-ptr.patch
+0176-the-icu-data-object-is-compiled-again.patch
+0177-the-icu-accessor-saves-base-directly.patch
 0900-gn-evaluation-converges.patch

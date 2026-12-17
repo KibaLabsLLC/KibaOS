@@ -93,6 +93,13 @@ grep -Fq -- 'flatpak remote-add --system --if-not-exists flathub' "$TMP/plain.ou
 # Surface Laptop 1 and 2, Pro 4 to 7 and Book 1 and 2 have Marvell Wi-Fi, and
 # linux-firmware stopped pulling in its firmware when it was split up.
 grep -Fq -- 'linux-firmware-marvell' <<<"$base_packages"
+# The 2011 MacBook Air's Wi-Fi is brcmsmac, which reads brcm/bcm43xx-0.fw and
+# brcm/bcm43xx_hdr-0.fw. Those are in linux-firmware-broadcom, which
+# linux-firmware depends on today, and which is named on the image because that
+# same split is what turned the Marvell files into something to name: a machine
+# whose only network is Wi-Fi cannot be installed from an image that lost it.
+grep -Fxq 'linux-firmware' "$ROOT/installer/archiso/packages.x86_64"
+grep -Fxq 'linux-firmware-broadcom' "$ROOT/installer/archiso/packages.x86_64"
 grep -Fq -- 'file:///var/cache/kibaos/repo' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'pacstrap -M -G -C' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'GPGDir = ${ARCH_GPG_DIR}' "$ROOT/installer/bin/kibaos-install"
@@ -278,6 +285,14 @@ grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modco
 grep -Fq -- 'boot screen: no plymouth theme or hook in the image' "$TMP/encrypted-console.out"
 refute grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted-console.out"
 refute grep -Fq -- 'quiet splash' "$TMP/encrypted-console.out"
+
+# The Broadcom driver rules on the image are what decide the Wi-Fi driver on
+# the installed system too: the installed system is the live root, copied
+# whole, and the copy skips only runtime paths and live credentials. A copy
+# that started skipping /etc/modprobe.d or /usr/local/lib/kibaos would take
+# Wi-Fi with it, which is what these two lines pin.
+refute grep -Fq -- '--exclude=./etc/modprobe.d' "$ROOT/installer/bin/kibaos-install"
+refute grep -Fq -- '--exclude=./usr/local' "$ROOT/installer/bin/kibaos-install"
 
 # ---------------------------------------------------------------------------
 # Storage shape
@@ -507,6 +522,27 @@ KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${common[@]}
 refute grep -Fq -- 'broadcom-wl' "$TMP/macbook-off.out"
 refute grep -Fq -- 'broadcom-wl' "$TMP/plain.out"
 grep -Fq -- 'hardware: generic' "$TMP/plain.out"
+
+# A 2011 MacBook Air, the machine this was worked out on: its Wi-Fi is the open
+# driver's, so nothing is installed for it, and the fan, which an Intel Mac
+# leaves to the operating system, is switched on. The note is the half that
+# matters to the person: this model freezes under Wi-Fi load, and pci=nomsi is
+# the fix it has to be told about, because the plan cannot set a boot option.
+mkdir -p "$TMP/air41/sys/class/dmi/id" "$TMP/air41/sys/bus/pci/devices/0000:02:00.0"
+printf '%s\n' 'Apple Inc.' >"$TMP/air41/sys/class/dmi/id/sys_vendor"
+printf '%s\n' 'MacBookAir4,1' >"$TMP/air41/sys/class/dmi/id/product_name"
+printf '0x14e4\n' >"$TMP/air41/sys/bus/pci/devices/0000:02:00.0/vendor"
+printf '0x4353\n' >"$TMP/air41/sys/bus/pci/devices/0000:02:00.0/device"
+KIBAOS_HW_ROOT="$TMP/air41" plan air41
+grep -Fq -- 'hardware: Mac (MacBookAir4,1)' "$TMP/air41.out"
+grep -Fq -- 'hardware: its Wi-Fi is the BCM43224' "$TMP/air41.out"
+grep -Fq -- 'pci=nomsi' "$TMP/air41.out"
+grep -Fq -- 'hardware: nothing else is installed for it' "$TMP/air41.out"
+grep -Fq -- 'systemctl enable kibaos-mbpfan.service' "$TMP/air41.out"
+refute grep -Fq -- 'broadcom-wl' "$TMP/air41.out"
+# The machines that are not this one keep what they had.
+refute grep -Fq -- 'kibaos-mbpfan.service' "$TMP/macbook.out"
+refute grep -Fq -- 'kibaos-mbpfan.service' "$TMP/plain.out"
 
 # A VMware virtual machine: its guest tools join the package set and their
 # service is enabled. Real hardware, the plain plan above, gets neither.

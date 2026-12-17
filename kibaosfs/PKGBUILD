@@ -2,6 +2,9 @@
 
 pkgname=kibaosfs
 pkgver=0.1.0
+# 7: build() and package() added. 6 built an empty metapackage, so the service,
+# its user unit, its documentation and its licence were installed on no machine
+# at all, and the Files app had no backend anywhere.
 pkgrel=7
 pkgdesc="The file service behind the KibaOS Files app"
 arch=('x86_64')
@@ -39,43 +42,72 @@ source=(
   'LICENSE'
   'kibaosfs.service'
 )
+sha256sums=('SKIP' 'SKIP' 'SKIP')
 
-# The workspace is the copy `ci/build-kibaosfs-package.sh` seeds beside the
-# PKGBUILD and names in KIBAOSFS_SRC, because makepkg's BUILDDIR moves
-# ${srcdir} somewhere else and a PKGBUILD that guesses reads an empty tree.
+# The Cargo workspace, which is not a source: ci/build-kibaosfs-package.sh
+# copies it here and names it with KIBAOSFS_SRC, because makepkg's ${srcdir}
+# sits under BUILDDIR and the copy the script seeds sits beside the PKGBUILD.
+# The literal ${srcdir}/kibaosfs-src below is also what ci/export-aur-bundles.sh
+# rewrites into the unpacked tag's own path, so it stays as one string.
 _workspace() {
   printf '%s\n' "${KIBAOSFS_SRC:-${srcdir}/kibaosfs-src}"
 }
 
-# One target directory for all three phases, so what package() installs is
-# the binary this build made rather than anything a developer left behind.
-_target() {
-  printf '%s\n' "${srcdir}/cargo-target"
+_cargo() {
+  local tree
+  tree="$(_workspace)"
+  if [[ ! -f "${tree}/Cargo.toml" ]]; then
+    echo "ERROR: ${tree} is not the kibaosfs workspace." >&2
+    echo "       Build with ci/build-kibaosfs-package.sh, or set KIBAOSFS_SRC." >&2
+    return 1
+  fi
+  # The target directory is beside the sources rather than inside the
+  # workspace, so a seeded copy that came with a target directory cannot be
+  # mistaken for this build's output.
+  cd "${tree}"
+  CARGO_TARGET_DIR="${srcdir}/target" cargo "$@"
 }
 
 prepare() {
-  cd "$(_workspace)"
-  CARGO_TARGET_DIR="$(_target)" cargo fetch --locked
+  # Everything Cargo.lock pins, fetched once, so the build below can be the
+  # compiler rather than the network.
+  #
+  # The fetch is the one command that is *not* given --locked: the committed
+  # Cargo.lock was written before the workspace's current dependency set, and
+  # cargo refuses to update it under --locked, which stopped the build in run
+  # 49210777879 with "cannot update the lock file ... because --locked was
+  # passed". The fetch writes the lock the manifest describes, and build() and
+  # check() keep --locked, so the compile still runs against a lock rather
+  # than whatever the network resolved mid-build.
+  _cargo fetch
 }
 
 build() {
-  cd "$(_workspace)"
-  CARGO_TARGET_DIR="$(_target)" cargo build --release --locked
+  # Release, because this is the binary an installed system runs.
+  _cargo build --release --locked
 }
 
 check() {
-  cd "$(_workspace)"
-  CARGO_TARGET_DIR="$(_target)" cargo test --locked
+  # The workspace's own tests, which draw their fixtures rather than carry
+  # binary files.
+  _cargo test --locked
 }
 
 package() {
-  install -Dm755 "$(_target)/release/kibaosfs" \
+  # The daemon, at the path kibaosfs.service starts it from. The port in that
+  # unit is written there rather than inherited from the daemon's default,
+  # because the shipped page asks a different port than the parity suite uses.
+  install -Dm755 "${srcdir}/target/release/kibaosfs" \
     "${pkgdir}/usr/bin/kibaosfs"
-  # A user unit: this serves one person's own files, and the session starts it
-  # before the desktop so the Files app's first request is answered.
+
+  # A user unit: the unit itself says so, and it is wanted by
+  # graphical-session.target, which only a user manager has.
   install -Dm644 "${srcdir}/kibaosfs.service" \
-    "${pkgdir}/usr/lib/systemd/system/kibaosfs.service"
+    "${pkgdir}/usr/lib/systemd/user/kibaosfs.service"
+
+  # What it serves and why, and the licence.
+  install -Dm644 "${srcdir}/README.md" \
+    "${pkgdir}/usr/share/doc/${pkgname}/README.md"
   install -Dm644 "${srcdir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
-sha256sums=('SKIP' 'SKIP' 'SKIP')

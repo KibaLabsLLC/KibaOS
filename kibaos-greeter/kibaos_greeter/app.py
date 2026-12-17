@@ -64,6 +64,7 @@ from . import weather as WX  # noqa: E402
 from . import weatherui as WUI  # noqa: E402
 from . import outlook as OUT  # noqa: E402
 from . import backlight as BL  # noqa: E402
+from . import failure as FAIL  # noqa: E402
 
 APP_ID = "org.kibaos.Greeter"
 
@@ -801,6 +802,7 @@ class GreeterWindow(Adw.ApplicationWindow):
         self._build()
         self.reload_accounts()
         self._load_sessions()
+        self._show_last_failure()
         self._start_clock()
         self._start_status()
         self._start_weather()
@@ -2079,6 +2081,20 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.widgets["accounts.heading"] = heading
         box.append(heading)
 
+        # Why the last sign in did not reach the desktop, when it did not.
+        #
+        # The screen after a failed sign in is identical to the one before it,
+        # which is the failure this is here for: a desktop that started and
+        # died looks exactly like a password that was refused, so the next
+        # thing somebody does is type the same password again. Hidden until
+        # the session has written a reason, and never modal: signing in has
+        # to stay possible.
+        failed = label("", "m3-body-medium", center=True)
+        failed.add_css_class("error")
+        failed.set_visible(False)
+        self.widgets["accounts.error"] = failed
+        box.append(failed)
+
         listbox = Gtk.ListBox()
         listbox.add_css_class("boxed-list")
         listbox.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -2128,6 +2144,45 @@ class GreeterWindow(Adw.ApplicationWindow):
         self.widgets["handoff.progress"] = progress
         box.append(progress)
         return box
+
+    def _show_last_failure(self) -> None:
+        """Say why the last sign in did not reach the desktop.
+
+        greetd answers a sign in request with success as soon as it has started
+        the command, and starts this screen again when that command exits, so
+        the exit status of a desktop that died never reaches here. What does
+        reach here is the note the session wrote before it exited, which is the
+        difference between a person who knows their password is right and a
+        person who tries the same password until the machine locks them out.
+
+        The words come from the session, not from this file's copy: they name a
+        fault this screen cannot see (a render device that is not there, a
+        compositor that exited) and translating them here would be a second
+        place to keep them.
+        """
+        widget = self.widgets.get("accounts.error")
+        if widget is None:
+            return
+        words: list[str] = []
+        report = FAIL.read()
+        if report is not None:
+            words.append(report.reason or C.SESSION_GONE)
+            if report.advice:
+                words.append(report.advice)
+        if not words:
+            # Nothing to say about the last attempt, so the supervisor this
+            # machine should have is the other thing worth saying. Without it
+            # the desktop still starts and is not supervised, which is a
+            # machine that works and cannot report the next failure.
+            missing = SES.missing_supervisor()
+            if missing:
+                print(f"kibaos-greeter: {missing} is not installed, so this "
+                      f"session is started without supervision", flush=True)
+            widget.set_visible(False)
+            return
+        widget.set_label("\n".join(words))
+        widget.set_visible(True)
+        A.announce(widget, " ".join(words), urgent=True)
 
     def to_handoff(self) -> None:
         """Put the person's own name up while the desktop starts."""

@@ -1,0 +1,45 @@
+[Unit]
+Description=KibaOS live desktop
+# Only the boot entry that asks for the desktop starts it. Every other entry is
+# left exactly as it was, and kibaos-installer-autostart reads the same request
+# for all of them, so the vocabulary of the menu stays in one file.
+ConditionKernelCommandLine=kibaos.installer=desktop
+# plymouth holds the display until it is told to go, and nothing that needs the
+# display can start before it does. The same ordering every getty on this image
+# carries, and the same one the installer's console unit needed.
+After=plymouth-quit.service
+# The seat a compositor asks libseat for before it looks at a graphics device.
+# This unit has no logind session and no PAM session to get one from, so seatd
+# is the seat manager, and losing this race costs the desktop.
+After=seatd.service
+# The account the session runs as is made by systemd-sysusers at first boot.
+After=systemd-sysusers.service
+# One console, one thing on it. This replaces the login console on tty1 the
+# same way the installer's own unit does, and the console comes back when the
+# desktop ends.
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+
+[Service]
+# The desktop lasts as long as somebody uses it, so this unit is finished when
+# the person's session ends rather than when a start-up deadline is up.
+Type=oneshot
+TimeoutStartSec=infinity
+# Root, because the boot screen and the seat manager are root's and the drop to
+# the live account happens inside this program. The desktop itself never runs
+# as root: kibaos-live-desktop drops to the live account before it execs the
+# packaged session.
+ExecStart=/usr/local/sbin/kibaos-live-desktop
+# It draws on the console itself. The first thing on the screen is text - what
+# the trial keeps, or why there is no desktop - and the compositor covers it.
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux
+# No restart. A desktop that fell over is explained on the console and left to
+# the person standing in front of it, not started again behind the explanation.
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

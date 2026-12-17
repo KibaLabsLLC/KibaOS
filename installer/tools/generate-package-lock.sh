@@ -26,14 +26,41 @@ while IFS= read -r -d '' package; do
 done < <(find "$REPO_DIR" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' -print0 | sort -z)
 
 [[ -s $tmp ]] || { echo 'generate-package-lock: repository contains no package archives' >&2; exit 1; }
-sort -u "$names" -o "$names"
-sort -u "$EXPECTED" | sed '/^$/d;/^#/d' >"$tmp.expected"
+LC_ALL=C sort -u "$names" -o "$names"
+LC_ALL=C sort -u "$EXPECTED" | sed '/^$/d;/^#/d' >"$tmp.expected"
 trap 'rm -f "$tmp" "$names" "$tmp.expected"' EXIT
-if ! diff -u "$tmp.expected" "$names"; then
+# Which names disagree, not only that the two lists do.
+#
+# This is the check that stops a build that got all the way to the image, and
+# an undifferentiated diff leaves a maintainer counting package names by hand
+# against a list in another file. The one word that is missing, or that was
+# built and does not belong, is the whole of what is actionable here: a name
+# that was renamed, a package whose PKGBUILD stopped producing it, or a
+# repository that still carries something the release set dropped. The plain
+# verdict is still printed last, because that is the sentence a build log is
+# searched for.
+missing_names=$(LC_ALL=C comm -23 "$tmp.expected" "$names")
+unexpected_names=$(LC_ALL=C comm -13 "$tmp.expected" "$names")
+if [[ -n $missing_names || -n $unexpected_names ]]; then
+  if [[ -n $missing_names ]]; then
+    printf 'generate-package-lock: the repository is missing %s of the release set names: %s\n' \
+      "$(wc -w <<<"$missing_names" | tr -d ' ')" \
+      "$(printf '%s ' $missing_names | sed 's/ $//')" >&2
+  fi
+  if [[ -n $unexpected_names ]]; then
+    printf 'generate-package-lock: the repository carries these names the release set does not: %s\n' \
+      "$(printf '%s ' $unexpected_names | sed 's/ $//')" >&2
+  fi
   echo 'generate-package-lock: repository package names do not match the release set' >&2
   exit 1
 fi
-if [[ $(wc -l <"$names") -ne $(wc -l <"$tmp") ]]; then
+# The same name twice is two versions in one directory, and the lock has one
+# line per name. pacman would then install whichever file it read last, which
+# is a different image from the same repository on a different day.
+duplicate_names=$(cut -d' ' -f3 "$tmp" | LC_ALL=C sort | uniq -d | tr '\n' ' ' | sed 's/ $//')
+if [[ -n $duplicate_names ]]; then
+  printf 'generate-package-lock: the repository has more than one version of: %s\n' \
+    "$duplicate_names" >&2
   echo 'generate-package-lock: repository contains multiple versions of a package' >&2
   exit 1
 fi

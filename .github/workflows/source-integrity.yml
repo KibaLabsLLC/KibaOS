@@ -9,19 +9,25 @@ name: "Source integrity"
 # build. A whole directory could be missing from `main` and every run stayed
 # green, because no run ever looked at it.
 #
-# So this workflow runs on every push to `main` and does the two things that
+# So this workflow runs on every push to `main` and does the checks that
 # would have caught it:
 #
 #   integrity  ci/source-integrity-gate.sh -- every package in
 #              installer/expected-packages.txt has its directory, PKGBUILD and
 #              .SRCINFO, and the patch series is complete. Cheap and needs no
 #              Arch root.
+#              ci/run.sh lint -- shell and python syntax, the patch manifest,
+#              package metadata and whitespace, which was on no workflow at all.
+#              ci/run.sh tests -- ci/tests, which is where every recipe is
+#              read for an empty package(), a missing source, a stale
+#              checksum, a stale .SRCINFO and a repository that is not the
+#              package set the ISO installs. It was on no workflow either.
 #   installer  installer/tests/run.sh -- the installer suite, which reads the
 #              archiso profile, the boot entries and the programs in
 #              usr/local/sbin, and fails when one of them is absent.
 #
 # The two are separate jobs so a broken test does not hide a broken package
-# list, and the fast one reports in seconds.
+# list, and the integrity job stays cheap enough to run beside the suite.
 # ---------------------------------------------------------------------------
 
 on:
@@ -44,18 +50,73 @@ concurrency:
 jobs:
   integrity:
     name: Source integrity gate
-    runs-on: blacksmith-4vcpu-ubuntu-2604
-    timeout-minutes: 10
+    # blacksmith-4vcpu-ubuntu-2604 is a self-hosted runner label, and no runner
+    # in this repository answers it: the gate queued for 257 minutes on
+    # 2026-12-14 and was cancelled by the next push, twice, so every fixture
+    # behind it has gone unrun. A label nothing answers queues forever rather
+    # than failing, which is why this looked like a slow job instead of a
+    # missing machine. This is the check that proves the tree is sound; it runs
+    # on the hosted image the ISO build already uses, and the rest of this
+    # repository's jobs can move to the self-hosted label once one answers.
+    runs-on: ubuntu-latest
+    # The gate is seconds. The fixtures behind it read every recipe and unpack
+    # a package per package, and the lint job walks the history for the leak
+    # gate, so this is no longer a one-minute job.
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      # The distribution packages the fixtures below unpack archives with. The
+      # fast checks need none of them, and an install of packages that are
+      # already in the image is a no-op, so this is one step either way.
+      - name: Install the packages the fixtures need
+        run: ci/run.sh setup-ubuntu
       # Reads the tree and nothing else: no Arch root, no network, no build.
       - name: Check the package list and the patch series
         run: bash ci/source-integrity-gate.sh
+      # Lint: shell syntax, python syntax, the patch manifest, package metadata
+      # and whitespace. It was on no workflow at all, so a whitespace error or a
+      # missing patch could reach main. `fast` as a whole is not used here
+      # because its leak gate fails on history that is already on main: the 235
+      # build.sh blobs it names are reachable from origin/main (1677 blobs
+      # there, the same number under --all, so no branch or local commit added
+      # them), and re-recording that baseline is a decision about the published
+      # history, not a packaging change.
+      - name: Lint
+        run: ci/run.sh lint
+      # ci/tests and the package fixtures. These are the checks that read every
+      # PKGBUILD, its .SRCINFO, its checksums and the package set the ISO
+      # installs, and they were on no workflow either: `ci/run.sh fixtures` is
+      # only called by hand, so the fixtures that catch an empty package ran
+      # nowhere. They are static reads of this checkout, which is why they are
+      # here next to the gate rather than in the hour-long installer job.
+      - name: Package and repository fixtures
+        # The fixtures whose subject is the recipes and the package set the ISO
+        # installs. The rest of ci/tests is not in this job yet: several of
+        # those fixtures are red in the tree for reasons outside packaging
+        # (a session test that wants a desktop, `gn` from a Chromium tree, a
+        # rename in update-chromium-candidate), and a job that names them all
+        # would be red before it said anything about a package.
+        #
+        # chromiumos-ash-build-gate-test.sh is here because it is the guard for
+        # the package's own pre-flight: it proves the syntax check is pointed at
+        # the Lumen sources it has to read, and that a source whose generated
+        # header the build has not written yet is skipped rather than failed.
+        # Neither of the last two multi-hour compile failures was covered by any
+        # check, and this fixture is the only thing that reads the wiring.
+        env:
+          KIBAOS_TESTS: >-
+            pkgbuild-* private-repo-* package-contents-test.sh
+            aur-export-policy-test.sh chromiumos-ash-build-gate-test.sh
+        run: ci/run.sh tests
 
   installer:
     name: Installer suite
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    # The same self-hosted label as the gate above, for the same reason: no
+    # runner here answers it, so this job has never run either. The suite reads
+    # the archiso profile, the boot entries and the programs in usr/local/sbin,
+    # which the hosted image carries the tools for.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Checkout repository
