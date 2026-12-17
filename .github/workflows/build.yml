@@ -23,7 +23,9 @@ name: "Build KibaOS"
 #
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
 # nothing. `skip_build` reuses the newest earlier artifact instead of building,
-# and `vmtest_wait` is the per-stage wait in the KVM boot.
+# `reuse_build_artifact` reuses the newest chromiumos-ash-build artifact and
+# builds only the package repository and the ISO, and `vmtest_wait` is the
+# per-stage wait in the KVM boot.
 #
 # Runners: everything runs on GitHub-hosted ubuntu-latest. The build job is the
 # one that wants a big machine; to use a larger GitHub runner, change its
@@ -35,6 +37,11 @@ on:
     inputs:
       skip_build:
         description: 'Skip building; publish the newest earlier build artifact if SourceForge is older'
+        required: false
+        type: boolean
+        default: false
+      reuse_build_artifact:
+        description: 'Reuse the newest earlier chromiumos-ash-build artifact instead of compiling Lumen again; builds the repository, ISO and checks from it'
         required: false
         type: boolean
         default: false
@@ -95,6 +102,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     # A newer dispatch on the same branch supersedes a build still running.
     # Only the build is cancelled: an older run's publish jobs are never cut
     # off halfway through an upload.
@@ -291,7 +299,7 @@ jobs:
           echo "::warning::pins/lumen.sha is missing. The bootstrap follows the Lumen branch HEAD, and no pin names the tree it compiles, so this run neither restores nor saves the cached checkout: a key without the pin is the restore-keys prefix, and an entry written under it is one every later run restores whatever it compiles."
       - name: Restore the Chromium bootstrap checkout
         id: restore-bootstrap
-        if: ${{ steps.lumen-pin.outputs['have-pin'] == 'true' }}
+        if: ${{ steps.lumen-pin.outputs['have-pin'] == 'true' && !inputs.reuse_build_artifact }}
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -304,6 +312,7 @@ jobs:
       # build-kibaos.sh clones depot_tools when the directory is not a checkout.
       - name: Restore depot_tools
         id: restore-depot-tools
+        if: ${{ !inputs.reuse_build_artifact }}
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -317,6 +326,70 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$KIBAOS_BUILD_DISK" \
             "$KIBAOS_BUILD_DISK/chromium-bootstrap" \
             "$KIBAOS_BUILD_DISK/depot_tools"
+      # The compile of Lumen is the four hour part of the build. When a build
+      # with the same chromiumos-ash package already ran, its chromiumos-ash-build
+      # artifact holds the chrome binary and the package that compile made. With
+      # reuse_build_artifact the newest earlier artifact that has both is put
+      # under the paths build-kibaos.sh looks in, and the package is built
+      # without the Lumen checkout or depot_tools: only the other packages, the
+      # kibaos-core repository and the ISO are made on this run. The artifact
+      # must hold chromiumos-ash for the pkgver and pkgrel this tree has, or the
+      # run stops before the build starts.
+      - name: Reuse the previous Chromium build artifact
+        if: ${{ inputs.reuse_build_artifact }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          work="$KIBAOS_BUILD_DISK/reused-chromium"
+          rm -rf "$work"
+          mkdir -p "$work/unpacked"
+          out="$KIBAOS_BUILD_DISK/chromium-bootstrap/src/out/Ash"
+          pkgdest="$KIBAOS_BUILD_DISK/current-package/pkgdest"
+          mkdir -p "$out" "$pkgdest"
+          pkgver=$(awk -F= '$1 == "pkgver" {print $2; exit}' chromiumos-ash/PKGBUILD)
+          pkgrel=$(awk -F= '$1 == "pkgrel" {print $2; exit}' chromiumos-ash/PKGBUILD)
+          pkgname="chromiumos-ash-${pkgver}-${pkgrel}-x86_64.pkg.tar"
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          mapfile -t candidates < <(
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$api/actions/artifacts?name=chromiumos-ash-build&per_page=100" |
+              python3 -c '
+          import json, os, sys
+          current = os.environ["GITHUB_RUN_ID"]
+          for a in json.load(sys.stdin).get("artifacts", []):
+              run = a.get("workflow_run") or {}
+              if a.get("expired") or str(run.get("id")) == current:
+                  continue
+              print(a["id"], run.get("id", "?"), run.get("head_sha", "?"),
+                    a["created_at"], a["archive_download_url"], sep="\t")
+          '
+          )
+          chosen=
+          for row in "${candidates[@]}"; do
+            IFS=$'\t' read -r id run_id head_sha created url <<<"$row"
+            rm -rf "$work/unpacked" "$work/artifact.zip"
+            mkdir -p "$work/unpacked"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' -o "$work/artifact.zip" "$url" || continue
+            unzip -q -o "$work/artifact.zip" -d "$work/unpacked" || continue
+            if [ -f "$work/unpacked/chrome" ] && [ -f "$work/unpacked/chrome_sandbox" ] &&
+               compgen -G "$work/unpacked/${pkgname}.*" >/dev/null; then
+              chosen="$row"
+              break
+            fi
+          done
+          if [ -z "$chosen" ]; then
+            echo "::error::no earlier chromiumos-ash-build artifact holds chrome and chromiumos-ash-${pkgver}-${pkgrel}; run one build without reuse first, or clear reuse_build_artifact"
+            exit 1
+          fi
+          IFS=$'\t' read -r id run_id head_sha created url <<<"$chosen"
+          echo "reusing chromiumos-ash-build artifact $id from run $run_id (commit ${head_sha:0:12}, built $created)"
+          install -m 0755 "$work/unpacked/chrome" "$out/chrome"
+          install -m 0755 "$work/unpacked/chrome_sandbox" "$out/chrome_sandbox"
+          cp -f "$work/unpacked/${pkgname}".* "$pkgdest/"
+          rm -rf "$work"
+          ls -lh "$out/chrome" "$out/chrome_sandbox" "$pkgdest/${pkgname}".*
       # The build user takes the runner's uid, so what it writes to the cached
       # directories stays owned by the same uid from run to run.
       #
@@ -335,12 +408,17 @@ jobs:
       # packaging that one would publish an older desktop as a new ISO.
       - name: Start the build in Docker
         run: |
+          reuse_env=()
+          if [ "${{ inputs.reuse_build_artifact }}" = "true" ]; then
+            reuse_env=(-e KIBAOS_REUSE_CHROMIUM_PACKAGE=1)
+          fi
           date -u +%Y-%m-%dT%H:%M:%SZ > "$KIBAOS_BUILD_DISK/build-started-at"
           docker run --detach \
             --name kibaos-build \
             --privileged \
             -v "$PWD:/w" \
             -v "$KIBAOS_BUILD_DISK:/w/.build" \
+            "${reuse_env[@]}" \
             -e RUN_NUM="$GITHUB_RUN_NUMBER" \
             -e KIBA_ARCH="x86_64" \
             -e KIBAOS_SKIP_ISO=1 \
@@ -412,14 +490,14 @@ jobs:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.
       - name: Save the Chromium bootstrap checkout
-        if: ${{ always() && steps.lumen-pin.outputs['have-pin'] == 'true' && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
+        if: ${{ always() && !inputs.reuse_build_artifact && steps.lumen-pin.outputs['have-pin'] == 'true' && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}
           path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       - name: Save depot_tools
-        if: ${{ always() && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
+        if: ${{ always() && !inputs.reuse_build_artifact && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -471,9 +549,13 @@ jobs:
             echo "::error::the build stopped before Lumen produced chrome; there is no finished build to make an ISO from"
             exit 1
           fi
-          if [ ! -f "$started" ] || [ ! "$out/chrome" -nt "$started" ]; then
-            echo "::error::the chrome at $out/chrome was not linked by this run, only left in the restored checkout; packaging it would publish an older desktop as this build's ISO. The compile has to reach LINK ./chrome in this run first."
-            exit 1
+          # A reused artifact is an earlier run's chrome, so it is older than
+          # this run's stamp by design and the check does not apply to it.
+          if [ "${{ inputs.reuse_build_artifact }}" != "true" ]; then
+            if [ ! -f "$started" ] || [ ! "$out/chrome" -nt "$started" ]; then
+              echo "::error::the chrome at $out/chrome was not linked by this run, only left in the restored checkout; packaging it would publish an older desktop as this build's ISO. The compile has to reach LINK ./chrome in this run first."
+              exit 1
+            fi
           fi
           # A container that stopped with a code has built the compile, not
           # necessarily the package. The same entry point then runs before the
@@ -489,6 +571,9 @@ jobs:
             echo "the build container ended with exit code ${code}; finishing the package and the repository before the image"
             packaging=(-e KIBAOS_SKIP_CHROMIUM_BUILD=1 -e KIBAOS_SKIP_ISO=1)
             iso_cmd='useradd -m -u "$HOST_UID" kibaos-builder && export KIBAOS_BUILD_USER=kibaos-builder && bash /w/build-kibaos.sh && exec bash /w/installer/build-iso.sh'
+          fi
+          if [ "${{ inputs.reuse_build_artifact }}" = "true" ]; then
+            packaging+=(-e KIBAOS_REUSE_CHROMIUM_PACKAGE=1)
           fi
           repo="$KIBAOS_BUILD_DISK/private-repo"
           keyring="$KIBAOS_BUILD_DISK/kibaos-release.gpg"

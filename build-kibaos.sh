@@ -76,6 +76,9 @@ Environment:
   KIBAOS_SKIP_ISO      1 = stop after the signed package repository, with no
                        ISO: installer/build-iso.sh builds the image in the
                        release workflow, and it is the only ISO builder there.
+  KIBAOS_REUSE_CHROMIUM_PACKAGE
+                       1 = use the chromiumos-ash package already in
+                       current-package/pkgdest instead of compiling it.
 EOF
 }
 
@@ -278,7 +281,26 @@ build_source_packages() {
     require_user
     check_source_dependencies
 
-    bootstrap_chromium
+    # A reused Chromium build artifact (KIBAOS_REUSE_CHROMIUM_PACKAGE=1) puts
+    # the finished chromiumos-ash package in ASH_WORK/pkgdest. The Lumen
+    # checkout and depot_tools are not there, and nothing needs them: the
+    # package is not rebuilt, it is only checked against the version this
+    # tree's PKGBUILD names and carried on with kibaosfs into artifacts.
+    local reuse_chromium=${KIBAOS_REUSE_CHROMIUM_PACKAGE:-0}
+    if [[ "$reuse_chromium" == "1" ]]; then
+        local pkgver pkgrel
+        local -a found=()
+        pkgver=$(awk -F= '$1 == "pkgver" {print $2; exit}' "${SCRIPT_DIR}/chromiumos-ash/PKGBUILD")
+        pkgrel=$(awk -F= '$1 == "pkgrel" {print $2; exit}' "${SCRIPT_DIR}/chromiumos-ash/PKGBUILD")
+        mapfile -t found < <(find "$ASH_WORK/pkgdest" -maxdepth 1 -type f \
+            -name "chromiumos-ash-${pkgver}-${pkgrel}-x86_64.pkg.tar.*" ! -name '*.sig' \
+            -printf '%p\n' 2>/dev/null | LC_ALL=C sort)
+        (( ${#found[@]} == 1 )) ||
+            die "KIBAOS_REUSE_CHROMIUM_PACKAGE=1 needs exactly one chromiumos-ash-${pkgver}-${pkgrel} package in ${ASH_WORK}/pkgdest, found ${#found[@]}."
+        log "Reusing chromiumos-ash package ${found[0]}"
+    else
+        bootstrap_chromium
+    fi
 
     log "Building kibaosfs"
 
@@ -287,13 +309,17 @@ build_source_packages() {
     KIBAOS_WORKDIR="$KIBAOSFS_WORK" \
         bash "${CI_DIR}/build-kibaosfs-package.sh"
 
-    log "Building ChromiumOS Ash"
+    if [[ "$reuse_chromium" == "1" ]]; then
+        log "Skipping the ChromiumOS Ash package build (reused)"
+    else
+        log "Building ChromiumOS Ash"
 
-    mkdir -p "$ASH_WORK"
+        mkdir -p "$ASH_WORK"
 
-    CHROME_SRC="$CHROME_SRC" \
-    KIBAOS_WORKDIR="$ASH_WORK" \
-        bash "${CI_DIR}/build-current-chromiumos-ash-package.sh"
+        CHROME_SRC="$CHROME_SRC" \
+        KIBAOS_WORKDIR="$ASH_WORK" \
+            bash "${CI_DIR}/build-current-chromiumos-ash-package.sh"
+    fi
 
     log "Collecting source package artifacts"
 
@@ -451,6 +477,7 @@ run_source_as_builder() {
         KIBAOS_BOOTSTRAP_JOBS="$JOBS" \
         KIBAOS_DEPOT_TOOLS="$DEPOT_TOOLS" \
         KIBAOS_BOOTSTRAP_TARGET="$CHROMIUM_BOOTSTRAP" \
+        KIBAOS_REUSE_CHROMIUM_PACKAGE="${KIBAOS_REUSE_CHROMIUM_PACKAGE:-0}" \
         bash "${SCRIPT_DIR}/build-kibaos.sh" \
             --source-only \
             --no-deps \
