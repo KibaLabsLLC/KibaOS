@@ -36,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       skip_build:
-        description: 'Skip building; publish the newest earlier build artifact if SourceForge is older'
+        description: 'Skip building; reuse and publish the newest earlier build artifact'
         required: false
         type: boolean
         default: false
@@ -821,8 +821,7 @@ jobs:
             dist/kibaos-core-repository.tar.gz.sig
           retention-days: 7
 
-  # Picks the build to use (this run's, or the newest earlier one) and compares
-  # it with what is on SourceForge.
+  # Picks the build to use (this run's, or the newest earlier one).
   latest_x86_64:
     name: Pick the newest x86_64 build
     needs: build_x86_64
@@ -835,7 +834,6 @@ jobs:
       run_id: ${{ steps.pick.outputs.run_id }}
       patch_num: ${{ steps.pick.outputs.patch_num }}
       head_sha: ${{ steps.pick.outputs.head_sha }}
-      publish_needed: ${{ steps.compare.outputs.publish_needed }}
     steps:
       - name: Pick the newest x86_64 build artifact
         id: pick
@@ -909,47 +907,11 @@ jobs:
               }
             }
             core.setFailed(`No unexpired ${artifactName} artifact found in any previous run of ${workflowFile}${branch ? ` on branch ${branch}` : ''}.`);
-      - name: Compare with the latest version on SourceForge
-        id: compare
-        env:
-          SF_USER: ${{ secrets.SF_USER }}
-          SSHPASS: ${{ secrets.SF_PASS }}
-          ART: ${{ steps.pick.outputs.patch_num }}
-        run: |
-          if [ -z "$SF_USER" ] || [ -z "$SSHPASS" ]; then
-            echo "SourceForge credentials not configured. Nothing to push."
-            echo "publish_needed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          sudo apt-get update -qq
-          sudo apt-get install -y sshpass rsync
-          mkdir -p ~/.ssh
-          ssh-keyscan -H frs.sourceforge.net >> ~/.ssh/known_hosts
-
-          SF=/home/frs/project/kibaos
-          read_version() {
-            local f v
-            f=$(mktemp)
-            sshpass -e rsync -q "$SF_USER@frs.sourceforge.net:${SF}/$1" "$f" 2>/dev/null || true
-            v=$(grep -Eo '^[0-9]+' "$f" | head -1 || true)
-            echo "${v:-0}"
-          }
-
-          SF_ISO=$(read_version x86_64/last-iso-build-number-x86_64.txt)
-
-          PUB=false
-          [ "$SF_ISO" -lt "$ART" ] && PUB=true
-          echo "publish_needed=${PUB}" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Latest artifact vs SourceForge (x86_64)"
-            echo "- Latest artifact: v${ART}"
-            echo "- SourceForge ISO: v${SF_ISO} -> publish ${PUB}"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish_x86_64:
     name: Publish to SourceForge
     needs: latest_x86_64
-    if: ${{ !cancelled() && needs.latest_x86_64.result == 'success' && needs.latest_x86_64.outputs.publish_needed == 'true' }}
+    if: ${{ !cancelled() && needs.latest_x86_64.result == 'success' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
     permissions:
