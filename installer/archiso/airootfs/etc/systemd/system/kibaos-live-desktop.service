@@ -10,7 +10,9 @@ ConditionKernelCommandLine=kibaos.installer=desktop
 After=plymouth-quit.service
 # The seat a compositor asks libseat for before it looks at a graphics device.
 # This unit has no logind session and no PAM session to get one from, so seatd
-# is the seat manager, and losing this race costs the desktop.
+# is the seat manager, and losing this race costs the desktop. The live account
+# must be in seatd's `seat` group to use the socket; kibaos-live-desktop adds
+# it before it drops to that account.
 After=seatd.service
 # The account the session runs as is made by systemd-sysusers at first boot.
 After=systemd-sysusers.service

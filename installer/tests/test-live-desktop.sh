@@ -341,6 +341,51 @@ grep -Fq 'Restart this computer' "$TMP/live.noseat.out" ||
   fail 'a missing seat gave nothing to do next'
 [[ ! -s $TMP/session.calls ]] || fail 'the desktop started with no seat'
 
+# 6b. seatd's own group is `seat` (seatd's sysusers file says `g seat - -`),
+# and the live account must join it before setpriv starts the session. Getting
+# this wrong is what made weston fail with "Permission denied" on
+# /run/seatd.sock while libseat fell through to logind, which has no session
+# on this path.
+install -d -m 0755 "$TMP/seat-bin"
+cat >"$TMP/seat-bin/getent" <<STUB
+#!$BASH_BIN
+if [[ "\$1" == group && "\$2" == seat ]]; then
+  printf 'seat:x:4242:\n'
+  exit 0
+fi
+if [[ "\$1" == group && "\$2" == seatd ]]; then
+  exit 2
+fi
+exec /usr/bin/getent "\$@"
+STUB
+cat >"$TMP/seat-bin/usermod" <<STUB
+#!$BASH_BIN
+printf '%s\n' "\$*" >>"$TMP/usermod.calls"
+: >"$TMP/seat-added"
+STUB
+cat >"$TMP/seat-bin/id" <<STUB
+#!$BASH_BIN
+if [[ "\$1" == -G ]]; then
+  printf '%s' "\$(/usr/bin/id -G "\$@")"
+  [[ ! -e "$TMP/seat-added" ]] || printf ' 4242'
+  printf '\n'
+  exit 0
+fi
+exec /usr/bin/id "\$@"
+STUB
+chmod +x "$TMP/seat-bin/getent" "$TMP/seat-bin/usermod" "$TMP/seat-bin/id"
+rm -f "$TMP/usermod.calls" "$TMP/seat-added"
+live seatgroup roomy KIBAOS_LIVE_SEAT_PRESENT=1 \
+  PATH="$TMP/seat-bin:$TMP/bin:$PATH"
+grep -Fxq -- "-aG seat -- $(id -un)" "$TMP/usermod.calls" ||
+  fail 'the live account was not added to seatd group seat'
+grep -Fq -- '--groups=' "$TMP/setpriv.calls" ||
+  fail 'the session was not given supplementary groups'
+grep -Fq '4242' "$TMP/setpriv.calls" ||
+  fail 'the session was not given the seat group'
+grep -Fxq 'ran' "$TMP/session.calls" ||
+  fail 'the session did not start after joining the seat group'
+
 # 7. The installer, from the desktop.
 [[ -x $LAUNCH ]] || {
   echo "the installer launcher is not executable: $LAUNCH" >&2
@@ -399,7 +444,7 @@ grep -Fq 'd /home/liveuser 0700 liveuser liveuser -' "$TMPFILES" ||
 grep -Fq 'RAM-backed' "$TMPFILES" ||
   fail 'the temporary home is not described as temporary'
 
-echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account, low memory no longer stops the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
+echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory no longer stops the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
 
 # What only a real boot can prove: that seatd gives the compositor the device,
 # that weston and Ash draw on the MacBook Air, and that stopping the desktop
