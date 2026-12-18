@@ -24,8 +24,9 @@ name: "Build KibaOS"
 # Triggered by hand (Actions -> "Build KibaOS" -> Run workflow); a push does
 # nothing. `skip_build` reuses the newest earlier artifact instead of building,
 # `reuse_build_artifact` reuses the newest chromiumos-ash-build artifact and
-# builds only the package repository and the ISO, and `vmtest_wait` is the
-# per-stage wait in the KVM boot.
+# builds only the package repository and the ISO, `reuse_and_skip_sf` reuses
+# the newest earlier build artifact without building and publishes nothing,
+# and `vmtest_wait` is the per-stage wait in the KVM boot.
 #
 # Runners: everything runs on GitHub-hosted ubuntu-latest. The build job is the
 # one that wants a big machine; to use a larger GitHub runner, change its
@@ -42,6 +43,11 @@ on:
         default: false
       reuse_build_artifact:
         description: 'Reuse one of the 5 newest earlier chromiumos-ash-build artifacts instead of compiling Lumen again; builds the repository, ISO and checks from it'
+        required: false
+        type: boolean
+        default: false
+      reuse_and_skip_sf:
+        description: 'Reuse the newest earlier kibaos-build artifact, skip the build, and publish nothing; the VM test still runs'
         required: false
         type: boolean
         default: false
@@ -81,7 +87,7 @@ defaults:
 jobs:
   build_x86_64:
     name: Build x86_64 ISO
-    if: ${{ !inputs.skip_build }}
+    if: ${{ !inputs.skip_build && !inputs.reuse_and_skip_sf }}
     # This is a GitHub-hosted ubuntu-latest: four vCPUs, 16 GB of memory and
     # one 145 GB disk that /mnt sits on as well, so "the runner's scratch
     # disk" below is the same disk as the workspace. The compile of about
@@ -911,7 +917,7 @@ jobs:
   publish_x86_64:
     name: Publish to SourceForge
     needs: latest_x86_64
-    if: ${{ !cancelled() && needs.latest_x86_64.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.reuse_and_skip_sf && needs.latest_x86_64.result == 'success' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
     permissions:
@@ -930,7 +936,39 @@ jobs:
           name: kibaos-build-x86_64
           run-id: ${{ needs.latest_x86_64.outputs.run_id }}
           github-token: ${{ github.token }}
-          path: dist
+          path: artifact-download
+      # Unzip the downloaded artifact into a directory of its own, then find
+      # the ISO inside it and copy the files flat into dist/ for the checks
+      # and the upload below.
+      - name: Unzip the artifact and find the ISO
+        run: |
+          set -Eeuo pipefail
+          rm -rf artifact dist
+          mkdir -p artifact dist
+          shopt -s nullglob globstar
+          zips=(artifact-download/**/*.zip)
+          if [ "${#zips[@]}" -gt 0 ]; then
+            command -v unzip >/dev/null 2>&1 || {
+              sudo apt-get update -qq
+              sudo apt-get install -y -q --no-install-recommends unzip
+            }
+            for z in "${zips[@]}"; do
+              echo "Unzipping $z"
+              unzip -q -o "$z" -d artifact
+            done
+          else
+            cp -a artifact-download/. artifact/
+          fi
+          shopt -s nullglob
+          if [ ! -d artifact ] || [ -z "$(find artifact -type f -name '*.iso' -print -quit)" ]; then
+            echo "::error::the downloaded build artifact has no ISO after unzipping"
+            find artifact -maxdepth 4 -type f -print || true
+            exit 1
+          fi
+          find artifact -type f -exec cp -t dist -- {} +
+          iso=$(find dist -maxdepth 1 -type f -name '*.iso' -print -quit)
+          echo "Found ISO in the artifact: $iso"
+          ls -lh dist
       # The key comes from the repository, never from the artifact: a key
       # shipped beside the image would only prove the image vouched for itself.
       - name: Check out the release key
@@ -981,7 +1019,7 @@ jobs:
       - name: Prepare SSH
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y sshpass rsync
+          sudo apt-get install -y sshpass rsync unzip
           mkdir -p ~/.ssh
           ssh-keyscan -H frs.sourceforge.net >> ~/.ssh/known_hosts
       - name: Remove previous build from SourceForge
@@ -1024,7 +1062,7 @@ jobs:
   publish_repo_x86_64:
     name: Publish the kibaos-core repository
     needs: latest_x86_64
-    if: ${{ !cancelled() && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.reuse_and_skip_sf && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     # The repository release is one shared target; two promotions must not
