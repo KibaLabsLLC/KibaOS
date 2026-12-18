@@ -386,6 +386,16 @@ grep -Fq '4242' "$TMP/setpriv.calls" ||
 grep -Fxq 'ran' "$TMP/session.calls" ||
   fail 'the session did not start after joining the seat group'
 
+# The group is not touched until the real socket is there: no socket means no
+# usermod attempt, even when seat's group exists.
+rm -f "$TMP/usermod.calls" "$TMP/seat-added"
+live noseatgroup roomy PATH="$TMP/seat-bin:$TMP/bin:$PATH"
+[[ ! -s $TMP/usermod.calls ]] ||
+  fail 'the seat group was changed before the seat socket existed'
+grep -Fq 'cannot reach the screen' "$TMP/live.noseatgroup.out" ||
+  fail 'a missing seat socket was not reported'
+[[ ! -s $TMP/session.calls ]] || fail 'the session started with no seat socket'
+
 # 7. The installer, from the desktop.
 [[ -x $LAUNCH ]] || {
   echo "the installer launcher is not executable: $LAUNCH" >&2

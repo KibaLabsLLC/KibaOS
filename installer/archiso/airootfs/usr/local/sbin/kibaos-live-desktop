@@ -146,15 +146,15 @@ live_account() {
 # Arch's seatd package creates the group `seat` (/usr/lib/sysusers.d/seatd.conf
 # says `g seat - -`) and runs `seatd -g seat`, so /run/seatd.sock is owned
 # root:seat with mode 0770 and only a member of `seat` can connect to it. The
-# group is read from the socket when the socket exists, so the account joins
-# the group the socket actually checks; `seat` and then `seatd` are the
-# fallbacks for a boot where the socket is not there yet.
+# group is read from the socket, so the account joins the group the socket
+# actually checks; `seat` and then `seatd` are the fallbacks when the socket
+# has no usable owning group.
 #
 # It is done here rather than as an `m liveuser seat` line in the sysusers file
 # because systemd-sysusers sorts all files by name across directories, and
 # /etc/sysusers.d/kibaos-live.conf is read before seatd's own file, before the
-# seat group exists. This runs once per boot, before the session, and is
-# idempotent.
+# seat group exists. This runs once per boot, after wait_for_seat has found the
+# socket and before the session starts, and is idempotent.
 seat_group_name() {
   local owner= candidate
   if [[ -S $SEAT_SOCKET ]]; then
@@ -191,7 +191,8 @@ seat_group_membership() {
   # The socket is the authority: prove the account may connect to it before
   # the session asks libseat for a seat, rather than finding out as the
   # compositor's "Permission denied".
-  if [[ ${KIBAOS_LIVE_SEAT_PRESENT:-0} != 1 && -S $SEAT_SOCKET ]]; then
+  if [[ ${KIBAOS_LIVE_SEAT_PRESENT:-0} != 1 ]]; then
+    [[ -S $SEAT_SOCKET ]] || return 1
     "$SETPRIV" --reuid="$LIVE_UID" --regid="$LIVE_GID" --groups="$LIVE_GROUPS" \
       -- test -w "$SEAT_SOCKET" >/dev/null 2>&1 || return 1
   fi
@@ -199,12 +200,20 @@ seat_group_membership() {
 }
 
 seat_ready() {
+  local owner
   # A seam for the tests, and the only one in this file. A socket cannot be
   # made in a source checkout on a machine with no seatd, and what this check
   # is worth is a real boot's evidence anyway; saying the seat is there lets
   # installer/tests/test-live-desktop.sh exercise everything around it.
   [[ ${KIBAOS_LIVE_SEAT_PRESENT:-0} != 1 ]] || return 0
-  [[ -S $SEAT_SOCKET ]]
+  [[ -S $SEAT_SOCKET ]] || return 1
+  # The group that owns the socket must resolve before the session can join
+  # it, so wait for both the socket and its group.
+  owner=$(stat -c '%G' -- "$SEAT_SOCKET" 2>/dev/null) || return 1
+  case $owner in
+    ''|root|UNKNOWN) return 0 ;;
+    *) getent group "$owner" >/dev/null 2>&1 ;;
+  esac
 }
 
 wait_for_seat() {
@@ -320,7 +329,14 @@ if [[ -n $missing ]]; then
     "$INSTALL_HINT Nothing has been written to any disk."
 fi
 
-if ! seat_group_membership || ! wait_for_seat; then
+if ! wait_for_seat; then
+  stop_here \
+    'The KibaOS desktop cannot reach the screen' \
+    'A compositor asks libseat for a seat before it opens the graphics device, and there is no seat manager (seatd) running on this boot.' \
+    'Restart this computer. If it says this again, run kibaos-installer-start --text here: the text installer does not need a seat.'
+fi
+
+if ! seat_group_membership; then
   stop_here \
     'The KibaOS desktop cannot reach the screen' \
     'A compositor asks libseat for a seat before it opens the graphics device, and the live account could not use the seat manager (seatd) on this boot.' \
