@@ -105,7 +105,7 @@ cat >"$labwc_config/rc.xml" <<'LABWCRC' 2>/dev/null || true
   </theme>
   <windowRules>
     <windowRule identifier="*" serverDecoration="no">
-      <action name="SetFullscreen" />
+      <action name="ToggleFullscreen" />
     </windowRule>
   </windowRules>
 </labwc_config>
@@ -175,7 +175,6 @@ unset DISPLAY WAYLAND_DISPLAY
 started=$(date +%s)
 labwc \
   --config-dir "$labwc_config" \
-  --socket "${KIBAOS_LABWC_SOCKET:-wayland-1}" \
   --session "$session_command" &
 labwc_pid=$!
 trap 'kill -TERM "$labwc_pid" 2>/dev/null' TERM INT HUP

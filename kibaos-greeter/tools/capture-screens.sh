@@ -73,23 +73,27 @@ cat >"$TMP/labwc/rc.xml" <<'LABWCRC'
   </theme>
   <windowRules>
     <windowRule identifier="*" serverDecoration="no">
-      <action name="SetFullscreen" />
+      <action name="ToggleFullscreen" />
     </windowRule>
   </windowRules>
 </labwc_config>
 LABWCRC
 shots() {
-  local height=$1 socket=$2 set=$3
+  local height=$1 set=$2 socket_path socket
+  rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \
-    labwc --config-dir "$TMP/labwc" --socket="$socket" \
+    labwc --config-dir "$TMP/labwc" \
     >"$TMP/labwc-${set}.log" 2>&1 &
   LABWC_PID=$!
   disown "$LABWC_PID" 2>/dev/null || true
+  socket_path=
   for _ in $(seq 1 40); do
-    [[ -S $XDG_RUNTIME_DIR/$socket ]] && break
+    socket_path=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-*' -print -quit 2>/dev/null || true)
+    [[ -n "$socket_path" ]] && break
     sleep 0.25
   done
-  [[ -S $XDG_RUNTIME_DIR/$socket ]] || { echo "labwc did not start" >&2; return 1; }
+  [[ -n "$socket_path" ]] || { echo "labwc did not start" >&2; return 1; }
+  socket=${socket_path##*/}
   # The headless output starts at 1024x768. Resize it when wlr-randr is present
   # so the tall weather panel is drawn whole.
   if command -v wlr-randr >/dev/null 2>&1; then
@@ -99,8 +103,13 @@ shots() {
   WAYLAND_DISPLAY="$socket" KIBAOS_SHOT_SET="$set" \
     python3 "${PACKAGE}/tools/capture-screens.py"
   kill "$LABWC_PID" 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    kill -0 "$LABWC_PID" 2>/dev/null || break
+    sleep 0.1
+  done
   LABWC_PID=
+  rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
 }
 
-shots 860 wl-kibaos-shots screens
-shots 1600 wl-kibaos-tall weather-full
+shots 860 screens
+shots 1600 weather-full

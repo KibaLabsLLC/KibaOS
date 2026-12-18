@@ -217,7 +217,7 @@ if ! mkdir -p "${LABWC_CONFIG_DIR}" 2>/dev/null ||
   </theme>
   <windowRules>
     <windowRule identifier="*" serverDecoration="no">
-      <action name="SetFullscreen" />
+      <action name="ToggleFullscreen" />
     </windowRule>
   </windowRules>
 </labwc_config>
@@ -273,7 +273,6 @@ done
 
 LABWC_ARGS=(
     --config-dir "${LABWC_CONFIG_DIR}"
-    --socket "${KIBAOS_LABWC_SOCKET:-wayland-1}"
     --session "${SESSION_COMMAND}"
 )
 

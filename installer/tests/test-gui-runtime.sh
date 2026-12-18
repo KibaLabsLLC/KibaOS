@@ -128,25 +128,27 @@ cat >"$TMP/labwc/rc.xml" <<'LABWCRC'
   </theme>
   <windowRules>
     <windowRule identifier="*" serverDecoration="no">
-      <action name="SetFullscreen" />
+      <action name="ToggleFullscreen" />
     </windowRule>
   </windowRules>
 </labwc_config>
 LABWCRC
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \
-  labwc --config-dir "$TMP/labwc" --socket=wl-kibaos-test \
+  labwc --config-dir "$TMP/labwc" \
   >"$TMP/labwc.log" 2>&1 &
 LABWC_PID=$!
 # Out of the job table. The compositor can report a signal on its way out of
 # a kill, and the shell would otherwise report that in the middle of the test
 # results as though the test had segfaulted.
 disown "$LABWC_PID" 2>/dev/null || true
+socket=
 for _ in $(seq 1 40); do
-  [[ -S $XDG_RUNTIME_DIR/wl-kibaos-test ]] && break
+  socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-*' -print -quit 2>/dev/null || true)
+  [[ -n $socket ]] && break
   sleep 0.25
 done
-[[ -S $XDG_RUNTIME_DIR/wl-kibaos-test ]] || skip 'labwc did not start here'
-export WAYLAND_DISPLAY=wl-kibaos-test
+[[ -n $socket ]] || skip 'labwc did not start here'
+export WAYLAND_DISPLAY="${socket##*/}"
 
 status=0
 python3 "$ROOT/installer/tests/gui_runtime_test.py" || status=$?

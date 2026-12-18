@@ -161,7 +161,7 @@ run_session "${workdir}/dri-gpu"
 grep -Fxq 'labwc started' "${workdir}/state/kibaos/labwc.log"
 grep -Fxq 'previous session' "${workdir}/state/kibaos/labwc.log.1"
 grep -Fxq 'arg=--config-dir' "${workdir}/labwc.log"
-grep -Fq 'SetFullscreen' "${workdir}/runtime/kibaos-labwc/rc.xml"
+grep -Fq 'ToggleFullscreen' "${workdir}/runtime/kibaos-labwc/rc.xml"
 [[ ! -e "${workdir}/runtime/kibaos-labwc/rc.xml.kibaos" ]]
 
 # No render node at all: the desktop draws in software, and says so.

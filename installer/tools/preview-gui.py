@@ -17,8 +17,8 @@ being able to hand out a screenshot protocol.
 It needs a display, and a headless one is enough:
 
     WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \\
-        labwc --socket=wl-preview &
-    WAYLAND_DISPLAY=wl-preview installer/tools/preview-gui.py --out /tmp/shots
+        labwc &
+    WAYLAND_DISPLAY=wayland-0 installer/tools/preview-gui.py --out /tmp/shots
 
 Every page name from the flow works, plus the state names (`welcome`,
 `review`, `gate`, `progress`, `done`, `failure`, `stopped`, `planned`), plus
