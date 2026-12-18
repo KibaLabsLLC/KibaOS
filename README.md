@@ -77,10 +77,6 @@ A clean, familiar desktop that is easy to find your way around.
 | Memory | About 4 GB. On a computer with less, the installer shows text, not windows |
 | Screen | Any monitor that works with your computer |
 
-An Intel Mac works too. The [2011 11-inch MacBook Air
-guide](docs/macbook-air-2011.md) says what that machine needs, and it is the
-place to look before a Mac does something the table above does not describe.
-
 ## Try it before you install it
 
 The KibaOS download is a live system. Start your computer from the USB drive and
