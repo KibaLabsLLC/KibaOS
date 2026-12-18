@@ -37,26 +37,20 @@ KIBAOS_PROBE_EXCLUDED_DRIVERS=${KIBAOS_PROBE_EXCLUDED_DRIVERS:-vgem vkms}
 # result exactly as the sysfs evidence alone made it.
 KIBAOS_PROBE_GL_TIMEOUT=${KIBAOS_PROBE_GL_TIMEOUT:-5}
 
-# Archiso's copy-on-write layer is RAM-backed by default. Extracting the shell
-# packages into the live overlay and then running Chromium against them costs
-# well over a gigabyte on top of the running system, so a machine that would
-# technically start a compositor can still be one that should be given the text
-# installer instead. The floor is a conservative default, not a hard minimum: it
-# is the point below which the live graphical installer is at real risk of an out
-# of memory kill, and it says nothing about the installed system, which has the
-# whole disk and no RAM-backed overlay to contend with. It was 6 GiB, which sent
-# 8 GiB machines to the text installer once the live image had taken its share;
-# 4 GiB leaves those machines the graphical path, and KIBAOS_FORCE_GUI is there
-# for anyone who wants to try below it anyway.
+# The graphical memory floor. Neither the installer nor the live desktop
+# switches away because free memory is below this: low memory on the live image
+# says nothing about the installed system, and the graphical installer can still
+# draw a window with little free memory. The floor is only the point below which
+# the readiness page warns, because Archiso's copy-on-write layer is RAM-backed
+# and the live image needs room for its own changes.
 KIBAOS_PROBE_MIN_GUI_MIB=${KIBAOS_PROBE_MIN_GUI_MIB:-4096}
 
 # An explicit request to run the graphical installer past the soft checks: the
 # ones where the compositor can still start and the probe only declined out of
-# caution. It overrides low memory, software rendering, and the unproven VMware
-# display path. It deliberately cannot override a missing or virtual-only GPU:
-# forcing a compositor onto a machine with no render node only trades the text
-# installer for a black one, which is the single failure this file exists to
-# prevent.
+# caution. It overrides software rendering and the unproven VMware display path.
+# It deliberately cannot override a missing or virtual-only GPU: forcing a
+# compositor onto a machine with no render node only trades the text installer
+# for a black one, which is the single failure this file exists to prevent.
 KIBAOS_FORCE_GUI=${KIBAOS_FORCE_GUI:-0}
 
 KIBAOS_PROBE_RENDERER=
@@ -258,13 +252,6 @@ _kibaos_probe_renderer() {
     fi
   fi
 
-  if (( KIBAOS_PROBE_MEM_MIB < KIBAOS_PROBE_MIN_GUI_MIB )) &&
-     [[ $KIBAOS_FORCE_GUI != 1 ]]; then
-    KIBAOS_PROBE_RENDERER=tui
-    KIBAOS_PROBE_REASON=low-memory
-    return 0
-  fi
-
   # VMware's vmwgfx render node is useful evidence that a driver loaded, but
   # a headless VMware console can still reject the first DRM frame when Cage
   # tries to take over the VT.  Treat that unproven display path as text mode
@@ -327,9 +314,6 @@ kibaos_probe_advice() {
       else
         printf '%s' "This computer has no working graphics driver and no 3D acceleration, and KibaOS's desktop needs both. It will install, and it will start to a blank screen."
       fi
-      ;;
-    low-memory)
-      printf '%s' "The graphical installer needs $(( KIBAOS_PROBE_MIN_GUI_MIB / 1024 )) GB of free memory, and there is less than that here. The installed system will have more to work with, so the desktop itself is not affected."
       ;;
     vmware-kms-uncertain)
       printf '%s' 'VMware exposed a vmwgfx render node, but this live console could not prove that a visible DRM output is available. Staying in text mode avoids a blank compositor screen. Enable a visible VMware 3D display, or set KIBAOS_ALLOW_VMWARE_GUI=1 only for diagnostic testing.'

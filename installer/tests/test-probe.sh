@@ -8,9 +8,9 @@
 # rather than against the one machine that happens to be running the suite.
 #
 # The distinction the tests below insist on: a missing GPU predicts a black
-# screen after installation, and low memory on the live image does not. The
-# installed system has more memory available than the live image does, and
-# telling a user their computer will not work when it will is its own failure.
+# screen after installation, and low memory on the live image does not. Low
+# memory no longer switches the installer to text at all: the installed system
+# has more memory available than the live image does.
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -145,19 +145,14 @@ check 'display only reason' "$reason" display-only
 check 'display only does not predict a black screen' "$black" no
 
 
-# --- render node present, but not enough memory for the live graphical path -
+# --- low memory no longer switches the graphical installer to text ----------
+# Low memory on the live image says nothing about the installed system, so a
+# usable render node keeps the graphical installer even below the floor. The
+# floor is only the readiness page warning.
 IFS='|' read -r renderer reason black graphics < <(probe "$TMP/dri-ok" "$TMP/meminfo.small")
-check 'low memory renderer' "$renderer" tui
-check 'low memory reason' "$reason" low-memory
+check 'low memory renderer' "$renderer" gui
+check 'low memory reason' "$reason" ok
 check 'low memory does not predict a black screen' "$black" no
-
-# --- low memory, but the operator forced the graphical path -----------------
-# KIBAOS_FORCE_GUI overrides the checks where the compositor can still start.
-# Low memory is one of them: it only ever described the live image, never the
-# installed disk, so forcing past it risks a tight live session and nothing more.
-IFS='|' read -r renderer reason black graphics < <(probe "$TMP/dri-ok" "$TMP/meminfo.small" 4096 0 "$TMP/drm-empty" "$PATH" 1)
-check 'forced gui past low memory renderer' "$renderer" gui
-check 'forced gui past low memory reason' "$reason" ok
 
 # --- force cannot conjure a GPU: a missing render node stays text ------------
 # The black-screen guarantee outranks the override. Forcing a compositor onto a
@@ -181,10 +176,10 @@ check 'forced renderer' "$renderer" tui
 check 'forced reason' "$reason" forced
 check 'forcing text mode does not predict a black screen' "$black" no
 
-# --- an unreadable meminfo is treated as not enough memory, not as a crash --
+# --- an unreadable meminfo does not stop the graphical installer ------------
 IFS='|' read -r renderer reason black graphics < <(probe "$TMP/dri-ok" "$TMP/absent-meminfo")
-check 'unreadable meminfo renderer' "$renderer" tui
-check 'unreadable meminfo reason' "$reason" low-memory
+check 'unreadable meminfo renderer' "$renderer" gui
+check 'unreadable meminfo reason' "$reason" ok
 
 # --- a render node is not a claim about 3D acceleration ---------------------
 # A renderD* device file proves a driver published a node. It does not prove
@@ -340,7 +335,7 @@ bare_advice=$(advice "$TMP/bare-bin")
   fail 'bare metal was not told what is actually wrong'
 
 # --- every reason code has advice written for it -----------------------------
-for reason in ok forced no-dri-dir no-render-node low-memory virtual-gpu-only software-rendering vmware-kms-uncertain; do
+for reason in ok forced no-dri-dir no-render-node virtual-gpu-only software-rendering vmware-kms-uncertain; do
   text=$(env -u DISPLAY -u WAYLAND_DISPLAY KIBAOS_PROBE_GL_TIMEOUT=0.2 \
     KIBAOS_PROBE_DRI_DIR="$TMP/dri-ok" KIBAOS_PROBE_MEMINFO="$TMP/meminfo.big" bash -c '
     . '"$ROOT"'/installer/lib/kibaos-probe.sh
@@ -370,16 +365,5 @@ flatten "$TMP/fallback.out" | grep -Fq 'vmware' ||
   fail 'the fallback screen does not pass the virtual machine advice through'
 flatten "$TMP/fallback.out" | grep -Fq 'display settings' ||
   fail 'the fallback screen does not tell the user what to change'
-
-# Low memory is a different message: it must not claim the desktop is broken.
-render_fallback "$TMP/dri-ok" "$TMP/meminfo.small" "$TMP/bare-bin" >"$TMP/lowmem.out"
-flatten "$TMP/lowmem.out" | grep -Fq 'GB of free memory, and there is less than that here' ||
-  fail 'the low-memory fallback does not explain itself'
-# Captured and matched rather than piped into a negated `grep -q`, which
-# cannot fail: grep exits on its first match, the pipeline upstream dies of a
-# broken pipe, `pipefail` reports 141, and the `!` turns that into a pass.
-lowmem_text=$(flatten "$TMP/lowmem.out")
-[[ $lowmem_text != *'no working 3D acceleration'* ]] ||
-  fail 'a low-memory machine was told it has no 3D acceleration'
 
 echo 'installer graphics probe test: PASS'

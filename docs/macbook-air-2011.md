@@ -126,12 +126,11 @@ only way in.
 ## In the installer
 
 The entry you chose starts the graphical installer, and the graphical installer
-checks the machine before it draws anything. That check includes a floor of 4 GiB
-of free memory, below which it hands over to the text installer and prints the
-reason (`KIBAOS_PROBE_MIN_GUI_MIB` in `installer/lib/kibaos-probe.sh`). **On a
-2 GB machine that is what happens**, and it is not a failure: both front ends
-install the same system. On a 4 GB machine the graphical installer runs, because
-the HD 3000 publishes a render node the check accepts.
+checks the machine before it draws anything. Low memory alone no longer sends it
+to the text installer: the 4 GiB floor in `installer/lib/kibaos-probe.sh`
+(`KIBAOS_PROBE_MIN_GUI_MIB`) is now only a warning on the readiness page. On
+this machine the graphical installer runs, because the HD 3000 publishes a
+render node the check accepts.
 
 The questions are the same ones the README describes. Three answers matter more
 on this machine than on a desktop:

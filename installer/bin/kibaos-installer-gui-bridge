@@ -374,8 +374,8 @@ gb_readiness() {
         "bootctl is-secure-boot: ${secure}")" ;;
   esac
 
-  # Memory, from the same probe the renderer decision uses. Reported in the
-  # unit the number is printed on the side of the machine in, not in mebibytes.
+  # Memory, from the same probe the graphics checks use. Reported in the unit
+  # the number is printed on the side of the machine in, not in mebibytes.
   local free_gb
   free_gb=$(printf '%s.%s' "$(( KIBAOS_PROBE_MEM_MIB / 1024 ))" \
     "$(( (KIBAOS_PROBE_MEM_MIB % 1024) * 10 / 1024 ))")

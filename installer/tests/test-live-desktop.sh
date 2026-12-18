@@ -53,7 +53,7 @@ machine() { # name, available memory in kB, driver
     >"$TMP/$name/meminfo"
 }
 machine roomy 8000000 i915   # 7.6 GB: the desktop has somewhere to run
-machine tight 1500000 i915   # 1.4 GB: below the probe's own graphical floor
+machine tight 1500000 i915   # 1.4 GB: below the old graphical floor, still starts
 
 # The fakes the live path runs. Each writes down what it was asked to do, in a
 # directory the test owns, because half of these assertions are about a program
@@ -93,21 +93,13 @@ cat >"$TMP/bin/weston" <<STUB
 #!$BASH_BIN
 exit 0
 STUB
-# A renderer string, so the probe's optional GL step answers the same thing on
-# every machine this test runs on. Without it, a host with a real eglinfo that
-# reports a software rasteriser stops the probe before it reaches the memory
-# floor, and the low-memory case would test the host rather than the file.
-cat >"$TMP/bin/eglinfo" <<STUB
-#!$BASH_BIN
-printf 'Renderer string: Mesa Intel(R) HD Graphics 3000\n'
-STUB
 # A file that says what it is. An empty one is not executable on a filesystem
 # that decides the bit from the contents, and the check this stands in for is
 # one the image's own file_permissions sets.
 printf '#!%s\nexit 0\n' "$BASH_BIN" >"$TMP/ash"
 : >"$TMP/no-such-socket"
 chmod +x "$TMP/start" "$TMP/session" "$TMP/setpriv" "$TMP/shell" \
-  "$TMP/systemctl" "$TMP/bin/weston" "$TMP/bin/eglinfo" "$TMP/ash"
+  "$TMP/systemctl" "$TMP/bin/weston" "$TMP/ash"
 
 uid=$(id -u)
 gid=$(id -g)
@@ -282,23 +274,16 @@ grep -Fq 'kibaos-installer-start' "$TMP/live.good.out" ||
 grep -Fq 'The KibaOS desktop stopped' "$TMP/console.good" ||
   fail 'the reason a session ended never reached the console'
 
-# 4. Low memory: the console, with the probe's own number, and the way to the
-# installer. No desktop attempt at all.
+# 4. Low memory does not stop the desktop: the session still starts on the
+# console even below the old graphical memory floor.
 live tight tight KIBAOS_LIVE_SEAT_PRESENT=1
-[[ ! -s $TMP/session.calls ]] ||
-  fail 'the desktop started on a machine below the probe graphical floor'
-[[ ! -s $TMP/setpriv.calls ]] || fail 'the live account was dropped to anyway'
-grep -Fq 'needs more memory' "$TMP/live.tight.out" ||
-  fail 'a machine below the graphical floor was not told why'
-grep -Fq 'needs 4 GB of free memory' "$TMP/live.tight.out" ||
-  fail 'the low-memory message does not use the floor kibaos-probe.sh sets'
-grep -Fq 'KIBAOS_PROBE_MIN_GUI_MIB' "$LIVE" ||
-  fail 'the live path keeps its own copy of the graphical memory floor'
-grep -Fq 'kibaos-installer-start --text' "$TMP/live.tight.out" ||
-  fail 'the low-memory message does not say how to install'
-grep -Fq 'needs more memory' "$TMP/console.tight" ||
-  fail 'the low-memory message never reached the console'
-[[ -s $TMP/shell.calls ]] || fail 'the low-memory path left no way to type'
+grep -Fxq 'ran' "$TMP/session.calls" ||
+  fail 'the desktop did not start on a machine below the old graphical memory floor'
+grep -Fq 'This is a trial' "$TMP/live.tight.out" ||
+  fail 'the low-memory machine did not reach the trial notice'
+if grep -Fq 'needs more memory' "$TMP/live.tight.out"; then
+  fail 'the low-memory machine was still stopped with a memory message'
+fi
 
 # 5. The desktop is missing from the image, piece by piece.
 live nosession roomy KIBAOS_LIVE_SEAT_PRESENT=1 KIBAOS_LIVE_SESSION="$TMP/absent"
@@ -414,9 +399,8 @@ grep -Fq 'd /home/liveuser 0700 liveuser liveuser -' "$TMPFILES" ||
 grep -Fq 'RAM-backed' "$TMPFILES" ||
   fail 'the temporary home is not described as temporary'
 
-echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account, low memory and a missing desktop say why and how to install, and the installer opens from the desktop through one polkit rule)'
+echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account, low memory no longer stops the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
 
 # What only a real boot can prove: that seatd gives the compositor the device,
-# that weston and Ash draw on the MacBook Air, that 4 GB is the right floor for
-# this desktop, and that stopping the desktop with the installer unit's
-# Conflicts releases DRM master before cage takes it.
+# that weston and Ash draw on the MacBook Air, and that stopping the desktop
+# with the installer unit's Conflicts releases DRM master before cage takes it.

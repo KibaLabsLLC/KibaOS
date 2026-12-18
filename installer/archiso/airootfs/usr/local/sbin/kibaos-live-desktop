@@ -42,13 +42,6 @@ PLYMOUTH=${KIBAOS_PLYMOUTH:-plymouth}
 # seatd daemon on this socket and a logind session, and this session is
 # deliberately neither a login nor a PAM session, so it is seatd or nothing.
 SEAT_SOCKET=${KIBAOS_LIVE_SEAT_SOCKET:-/run/seatd.sock}
-# The probe both front ends already use, and the one place the graphical
-# floor is written down. Staged at the installed path by build-iso.sh; the
-# override exists because this file is run from a source checkout by
-# installer/tests/test-live-desktop.sh, which is the only place it is not at
-# that path.
-PROBE_LIB=${KIBAOS_PROBE_LIB:-/usr/local/lib/kibaos/kibaos-probe.sh}
-
 INSTALL_HINT='To install KibaOS, run kibaos-installer-start on this console.'
 
 LIVE_UID=
@@ -210,23 +203,6 @@ desktop_missing() {
   return 1
 }
 
-# Whether this machine is below the graphical floor both front ends use.
-#
-# The threshold is not written here on purpose. kibaos-probe.sh is where the
-# number, the reason and KIBAOS_FORCE_GUI live, and a second number in a second
-# file is a second answer to the same question. Only low memory stops this
-# path: the probe also declines software rendering for the installer, and the
-# desktop draws in software by itself (chromiumos-ash-session.sh) and says so,
-# so using that part of its advice here would take away the one thing this
-# entry exists for.
-low_memory() {
-  [[ -r $PROBE_LIB ]] || return 1
-  # shellcheck source=/dev/null
-  . "$PROBE_LIB"
-  kibaos_probe_renderer
-  [[ ${KIBAOS_PROBE_REASON:-} == low-memory ]]
-}
-
 # A runtime directory the session owns.
 #
 # systemd does not make /run/user for a process that is not a session and this
@@ -308,13 +284,6 @@ if ! seat_group_membership || ! wait_for_seat; then
     'The KibaOS desktop cannot reach the screen' \
     'A compositor asks libseat for a seat before it opens the graphics device, and there is no seat manager running on this boot.' \
     'Restart this computer. If it says this again, run kibaos-installer-start --text here: the text installer does not need a seat.'
-fi
-
-if low_memory; then
-  stop_here \
-    'The KibaOS desktop needs more memory than this computer has' \
-    "The desktop needs $(( KIBAOS_PROBE_MIN_GUI_MIB / 1024 )) GB of free memory, and this computer has ${KIBAOS_PROBE_MEMORY:-less than that} available. The live image is held in memory as well, so the desktop and the image compete for the same memory." \
-    "To install KibaOS, run kibaos-installer-start --text here. The system it installs is the same one, and nothing has been written to any disk."
 fi
 
 if ! prepare_runtime_dir; then
