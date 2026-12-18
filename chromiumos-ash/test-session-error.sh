@@ -165,15 +165,15 @@ grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
 grep -Fxq 'software=1' "${workdir}/weston.log"
 grep -Fq 'drawing the desktop in software' "${workdir}/logger.log"
 
-# A render node this user can open: nothing changes from before.
-run_session "${workdir}/dri-gpu"
+# A render node this user can open uses the GPU only when asked.
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
 grep -Fxq 'software=0' "${workdir}/weston.log"
 [[ ! -e "${workdir}/logger.log" ]]
 
 # The old rule on request: no GPU is an error, and weston never starts.
-run_session "${workdir}/dri-none" KIBAOS_ALLOW_SOFTWARE_RENDERER=0
+run_session "${workdir}/dri-none" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_ALLOW_SOFTWARE_RENDERER=0
 [[ "${session_status}" == 78 ]]
 grep -Fq 'missing-render' "${workdir}/child-error"
 [[ ! -e "${workdir}/weston.log" ]]
@@ -187,14 +187,14 @@ grep -Fxq 'software=1' "${workdir}/weston.log"
 # A render node this user can open, with no 3D behind it: virtio-gpu on a host
 # that gives it none. That is no GPU, not a permissions fault, and the desktop
 # draws in software and says why.
-run_session "${workdir}/dri-gpu" KIBAOS_SYSFS_DRM="${workdir}/sysfs-no-virgl"
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-no-virgl"
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
 grep -Fxq 'software=1' "${workdir}/weston.log"
 grep -Fq 'virtio-gpu without virgl' "${workdir}/logger.log"
 
 # The same device with the host's 3D switched on is a GPU like any other.
-run_session "${workdir}/dri-gpu" KIBAOS_SYSFS_DRM="${workdir}/sysfs-virgl"
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-virgl"
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
 grep -Fxq 'software=0' "${workdir}/weston.log"
@@ -225,7 +225,7 @@ if [[ "$(id -u)" != 0 ]]; then
   : >"${workdir}/dri-locked/card0"
   : >"${workdir}/dri-locked/renderD128"
   chmod 000 "${workdir}/dri-locked/renderD128"
-  run_session "${workdir}/dri-locked"
+  run_session "${workdir}/dri-locked" KIBAOS_FORCE_SOFTWARE_RENDERING=0
   [[ "${session_status}" == 78 ]]
   grep -Fq 'render-permission' "${workdir}/child-error"
   [[ ! -e "${workdir}/weston.log" ]]
@@ -352,7 +352,7 @@ grep -Fq 'kind=missing-dri' "${workdir}/state/session-error.txt"
 # it. kibaos.session=safe is the one that has to work on a machine whose
 # desktop will not start: software rendering, and a log that says why.
 : >"${workdir}/cmdline"
-run_session "${workdir}/dri-gpu"
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 grep -Fxq 'software=0' "${workdir}/weston.log"
 grep -Fxq 'verbose=0' "${workdir}/weston.log"
 [[ ! -e "${workdir}/logger.log" ]]
@@ -368,7 +368,7 @@ grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
 # Verbose without safe keeps the GPU: a desktop that starts and then
 # misbehaves is not a machine to take the GPU away from.
 printf 'kibaos.session=verbose\n' >"${workdir}/cmdline"
-run_session "${workdir}/dri-gpu"
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'software=0' "${workdir}/weston.log"
 grep -Fxq 'verbose=1' "${workdir}/weston.log"
@@ -382,7 +382,7 @@ grep -Fxq 'software=1' "${workdir}/weston.log"
 
 # A typo must never be the reason a machine has no desktop.
 printf 'kibaos.session=load\n' >"${workdir}/cmdline"
-run_session "${workdir}/dri-gpu"
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'software=0' "${workdir}/weston.log"
 grep -Fxq 'verbose=0' "${workdir}/weston.log"

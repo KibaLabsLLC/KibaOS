@@ -145,9 +145,12 @@ software_reason='no usable GPU render device'
 if [[ "${render_node_no_3d}" == 1 ]]; then
     software_reason='the GPU render device has no 3D behind it (virtio-gpu without virgl)'
 fi
-if [[ "${KIBAOS_FORCE_SOFTWARE_RENDERING:-0}" == 1 ]]; then
+# KibaOS draws in software by default. EGL fails on some machines, and a
+# compositor that exits before the session starts gives no desktop at all.
+# Set KIBAOS_FORCE_SOFTWARE_RENDERING=0 to use the GPU when one has 3D.
+if [[ "${KIBAOS_FORCE_SOFTWARE_RENDERING:-1}" == 1 ]]; then
     KIBAOS_SOFTWARE_RENDERING=1
-    software_reason='software rendering was asked for'
+    software_reason='software rendering is the default'
 elif [[ "${render_node_usable}" == 0 ]]; then
     if [[ "${render_node_found}" == 1 && "${render_node_no_3d}" == 0 ]]; then
         session_refuses render-permission 'render-node preflight failed' \

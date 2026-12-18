@@ -267,7 +267,7 @@ def _virtio_sysfs(scratch: str, virgl: bool) -> str:
 
 
 def _drive_wrapper(scratch: str, render_node: bool, sysfs: str = "",
-                   vconsole: str = "") -> str:
+                   vconsole: str = "", force_software=None) -> str:
     stubs = os.path.join(scratch, "bin")
     os.makedirs(stubs, exist_ok=True)
     weston = os.path.join(stubs, "weston")
@@ -303,6 +303,8 @@ def _drive_wrapper(scratch: str, render_node: bool, sysfs: str = "",
                KIBAOS_DRI_DIR=dri, KIBAOS_TEST_WESTON_LOG=log,
                KIBAOS_SYSFS_DRM=sysfs, XDG_RUNTIME_DIR=scratch,
                KIBAOS_VCONSOLE_CONF=record)
+    if force_software is not None:
+        env["KIBAOS_FORCE_SOFTWARE_RENDERING"] = force_software
     subprocess.run(["bash", _wrapper], env=env, check=False,
                    capture_output=True, timeout=30)
     if not os.path.isfile(log):
@@ -321,10 +323,15 @@ if os.path.isfile(_wrapper):
               "with no GPU render node the greeter is not told to draw with "
               "cairo, so GTK goes looking for a GL it cannot have")
         _gpu = _drive_wrapper(_scratch, render_node=True)
-        check("arg=--renderer=auto" in _gpu.splitlines(),
-              "a machine with a usable GPU was given a software renderer")
-        check("gsk=unset" in _gpu.splitlines(),
-              "a machine with a usable GPU had the greeter forced to cairo")
+        check("arg=--renderer=pixman" in _gpu.splitlines()
+              and "gsk=cairo" in _gpu.splitlines(),
+              "a machine with a usable GPU did not default to software "
+              "rendering, so an EGL failure can stop the login screen")
+        _gpu_gl = _drive_wrapper(_scratch, render_node=True,
+                                 force_software="0")
+        check("arg=--renderer=auto" in _gpu_gl.splitlines()
+              and "gsk=unset" in _gpu_gl.splitlines(),
+              "KIBAOS_FORCE_SOFTWARE_RENDERING=0 did not restore the GPU")
         # A render node with no 3D behind it is no GPU. On virtio-gpu without
         # the host's 3D, GTK's software GL starved the screen's own main loop.
         _bare = _drive_wrapper(_scratch, render_node=True,
@@ -335,9 +342,9 @@ if os.path.isfile(_wrapper):
               "login screen renders with software GL and stops answering")
         _virgl = _drive_wrapper(_scratch, render_node=True,
                                 sysfs=_virtio_sysfs(_scratch, virgl=True))
-        check("arg=--renderer=auto" in _virgl.splitlines()
-              and "gsk=unset" in _virgl.splitlines(),
-              "virtio-gpu with the host's 3D was given a software renderer")
+        check("arg=--renderer=pixman" in _virgl.splitlines()
+              and "gsk=cairo" in _virgl.splitlines(),
+              "virtio-gpu with the host's 3D did not default to software")
 
         # The keyboard. XKB lines in the machine's record are the layout the
         # passwords were typed on, so weston is given them in a config file;

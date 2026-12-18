@@ -58,7 +58,9 @@ for node in "${KIBAOS_DRI_DIR:-/dev/dri}"/renderD*; do
     break
   fi
 done
-if [[ ${KIBAOS_FORCE_SOFTWARE_RENDERING:-0} == 1 || $have_render == 0 ]]; then
+# Draw in software unless a machine asks for the GPU. EGL fails on some
+# machines, and a greeter that exits keeps the desktop away.
+if [[ ${KIBAOS_FORCE_SOFTWARE_RENDERING:-1} == 1 || $have_render == 0 ]]; then
   renderer="${KIBAOS_WESTON_RENDERER:-pixman}"
   export GSK_RENDERER="${GSK_RENDERER:-cairo}"
 fi
