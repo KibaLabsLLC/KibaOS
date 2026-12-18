@@ -930,6 +930,14 @@ jobs:
       MARKER: last-iso-build-number-x86_64.txt
       PATCH_NUM: ${{ needs.latest_x86_64.outputs.patch_num }}
     steps:
+      # Check out the key before downloading anything. actions/checkout runs
+      # git clean on the workspace, and that would delete downloaded files.
+      # The key comes from the repository, never from the artifact: a key
+      # shipped beside the image would only prove the image vouched for itself.
+      - name: Check out the release key
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: pins
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
@@ -937,17 +945,21 @@ jobs:
           run-id: ${{ needs.latest_x86_64.outputs.run_id }}
           github-token: ${{ github.token }}
           path: artifact-download
-      # Unzip the downloaded artifact into a directory of its own, then find
-      # the ISO inside it and copy the files flat into dist/ for the checks
-      # and the upload below.
+      # Find the ISO in the downloaded artifact, whether the download is an
+      # artifact zip or an unzipped folder. Unpack nested zips recursively,
+      # search recursively, then copy the files flat into dist/ for the
+      # checks and the upload below.
       - name: Unzip the artifact and find the ISO
         run: |
           set -Eeuo pipefail
           rm -rf artifact dist
           mkdir -p artifact dist
-          shopt -s nullglob globstar
-          zips=(artifact-download/**/*.zip)
-          if [ "${#zips[@]}" -gt 0 ]; then
+          if [ -d artifact-download ]; then
+            cp -a artifact-download/. artifact/
+          fi
+          for pass in 1 2 3 4 5; do
+            mapfile -d '' zips < <(find artifact -type f -name '*.zip' -print0)
+            [ "${#zips[@]}" -gt 0 ] || break
             command -v unzip >/dev/null 2>&1 || {
               sudo apt-get update -qq
               sudo apt-get install -y -q --no-install-recommends unzip
@@ -955,26 +967,19 @@ jobs:
             for z in "${zips[@]}"; do
               echo "Unzipping $z"
               unzip -q -o "$z" -d artifact
+              rm -f -- "$z"
             done
-          else
-            cp -a artifact-download/. artifact/
-          fi
-          shopt -s nullglob
-          if [ ! -d artifact ] || [ -z "$(find artifact -type f -name '*.iso' -print -quit)" ]; then
+          done
+          iso_src=$(find artifact -type f -name '*.iso' -print -quit)
+          if [ -z "$iso_src" ]; then
             echo "::error::the downloaded build artifact has no ISO after unzipping"
-            find artifact -maxdepth 4 -type f -print || true
+            find artifact -maxdepth 8 -type f -print || true
             exit 1
           fi
           find artifact -type f -exec cp -t dist -- {} +
           iso=$(find dist -maxdepth 1 -type f -name '*.iso' -print -quit)
           echo "Found ISO in the artifact: $iso"
           ls -lh dist
-      # The key comes from the repository, never from the artifact: a key
-      # shipped beside the image would only prove the image vouched for itself.
-      - name: Check out the release key
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: pins
       - name: Verify the signed artifacts
         run: |
           set -Eeuo pipefail
@@ -1077,30 +1082,53 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       KIBAOS_RELEASE_DRY_RUN: ${{ inputs.repo_dry_run && '1' || '' }}
     steps:
-      - name: Download build artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: kibaos-build-x86_64
-          run-id: ${{ needs.latest_x86_64.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: dist
+      # Check out the tools and key before downloading the artifact. Checkout
+      # cleans the workspace, so it must not run after the download.
       - name: Check out ci and the release key
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
             ci
             pins
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: kibaos-build-x86_64
+          run-id: ${{ needs.latest_x86_64.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: artifact-download
       - name: Verify and unpack the signed repository
         run: |
           set -Eeuo pipefail
-          if [ ! -s dist/kibaos-core-repository.tar.gz.sig ]; then
+          rm -rf dist staged
+          mkdir -p dist staged
+          if [ -d artifact-download ]; then
+            cp -a artifact-download/. dist/
+          fi
+          for pass in 1 2 3 4 5; do
+            mapfile -d '' zips < <(find dist -type f -name '*.zip' -print0)
+            [ "${#zips[@]}" -gt 0 ] || break
+            command -v unzip >/dev/null 2>&1 || {
+              sudo apt-get update -qq
+              sudo apt-get install -y -q --no-install-recommends unzip
+            }
+            for z in "${zips[@]}"; do
+              unzip -q -o "$z" -d dist
+              rm -f -- "$z"
+            done
+          done
+          archive=$(find dist -type f -name 'kibaos-core-repository.tar.gz' -print -quit)
+          signature=$(find dist -type f -name 'kibaos-core-repository.tar.gz.sig' -print -quit)
+          if [ -z "$signature" ] || [ ! -s "$signature" ]; then
             echo "::error::the kibaos-core repository archive has no signature; refusing to publish it"
             exit 1
           fi
-          gpgv --keyring pins/kibaos-release.gpg \
-            dist/kibaos-core-repository.tar.gz.sig dist/kibaos-core-repository.tar.gz
-          mkdir -p staged
-          tar -xzf dist/kibaos-core-repository.tar.gz -C staged
+          if [ -z "$archive" ] || [ ! -s "$archive" ]; then
+            echo "::error::the kibaos-core repository archive is missing from the artifact"
+            exit 1
+          fi
+          gpgv --keyring pins/kibaos-release.gpg "$signature" "$archive"
+          tar -xzf "$archive" -C staged
           test -f staged/repository/kibaos-core.db
           test -f staged/repository/SHA256SUMS
       - name: Install the tools the publisher needs
@@ -1142,10 +1170,28 @@ jobs:
           path: ./vmtest-artifact
       - name: Locate extracted ISO
         run: |
-          ISO_PATH="$(find ./vmtest-artifact -type f -name '*.iso' -print -quit)"
+          set -Eeuo pipefail
+          rm -rf vmtest-files
+          mkdir -p vmtest-files
+          if [ -d ./vmtest-artifact ]; then
+            cp -a ./vmtest-artifact/. vmtest-files/
+          fi
+          for pass in 1 2 3 4 5; do
+            mapfile -d '' zips < <(find vmtest-files -type f -name '*.zip' -print0)
+            [ "${#zips[@]}" -gt 0 ] || break
+            if ! command -v unzip >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -q --no-install-recommends unzip
+            fi
+            for z in "${zips[@]}"; do
+              unzip -q -o "$z" -d vmtest-files
+              rm -f -- "$z"
+            done
+          done
+          ISO_PATH="$(find vmtest-files -type f -name '*.iso' -print -quit)"
           if [ -z "$ISO_PATH" ]; then
             echo "::error::The downloaded artifact did not contain an ISO file."
-            find ./vmtest-artifact -maxdepth 4 -type f -print || true
+            find vmtest-files -maxdepth 8 -type f -print || true
             exit 1
           fi
           test -s "$ISO_PATH" || { echo "::error::Downloaded ISO is empty: $ISO_PATH"; exit 1; }
