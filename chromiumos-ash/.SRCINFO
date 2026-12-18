@@ -160,6 +160,5 @@ pkgbase = chromiumos-ash
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
-	sha256sums = SKIP
 
 pkgname = chromiumos-ash
