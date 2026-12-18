@@ -13,7 +13,7 @@
 #
 # The command is the session wrapper, not the greeter. greetd runs its command
 # on a bare virtual terminal and a GTK4 program cannot draw on one, so the
-# wrapper starts weston first and hands the greeter to it.
+# wrapper starts labwc first and hands the greeter to it.
 
 [terminal]
 vt = 1

@@ -434,7 +434,7 @@ def keyboard_layout(paths: tuple = LAYOUT_FILES) -> str:
 def screen_layout() -> str:
     """The layout this screen types on, which is not always the machine's.
 
-    The session script gives weston a layout only from XKB lines, and says
+    The session script gives labwc a layout only from XKB lines, and says
     which one it gave in KIBAOS_GREETER_XKB_LAYOUT. A machine that names its
     keyboard only as a console KEYMAP types US here, and saying otherwise to
     somebody whose password was just refused sends them looking in the wrong

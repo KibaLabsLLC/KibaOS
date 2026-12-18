@@ -42,7 +42,7 @@ installed="${work}/installed"
 # it, because the argument about adding one is the point of the list.
 EXTERNAL=(
   '/usr/bin/tuigreet'        # greetd-tuigreet, the text greeter
-  '/usr/bin/weston'          # weston, the compositor both sessions draw on
+  '/usr/bin/labwc'           # labwc, the compositor both sessions draw on
   '/usr/bin/bash'            # bash
   '/usr/bin/sh'              # bash
   '/usr/bin/dbus-run-session' # dbus

@@ -33,7 +33,7 @@ grub
 mtools
 dosfstools
 gnupg
-weston
+labwc
 # kibaosfs's cover test makes its fixtures by re-encoding a picture, and says
 # "ffmpeg is needed to make the fixtures" when there is none. ffmpeg is an
 # optdepend of the package at runtime, but this is the build machine: makepkg

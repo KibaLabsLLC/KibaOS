@@ -295,7 +295,7 @@ PY
     echo '| | |'
     echo '|---|---|'
     local name
-    for name in glibc icu python gtk4 weston chromiumos-ash kibaos-greeter; do
+    for name in glibc icu python gtk4 labwc chromiumos-ash kibaos-greeter; do
       echo "| ${name} | $(pacman -Q "$name" 2>/dev/null | cut -d' ' -f2) |"
     done
     echo

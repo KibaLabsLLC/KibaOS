@@ -53,7 +53,7 @@ PROTECTED_PACKAGES = frozenset({
     "pacman",
     "polkit",
     "systemd",
-    "weston",
+    "labwc",
 })
 
 

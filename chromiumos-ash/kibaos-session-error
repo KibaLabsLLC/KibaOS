@@ -90,9 +90,9 @@ case "${error_kind}" in
     reason='A DRM render device exists, but this account cannot access it.'
     advice='Verify the video/render groups and seat permissions, then sign in again.'
     ;;
-  missing-weston)
+  missing-labwc)
     title='KibaOS could not start the desktop'
-    reason='The Weston compositor is not installed or is not executable.'
+    reason='The labwc compositor is not installed or is not executable.'
     advice='Repair the kibaos package installation before trying to log in again.'
     ;;
   runtime-dir)
@@ -238,6 +238,6 @@ for tty_path in "${KIBAOS_ERROR_TTY:-}" /dev/tty /dev/console /dev/tty1; do
 done
 
 case "${error_kind}" in
-  missing-render|missing-dri|render-permission|missing-weston|runtime-dir) exit 78 ;;
+  missing-render|missing-dri|render-permission|missing-labwc|runtime-dir) exit 78 ;;
   *) exit 79 ;;
 esac

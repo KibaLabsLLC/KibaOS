@@ -244,14 +244,14 @@ check(S.keyboard_layout((_xorg, _debian)) == "fr",
 check(S.keyboard_layout(("/nowhere", _debian)) == "de",
       "a missing first file stopped the search instead of continuing it")
 
-# The session script's word on what weston was given beats every file: a
+# The session script's word on what labwc was given beats every file: a
 # machine that names its keyboard only as a console KEYMAP types US on this
 # screen, and the line under a refused password has to say so.
 _saved_layout = os.environ.pop("KIBAOS_GREETER_XKB_LAYOUT", None)
 try:
     os.environ["KIBAOS_GREETER_XKB_LAYOUT"] = "us"
     check(S.screen_layout() == "us",
-          "the layout the session gave weston did not win over the files")
+          "the layout the session gave labwc did not win over the files")
     os.environ["KIBAOS_GREETER_XKB_LAYOUT"] = "ru,us"
     check(S.screen_layout() == "ru",
           "the first of the session's layouts is the one a screen starts on")

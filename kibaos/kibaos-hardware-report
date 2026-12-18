@@ -121,7 +121,7 @@ run_capture systemctl-failed systemctl --failed --no-pager
 run_capture user-systemctl-failed systemctl --user --failed --no-pager
 run_capture kibaos-packages pacman -Q kibaos kibaos-full kibaos-ai chromiumos-ash kibaos-system-helper kibaos-account-helper kibaos-webapp-shortcuts shill-nm-adapter
 run_shell_capture kibaos-files 'pacman -Ql kibaos chromiumos-ash kibaos-system-helper kibaos-account-helper kibaos-webapp-shortcuts shill-nm-adapter 2>/dev/null | sort'
-run_shell_capture kibaos-processes 'ps -eo pid,ppid,stat,ni,pri,pcpu,pmem,comm,args | grep -E "chrome|kibaos|weston|Xwayland|NetworkManager|shill|pipewire|wireplumber|cras|ollama" | grep -v grep'
+run_shell_capture kibaos-processes 'ps -eo pid,ppid,stat,ni,pri,pcpu,pmem,comm,args | grep -E "chrome|kibaos|labwc|Xwayland|NetworkManager|shill|pipewire|wireplumber|cras|ollama" | grep -v grep'
 run_shell_capture kibaos-effective-flags 'tr "\0" " " </proc/$(pgrep -n chrome 2>/dev/null || echo 0)/cmdline 2>/dev/null'
 
 run_capture cpu lscpu
@@ -150,7 +150,6 @@ run_capture vulkaninfo vulkaninfo --summary
 run_capture vainfo vainfo
 
 run_capture wayland-info wayland-info
-run_capture weston-info weston-info
 run_capture xrandr xrandr --verbose
 run_shell_capture display-env 'printf "XDG_SESSION_TYPE=%s\nWAYLAND_DISPLAY=%s\nDISPLAY=%s\nXDG_RUNTIME_DIR=%s\n" "${XDG_SESSION_TYPE:-}" "${WAYLAND_DISPLAY:-}" "${DISPLAY:-}" "${XDG_RUNTIME_DIR:-}"'
 

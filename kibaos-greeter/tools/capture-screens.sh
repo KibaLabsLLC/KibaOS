@@ -4,7 +4,7 @@ set -Eeuo pipefail
 HERE=$(cd -- "$(dirname -- "$0")" && pwd -P)
 PACKAGE=$(cd -- "${HERE}/.." && pwd -P)
 TMP=$(mktemp -d)
-cleanup() { [[ -z ${WESTON_PID:-} ]] || kill "$WESTON_PID" 2>/dev/null || true; rm -rf "$TMP"; }
+cleanup() { [[ -z ${LABWC_PID:-} ]] || kill "$LABWC_PID" 2>/dev/null || true; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 export GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
@@ -63,22 +63,43 @@ export KIBAOS_WEATHER_CACHE="$TMP/weather.json"
 # open on, which is what the scroller inside it is for, and a popover cannot
 # be allocated taller than the window holding it. So the part under the fold
 # is shot again on a compositor tall enough to hold all of it.
+install -d "$TMP/labwc"
+cat >"$TMP/labwc/rc.xml" <<'LABWCRC'
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <maximizedDecoration>none</maximizedDecoration>
+    <keepBorder>no</keepBorder>
+  </theme>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="SetFullscreen" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+LABWCRC
 shots() {
   local height=$1 socket=$2 set=$3
-  weston --backend=headless --width=1280 --height="$height" \
-    --shell=kiosk-shell.so --socket="$socket" --idle-time=0 \
-    >"$TMP/weston-${set}.log" 2>&1 &
-  WESTON_PID=$!
-  disown "$WESTON_PID" 2>/dev/null || true
+  WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \
+    labwc --config-dir "$TMP/labwc" --socket="$socket" \
+    >"$TMP/labwc-${set}.log" 2>&1 &
+  LABWC_PID=$!
+  disown "$LABWC_PID" 2>/dev/null || true
   for _ in $(seq 1 40); do
     [[ -S $XDG_RUNTIME_DIR/$socket ]] && break
     sleep 0.25
   done
-  [[ -S $XDG_RUNTIME_DIR/$socket ]] || { echo "weston did not start" >&2; return 1; }
+  [[ -S $XDG_RUNTIME_DIR/$socket ]] || { echo "labwc did not start" >&2; return 1; }
+  # The headless output starts at 1024x768. Resize it when wlr-randr is present
+  # so the tall weather panel is drawn whole.
+  if command -v wlr-randr >/dev/null 2>&1; then
+    WAYLAND_DISPLAY="$socket" wlr-randr --output HEADLESS-1 \
+      --custom-mode "1280x${height}@60Hz" >/dev/null 2>&1 || true
+  fi
   WAYLAND_DISPLAY="$socket" KIBAOS_SHOT_SET="$set" \
     python3 "${PACKAGE}/tools/capture-screens.py"
-  kill "$WESTON_PID" 2>/dev/null || true
-  WESTON_PID=
+  kill "$LABWC_PID" 2>/dev/null || true
+  LABWC_PID=
 }
 
 shots 860 wl-kibaos-shots screens

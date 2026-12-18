@@ -244,7 +244,7 @@ def rows(window) -> list:
         index += 1
 
 
-#: One window, built once. weston's kiosk shell segfaults when a toplevel is
+#: One window, built once. A compositor can crash when a toplevel is
 #: created and destroyed repeatedly, and a compositor that dies mid test takes
 #: the client with it and reports nothing about why. Every test therefore
 #: reuses the window and re-points it at a fresh scripted greetd, which is also

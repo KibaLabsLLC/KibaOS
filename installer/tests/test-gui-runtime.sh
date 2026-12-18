@@ -8,18 +8,17 @@
 # broken for exactly that reason.
 #
 # GTK needs a compositor to give a window a size, so one is started here. It is
-# `weston --backend=headless`, which is the same shape as the `cage` the image
-# actually ships - a Wayland compositor with a kiosk shell and one client - and
-# it needs no GPU, no display and no seat. When it is not installed, the test
-# skips rather than failing: the build host is not required to have it, and the
-# source-level tests still run.
+# `labwc` on the wlroots headless backend, a Wayland compositor with one client
+# and a fullscreen window, and it needs no GPU, no display and no seat. When it
+# is not installed, the test skips rather than failing: the build host is not
+# required to have it, and the source-level tests still run.
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 TMP=$(mktemp -d)
 
 cleanup() {
-  [[ -z ${WESTON_PID:-} ]] || kill "$WESTON_PID" 2>/dev/null || true
+  [[ -z ${LABWC_PID:-} ]] || kill "$LABWC_PID" 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -27,7 +26,7 @@ trap cleanup EXIT
 skip() { echo "installer GUI runtime test: SKIP ($1)"; exit 0; }
 
 command -v python3 >/dev/null 2>&1 || skip 'python3 not available'
-command -v weston >/dev/null 2>&1 || skip 'no headless compositor (weston)'
+command -v labwc >/dev/null 2>&1 || skip 'no headless compositor (labwc)'
 
 # The environment goes first, before anything imports GTK.
 #
@@ -119,18 +118,34 @@ export KIBAOS_INPUT_SYSFS="$TMP/input"
 export XDG_RUNTIME_DIR="$TMP/xdg"
 chmod 700 "$XDG_RUNTIME_DIR"
 
-weston --backend=headless --width=1280 --height=860 --shell=kiosk-shell.so \
-  --socket=wl-kibaos-test --idle-time=0 >"$TMP/weston.log" 2>&1 &
-WESTON_PID=$!
-# Out of the job table. The compositor crashes on its way out of a kill, and
-# the shell would otherwise report that in the middle of the test results as
-# though the test had segfaulted.
-disown "$WESTON_PID" 2>/dev/null || true
+mkdir -p "$TMP/labwc"
+cat >"$TMP/labwc/rc.xml" <<'LABWCRC'
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <maximizedDecoration>none</maximizedDecoration>
+    <keepBorder>no</keepBorder>
+  </theme>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="SetFullscreen" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+LABWCRC
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \
+  labwc --config-dir "$TMP/labwc" --socket=wl-kibaos-test \
+  >"$TMP/labwc.log" 2>&1 &
+LABWC_PID=$!
+# Out of the job table. The compositor can report a signal on its way out of
+# a kill, and the shell would otherwise report that in the middle of the test
+# results as though the test had segfaulted.
+disown "$LABWC_PID" 2>/dev/null || true
 for _ in $(seq 1 40); do
   [[ -S $XDG_RUNTIME_DIR/wl-kibaos-test ]] && break
   sleep 0.25
 done
-[[ -S $XDG_RUNTIME_DIR/wl-kibaos-test ]] || skip 'weston did not start here'
+[[ -S $XDG_RUNTIME_DIR/wl-kibaos-test ]] || skip 'labwc did not start here'
 export WAYLAND_DISPLAY=wl-kibaos-test
 
 status=0

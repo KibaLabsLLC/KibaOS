@@ -30,10 +30,10 @@ Exec=/usr/bin/chromiumos-ash-session %U
 Type=Application
 """
 
-WESTON = """\
+LABWC = """\
 [Desktop Entry]
 Name=Alternative desktop
-Exec=/usr/bin/weston
+Exec=/usr/bin/labwc
 Type=Application
 """
 
@@ -115,11 +115,11 @@ class Fixture:
 def test_kibaos_leads_whatever_it_is_called() -> None:
     """Alphabetical order would put KibaOS behind anything starting with A."""
     fixture = Fixture({"chromiumos-ash-wayland.desktop": KIBAOS,
-                       "aaa-weston.desktop": WESTON})
+                       "aaa-labwc.desktop": LABWC})
     try:
         found = S.sessions()
         check([session.ident for session in found] ==
-              ["chromiumos-ash-wayland.desktop", "aaa-weston.desktop"],
+              ["chromiumos-ash-wayland.desktop", "aaa-labwc.desktop"],
               "the KibaOS session is not the first thing offered")
         check(found[0].name == "KibaOS",
               "the session picker shows a file name rather than a name")
@@ -140,7 +140,7 @@ def test_field_codes_never_reach_the_compositor() -> None:
 
 def test_a_hidden_session_stays_hidden() -> None:
     fixture = Fixture({"a.desktop": HIDDEN, "b.desktop": NO_DISPLAY,
-                       "c.desktop": WESTON})
+                       "c.desktop": LABWC})
     try:
         found = [session.name for session in S.sessions()]
         check(found == ["Alternative desktop"],
@@ -190,7 +190,7 @@ def test_a_key_from_an_action_never_reaches_the_session() -> None:
 
 
 def test_an_entry_with_nothing_to_run_is_not_offered() -> None:
-    fixture = Fixture({"a.desktop": NO_EXEC, "b.desktop": WESTON})
+    fixture = Fixture({"a.desktop": NO_EXEC, "b.desktop": LABWC})
     try:
         found = [session.name for session in S.sessions()]
         check(found == ["Alternative desktop"],
@@ -201,7 +201,7 @@ def test_an_entry_with_nothing_to_run_is_not_offered() -> None:
 
 def test_a_session_whose_binary_is_gone_is_not_offered() -> None:
     """TryExec is how an entry says its own program was uninstalled."""
-    fixture = Fixture({"a.desktop": MISSING_BINARY, "b.desktop": WESTON})
+    fixture = Fixture({"a.desktop": MISSING_BINARY, "b.desktop": LABWC})
     try:
         found = [session.name for session in S.sessions()]
         check(found == ["Alternative desktop"],
@@ -231,7 +231,7 @@ def test_kibaos_leads_whatever_its_file_is_called() -> None:
     the one screen that decides what it starts.
     """
     fixture = Fixture({"chromiumos-ash.desktop": KIBAOS,
-                       "aaa-fallback.desktop": WESTON})
+                       "aaa-fallback.desktop": LABWC})
     try:
         found = [session.ident for session in S.sessions()]
         check(found == ["chromiumos-ash.desktop", "aaa-fallback.desktop"],
@@ -253,7 +253,7 @@ def test_a_wrapper_that_is_not_installed_is_not_run() -> None:
     absent = "/nowhere/at/all/kibaos-session-supervisor"
     os.environ["KIBAOS_GREETER_WRAPPER"] = absent
     try:
-        check(S.wrapped(["/usr/bin/weston"]) == ["/usr/bin/weston"],
+        check(S.wrapped(["/usr/bin/labwc"]) == ["/usr/bin/labwc"],
               "a wrapper that is not installed was still put in front")
         check(S.missing_supervisor() == absent,
               "a missing supervisor was not reported at all")
@@ -264,8 +264,8 @@ def test_a_wrapper_that_is_not_installed_is_not_run() -> None:
             os.environ["KIBAOS_GREETER_WRAPPER"] = saved
     # A wrapper a caller names is used as named: that is how the tests above
     # and any machine with its own supervisor say so.
-    check(S.wrapped(["/usr/bin/weston"], "/nowhere/supervisor") ==
-          ["/nowhere/supervisor", "/usr/bin/weston"],
+    check(S.wrapped(["/usr/bin/labwc"], "/nowhere/supervisor") ==
+          ["/nowhere/supervisor", "/usr/bin/labwc"],
           "a wrapper named by the caller was ignored")
 
 
@@ -276,10 +276,10 @@ def test_every_session_goes_through_the_supervisor() -> None:
     leaving half a compositor behind, and a fallback session that skips it is
     a fallback that can strand the machine it was there to rescue.
     """
-    wrapped = S.wrapped(["/usr/bin/weston"], "/usr/bin/kibaos-session-supervisor")
-    check(wrapped == ["/usr/bin/kibaos-session-supervisor", "/usr/bin/weston"],
+    wrapped = S.wrapped(["/usr/bin/labwc"], "/usr/bin/kibaos-session-supervisor")
+    check(wrapped == ["/usr/bin/kibaos-session-supervisor", "/usr/bin/labwc"],
           f"the session command does not run under the supervisor: {wrapped}")
-    check(S.wrapped(["/usr/bin/weston"], "") == ["/usr/bin/weston"],
+    check(S.wrapped(["/usr/bin/labwc"], "") == ["/usr/bin/labwc"],
           "an empty wrapper still prefixed something to the command")
 
 

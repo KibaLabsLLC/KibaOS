@@ -52,15 +52,13 @@ if [[ "${KIBAOS_SESSION_VERBOSE}" == 1 ]] && command -v logger >/dev/null 2>&1; 
 fi
 
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
-export KIBAOS_ENABLE_WESTON_INPUT_SETTINGS="${KIBAOS_ENABLE_WESTON_INPUT_SETTINGS:-1}"
 KIBAOS_USE_XWAYLAND="${KIBAOS_USE_XWAYLAND:-1}"
 if [[ "${KIBAOS_USE_XWAYLAND}" == 1 ]]; then
     export KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM:-x11}"
 else
     export KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM:-wayland}"
 fi
-export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
-WESTON_BACKEND="${KIBAOS_WESTON_BACKEND:-drm}"
+LABWC_BACKEND="${KIBAOS_LABWC_BACKEND:-drm}"
 SESSION_ERROR="${KIBAOS_SESSION_ERROR:-/usr/bin/kibaos-session-error}"
 DRI_DIR="${KIBAOS_DRI_DIR:-/dev/dri}"
 SYSFS_DRM="${KIBAOS_SYSFS_DRM:-/sys/class/drm}"
@@ -94,10 +92,10 @@ session_refuses() {
     exit 78
 }
 
-# KibaOS compatibility: decide how this desktop draws before Weston starts.
+# KibaOS compatibility: decide how this desktop draws before labwc starts.
 #
 # A render node is the GPU. Without one, or with one that has no 3D behind
-# it, the desktop still runs: Weston composites with pixman and Ash composites
+# it, the desktop still runs: labwc composites with pixman and Ash composites
 # in software, which is how a virtual machine with no 3D, or a laptop whose
 # graphics driver has none, gets a desktop instead of an error screen asking
 # for hardware it does not have. It is slower, and it is not silent about it:
@@ -114,7 +112,7 @@ session_refuses() {
 # there is no GPU. KIBAOS_FORCE_SOFTWARE_RENDERING=1 draws in software even
 # when there is one, for a GPU that is present and broken.
 
-if [[ "${WESTON_BACKEND}" == drm && ! -d "${DRI_DIR}" ]]; then
+if [[ "${LABWC_BACKEND}" == drm && ! -d "${DRI_DIR}" ]]; then
     session_refuses missing-dri "the ${DRI_DIR} directory is absent" \
         "KibaOS cannot start: ${DRI_DIR} is absent."
 fi
@@ -148,6 +146,7 @@ fi
 # KibaOS draws in software by default. EGL fails on some machines, and a
 # compositor that exits before the session starts gives no desktop at all.
 # Set KIBAOS_FORCE_SOFTWARE_RENDERING=0 to use the GPU when one has 3D.
+LABWC_RENDERER="${KIBAOS_LABWC_RENDERER:-}"
 if [[ "${KIBAOS_FORCE_SOFTWARE_RENDERING:-1}" == 1 ]]; then
     KIBAOS_SOFTWARE_RENDERING=1
     software_reason='software rendering is the default'
@@ -166,10 +165,10 @@ export KIBAOS_SOFTWARE_RENDERING
 if [[ "${KIBAOS_SOFTWARE_RENDERING}" == 1 ]]; then
     # An explicit renderer still wins, so a machine where software GL
     # composites better than pixman can say so in one variable.
-    : "${KIBAOS_WESTON_RENDERER:=pixman}"
+    LABWC_RENDERER="${LABWC_RENDERER:-pixman}"
     if command -v logger >/dev/null 2>&1; then
         logger -t kibaos-session -- \
-            "${software_reason}; drawing the desktop in software (renderer=${KIBAOS_WESTON_RENDERER})" \
+            "${software_reason}; drawing the desktop in software (renderer=${LABWC_RENDERER})" \
             2>/dev/null || true
     fi
 fi
@@ -194,73 +193,123 @@ if ! chmod 700 "${XDG_RUNTIME_DIR}" 2>/dev/null ||
     exit 78
 fi
 
-if ! command -v weston >/dev/null 2>&1; then
+if ! command -v labwc >/dev/null 2>&1; then
     [[ -x /usr/bin/kibaos-session-error ]] && \
-        /usr/bin/kibaos-session-error missing-weston 'weston command not found' || true
+        /usr/bin/kibaos-session-error missing-labwc 'labwc command not found' || true
     exit 78
 fi
 
-# KibaOS's own weston shell spreads the desktop over every monitor. Without
-# it, or under a newer weston than it was built for, which cannot load it,
-# kiosk-shell shows the desktop on one.
-KIBAOS_DEFAULT_WESTON_SHELL=kiosk-shell.so
-KIBAOS_SHELL_MODULE=/usr/lib/chromiumos-ash/kibaos-shell.so
-if [ -r "${KIBAOS_SHELL_MODULE}" ] &&
-   ! ldd "${KIBAOS_SHELL_MODULE}" 2>/dev/null | grep -q 'not found'; then
-    KIBAOS_DEFAULT_WESTON_SHELL="${KIBAOS_SHELL_MODULE}"
+# The compositor configuration. labwc's stacking window manager has no kiosk
+# shell, so the config makes every top-level window fullscreen with no server
+# decoration. Xwayland is kept alive for the session so Ash's X11 display and
+# xwayland-satellite do not race each other at startup.
+LABWC_CONFIG_DIR="${KIBAOS_LABWC_CONFIG_DIR:-${XDG_RUNTIME_DIR}/kibaos-labwc}"
+if ! mkdir -p "${LABWC_CONFIG_DIR}" 2>/dev/null ||
+   ! cat >"${LABWC_CONFIG_DIR}/rc.xml" <<'LABWCRC'
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <xwaylandPersistence>yes</xwaylandPersistence>
+  </core>
+  <theme>
+    <maximizedDecoration>none</maximizedDecoration>
+    <keepBorder>no</keepBorder>
+  </theme>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="SetFullscreen" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+LABWCRC
+then
+    session_refuses runtime-dir 'compositor configuration could not be written' \
+        'KibaOS cannot start: the compositor configuration could not be written.'
 fi
 
-# Weston's own messages go beside ash.log. Without a file they go to the
+# labwc's own messages go beside ash.log. Without a file they go to the
 # console, where nobody sees them, and monitor hotplugs, mode sets and output
 # failures are only ever reported there. The previous session's is kept as .1.
-WESTON_LOG=""
-WESTON_LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/kibaos"
-if mkdir -p "${WESTON_LOG_DIR}" 2>/dev/null; then
-    WESTON_LOG="${WESTON_LOG_DIR}/weston.log"
-    if [ -f "${WESTON_LOG}" ]; then
-        mv -f "${WESTON_LOG}" "${WESTON_LOG}.1" 2>/dev/null || WESTON_LOG=""
+LABWC_LOG=""
+LABWC_LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/kibaos"
+if mkdir -p "${LABWC_LOG_DIR}" 2>/dev/null; then
+    LABWC_LOG="${LABWC_LOG_DIR}/labwc.log"
+    if [ -f "${LABWC_LOG}" ]; then
+        mv -f "${LABWC_LOG}" "${LABWC_LOG}.1" 2>/dev/null || LABWC_LOG=""
     fi
 fi
 
-WESTON_ARGS=(
-    --backend="${WESTON_BACKEND}"
-    --shell="${KIBAOS_WESTON_SHELL:-${KIBAOS_DEFAULT_WESTON_SHELL}}"
-    --renderer="${KIBAOS_WESTON_RENDERER:-auto}"
-    --socket="${KIBAOS_WESTON_SOCKET:-wayland-1}"
-    --idle-time=0
-)
-
-if [[ "${KIBAOS_USE_XWAYLAND}" == 1 ]]; then
-    WESTON_ARGS+=(--xwayland)
+# labwc terminates with a clean status when its -S client exits, whatever that
+# client's status was. A small runner records the client's own status so a
+# crash is still reported as one, and not as a clean sign-out.
+CHILD_STATUS_FILE="${LABWC_CONFIG_DIR}/session.status"
+rm -f "${CHILD_STATUS_FILE}" 2>/dev/null || true
+RUNNER="${LABWC_CONFIG_DIR}/run-session"
+if ! cat >"${RUNNER}" <<'RUNNER'
+#!/bin/bash
+status_file=$1
+shift
+"$@"
+status=$?
+printf '%s\n' "${status}" >"${status_file}"
+exit "${status}"
+RUNNER
+then
+    session_refuses runtime-dir 'session runner could not be written' \
+        'KibaOS cannot start: the session runner could not be written.'
 fi
+chmod 700 "${RUNNER}" 2>/dev/null || true
 
-if [ -n "${WESTON_LOG}" ]; then
-    WESTON_ARGS+=(--log="${WESTON_LOG}")
-fi
-
-if [ "${WESTON_BACKEND}" = "drm" ]; then
-    WESTON_ARGS+=(--continue-without-input)
-fi
-
-if [ -z "${KIBAOS_WESTON_CONFIG:-}" ] && [ -r "${XDG_CONFIG_HOME:-${HOME}/.config}/weston.ini" ]; then
-    KIBAOS_WESTON_CONFIG="${XDG_CONFIG_HOME:-${HOME}/.config}/weston.ini"
-fi
-
-if [ -n "${KIBAOS_WESTON_CONFIG:-}" ]; then
-    WESTON_ARGS+=(--config="${KIBAOS_WESTON_CONFIG}")
-else
-    WESTON_ARGS+=(--no-config)
-fi
-
-if [[ "${KIBAOS_USE_XWAYLAND}" == 1 ]]; then
-    unset DISPLAY
-fi
-
+shell_quote() {
+    local quoted="${1//\'/\'\\\'\'}"
+    printf "'%s'" "${quoted}"
+}
 
 SESSION_CHILD="${KIBAOS_SESSION_CHILD:-/usr/bin/chromiumos-ash-session-child}"
+SESSION_COMMAND="$(shell_quote "${RUNNER}") $(shell_quote "${CHILD_STATUS_FILE}") $(shell_quote "${SESSION_CHILD}")"
+for arg in "$@"; do
+    SESSION_COMMAND+=" $(shell_quote "${arg}")"
+done
 
-if command -v dbus-run-session >/dev/null 2>&1; then
-    exec dbus-run-session -- weston "${WESTON_ARGS[@]}" -- "${SESSION_CHILD}" "$@"
+LABWC_ARGS=(
+    --config-dir "${LABWC_CONFIG_DIR}"
+    --socket "${KIBAOS_LABWC_SOCKET:-wayland-1}"
+    --session "${SESSION_COMMAND}"
+)
+
+case "${LABWC_BACKEND}" in
+    drm) WLR_BACKENDS="${KIBAOS_LABWC_BACKENDS:-drm,libinput}" ;;
+    *) WLR_BACKENDS="${KIBAOS_LABWC_BACKENDS:-${LABWC_BACKEND}}" ;;
+esac
+export WLR_BACKENDS
+unset WLR_RENDERER
+if [[ -n "${LABWC_RENDERER}" ]]; then
+    export WLR_RENDERER="${LABWC_RENDERER}"
 fi
+unset DISPLAY WAYLAND_DISPLAY
 
-exec weston "${WESTON_ARGS[@]}" -- "${SESSION_CHILD}" "$@"
+run_labwc() {
+    if command -v dbus-run-session >/dev/null 2>&1; then
+        dbus-run-session -- labwc "${LABWC_ARGS[@]}" 2>>"${LABWC_LOG:-/dev/null}" &
+    else
+        labwc "${LABWC_ARGS[@]}" 2>>"${LABWC_LOG:-/dev/null}" &
+    fi
+    LABWC_PID=$!
+    trap 'kill -TERM "${LABWC_PID}" 2>/dev/null' TERM INT HUP
+    status=0
+    wait "${LABWC_PID}" || status=$?
+    # A signal interrupts the first wait. The second one collects labwc itself.
+    while kill -0 "${LABWC_PID}" 2>/dev/null; do
+        status=0
+        wait "${LABWC_PID}" || status=$?
+    done
+    if [[ -r "${CHILD_STATUS_FILE}" ]]; then
+        read -r child_status <"${CHILD_STATUS_FILE}" 2>/dev/null || child_status=""
+        if [[ "${child_status}" =~ ^[0-9]+$ ]]; then
+            status="${child_status}"
+        fi
+    fi
+    exit "${status}"
+}
+
+run_labwc

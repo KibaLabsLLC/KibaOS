@@ -15,7 +15,7 @@ ChromiumOS branding, no browser chrome.
 | `ci/` | Build and release tooling: Lumen bootstrap, GN dependency resolution, patch-series verification, package builds, ISO smoke tests, release gates. See `ci/README.md`. |
 | `patches/` | The quilt-style patch series applied to the Lumen/Chromium tree. `SERIES` lists order; `generated/` is CI-produced output — do not hand-edit. |
 | `pins/` | Pinned upstream inputs: `lumen.sha`, `arch.snapshot`, and the release signing key. The version comes from the Lumen tree, not from a pin. |
-| `chromiumos-ash/` | The `chromiumos-ash` Arch package: session scripts (Weston kiosk compositor wrapping the Ash session), desktop files, PAM/sysusers/tmpfiles config, branding overrides, and the package `PKGBUILD`. |
+| `chromiumos-ash/` | The `chromiumos-ash` Arch package: session scripts (labwc fullscreen compositor wrapping the Ash session), desktop files, PAM/sysusers/tmpfiles config, branding overrides, and the package `PKGBUILD`. |
 | `kibaos-greeter/` | Login greeter. |
 | `kibaos-login/` | Login/session plumbing. |
 | `kibaos-system-helper/` | Privileged system operations used by the desktop. |
@@ -52,8 +52,8 @@ KibaOS ISO
     └── kibaos-full (meta)          ← pulls the whole KibaDE desktop together
 ```
 
-The desktop session (`chromiumos-ash/chromiumos-ash-session.sh`) starts a Weston
-kiosk compositor and runs the Ash-based desktop as its client, falling back to
+The desktop session (`chromiumos-ash/chromiumos-ash-session.sh`) starts a labwc
+compositor with one fullscreen client and runs the Ash-based desktop, falling back to
 software rendering when no usable 3D render node exists. The greeter handles
 login, and the session is supervised so a crash shows `kibaos-session-error`
 instead of a bare prompt.

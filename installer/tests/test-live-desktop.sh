@@ -41,7 +41,7 @@ refute() { # pattern, file, message
   fi
 }
 
-install -d -m 0755 "$TMP/bin" "$TMP/bin-no-weston"
+install -d -m 0755 "$TMP/bin" "$TMP/bin-no-labwc"
 
 # A fake machine in the shape kibaos-probe.sh already reads.
 machine() { # name, available memory in kB, driver
@@ -89,7 +89,7 @@ cat >"$TMP/systemctl" <<STUB
 printf '%s\n' "\$*" >>"$TMP/systemctl.calls"
 exit "\${FAKE_SYSTEMCTL_STATUS:-0}"
 STUB
-cat >"$TMP/bin/weston" <<STUB
+cat >"$TMP/bin/labwc" <<STUB
 #!$BASH_BIN
 exit 0
 STUB
@@ -99,7 +99,7 @@ STUB
 printf '#!%s\nexit 0\n' "$BASH_BIN" >"$TMP/ash"
 : >"$TMP/no-such-socket"
 chmod +x "$TMP/start" "$TMP/session" "$TMP/setpriv" "$TMP/shell" \
-  "$TMP/systemctl" "$TMP/bin/weston" "$TMP/ash"
+  "$TMP/systemctl" "$TMP/bin/labwc" "$TMP/ash"
 
 uid=$(id -u)
 gid=$(id -g)
@@ -300,7 +300,7 @@ live noash roomy KIBAOS_LIVE_SEAT_PRESENT=1 KIBAOS_LIVE_ASH="$TMP/absent"
 grep -Fq 'the desktop itself' "$TMP/live.noash.out" ||
   fail 'a missing desktop binary was not named'
 
-# A path without weston on it, and everything else still there.
+# A path without labwc on it, and everything else still there.
 env \
   KIBAOS_LIVE_USER="$(id -un)" \
   KIBAOS_LIVE_CONSOLE="$TMP/console.nocompositor" \
@@ -315,9 +315,9 @@ env \
   KIBAOS_PROBE_MEMINFO="$TMP/roomy/meminfo" \
   KIBAOS_LIVE_SESSION="$TMP/session" \
   KIBAOS_LIVE_ASH="$TMP/ash" \
-  PATH="$TMP/bin-no-weston:$PATH" \
+  PATH="$TMP/bin-no-labwc:$PATH" \
   "$LIVE" >"$TMP/live.nocompositor.out" 2>&1 || true
-grep -Fq 'the compositor the desktop draws on (weston)' \
+grep -Fq 'the compositor the desktop draws on (labwc)' \
   "$TMP/live.nocompositor.out" ||
   fail 'a missing compositor was not named'
 grep -Fq 'no KibaOS desktop in it' "$TMP/live.nocompositor.out" ||
@@ -343,7 +343,7 @@ grep -Fq 'Restart this computer' "$TMP/live.noseat.out" ||
 
 # 6b. seatd's own group is `seat` (seatd's sysusers file says `g seat - -`),
 # and the live account must join it before setpriv starts the session. Getting
-# this wrong is what made weston fail with "Permission denied" on
+# this wrong is what made the compositor fail with "Permission denied" on
 # /run/seatd.sock while libseat fell through to logind, which has no session
 # on this path.
 install -d -m 0755 "$TMP/seat-bin"
@@ -457,5 +457,5 @@ grep -Fq 'RAM-backed' "$TMPFILES" ||
 echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory no longer stops the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
 
 # What only a real boot can prove: that seatd gives the compositor the device,
-# that weston and Ash draw on the MacBook Air, and that stopping the desktop
+# that labwc and Ash draw on the MacBook Air, and that stopping the desktop
 # with the installer unit's Conflicts releases DRM master before cage takes it.

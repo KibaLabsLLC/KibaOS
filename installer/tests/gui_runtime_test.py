@@ -15,7 +15,7 @@ therefore produced a picker that looked right and was dead.
 
 So this builds the real window against fixtures and interrogates the widget
 tree. It needs a compositor, and a headless one is enough - the shell script
-beside this file starts weston and skips if it cannot.
+beside this file starts labwc and skips if it cannot.
 """
 
 from __future__ import annotations

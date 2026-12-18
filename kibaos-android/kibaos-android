@@ -1808,7 +1808,7 @@ def session_bus(uid):
                     continue
             with open(f"/proc/{pid}/comm", encoding="utf-8") as f:
                 comm = f.read().strip()
-            if comm != "weston":
+            if comm != "labwc":
                 continue
             with open(f"/proc/{pid}/environ", "rb") as f:
                 for kv in f.read().split(b"\0"):

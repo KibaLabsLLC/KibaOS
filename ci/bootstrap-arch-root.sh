@@ -47,7 +47,7 @@ PACKAGES=(
   xdg-utils
   python-dbus
   python-gobject
-  #: kibaos-greeter's checkdepends are python and weston, but its tests
+  #: kibaos-greeter's checkdepends are python and labwc, but its tests
   #: import the drawing and widget layers too, and without these its
   #: check() reports the chart and the rows as unchecked rather than
   #: failing, which is a gate that passes by not looking.
@@ -73,7 +73,7 @@ PACKAGES=(
   python-pip
   patch
   dbus-glib
-  weston
+  labwc
   seatd
   xorg-xwayland
   libglvnd

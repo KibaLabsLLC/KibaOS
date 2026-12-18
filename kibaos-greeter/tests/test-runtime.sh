@@ -14,7 +14,7 @@ PACKAGE=$(cd -- "${HERE}/.." && pwd -P)
 TMP=$(mktemp -d)
 
 cleanup() {
-  [[ -z ${WESTON_PID:-} ]] || kill "$WESTON_PID" 2>/dev/null || true
+  [[ -z ${LABWC_PID:-} ]] || kill "$LABWC_PID" 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -22,7 +22,7 @@ trap cleanup EXIT
 skip() { echo "greeter runtime test: SKIP ($1)"; exit 0; }
 
 command -v python3 >/dev/null 2>&1 || skip 'python3 not available'
-command -v weston >/dev/null 2>&1 || skip 'no headless compositor (weston)'
+command -v labwc >/dev/null 2>&1 || skip 'no headless compositor (labwc)'
 
 # No GPU, no session bus, no input method daemon and no accessibility bus on a
 # build host. Each of these is a hang or a crash if GTK goes looking for it.
@@ -99,15 +99,31 @@ export KIBAOS_WEATHER_CACHE="$TMP/weather.json"
 WALLPAPERS=$(cd -- "${PACKAGE}/.." 2>/dev/null && pwd -P)/installer/wallpapers
 [[ -d $WALLPAPERS ]] && export KIBAOS_WALLPAPER_DIR="$WALLPAPERS"
 
-weston --backend=headless --width=1280 --height=860 --shell=kiosk-shell.so \
-  --socket=wl-kibaos-greeter --idle-time=0 >"$TMP/weston.log" 2>&1 &
-WESTON_PID=$!
-disown "$WESTON_PID" 2>/dev/null || true
+install -d "$TMP/labwc"
+cat >"$TMP/labwc/rc.xml" <<'LABWCRC'
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <maximizedDecoration>none</maximizedDecoration>
+    <keepBorder>no</keepBorder>
+  </theme>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="SetFullscreen" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+LABWCRC
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \
+  labwc --config-dir "$TMP/labwc" --socket=wl-kibaos-greeter \
+  >"$TMP/labwc.log" 2>&1 &
+LABWC_PID=$!
+disown "$LABWC_PID" 2>/dev/null || true
 for _ in $(seq 1 40); do
   [[ -S $XDG_RUNTIME_DIR/wl-kibaos-greeter ]] && break
   sleep 0.25
 done
-[[ -S $XDG_RUNTIME_DIR/wl-kibaos-greeter ]] || skip 'weston did not start here'
+[[ -S $XDG_RUNTIME_DIR/wl-kibaos-greeter ]] || skip 'labwc did not start here'
 export WAYLAND_DISPLAY=wl-kibaos-greeter
 
 python3 "${PACKAGE}/tests/runtime_test.py"

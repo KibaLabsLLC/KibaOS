@@ -1027,8 +1027,8 @@ KIBABOOTANIM
 
 # Special login session (copied from build_4.sh): greetd config with the
 # kibaos-greeter + supervised KibaDE/Ash session, live-user autologin, wait-for-
-# DRM and GPU-select units, greeter state dirs, and the weston Xwayland / x11
-# Ozone settings Ash needs.
+# DRM and GPU-select units, greeter state dirs, and the x11 Ozone setting Ash
+# needs under labwc's Xwayland.
 stage_login_session() {
     log "Staging KibaOS login session"
 
@@ -1039,17 +1039,7 @@ set -euo pipefail
 mkdir -p /usr/share/wayland-sessions
 rm -rf /usr/share/wayland-sessions/budgie-desktop.desktop
 
-# Ash runs on X11 (Xwayland) inside weston: weston must load the Xwayland module and Ash must use the x11 Ozone platform.
-mkdir -p /etc/xdg/weston
-_wc=/etc/xdg/weston/weston.ini
-[ -f "$_wc" ]||: >"$_wc"
-if grep -qE '^[[:space:]]*xwayland[[:space:]]*=' "$_wc";then
-sed -i -E 's/^[[:space:]]*xwayland[[:space:]]*=.*/xwayland=true/' "$_wc"
-elif grep -q '^\[core\]' "$_wc";then
-sed -i '/^\[core\]/a xwayland=true' "$_wc"
-else
-printf '[core]\nxwayland=true\n' >>"$_wc"
-fi
+# Ash runs on X11 (Xwayland) inside labwc: Ash must use the x11 Ozone platform.
 for _f in /usr/bin/chromiumos-ash /usr/bin/chromiumos-ash-session /usr/bin/kibaos-session-supervisor;do
 [ -f "$_f" ]&&[ ! -L "$_f" ]&&! head -c4 "$_f"|grep -q ELF&&sed -i 's/--ozone-platform=wayland/--ozone-platform=x11/g' "$_f"||true
 done
@@ -1175,7 +1165,7 @@ ExecStart=/usr/local/bin/kibaos-gpu-select
 WantedBy=graphical.target
 GPUSELECTSVC
 systemctl enable kibaos-gpu-select.service
-for _f in /usr/share/wayland-sessions/chromiumos-ash.desktop /usr/bin/kibaos-session-supervisor /usr/lib/systemd/system/kibaos-greetd.service /usr/lib/kibaos-greeter/kibaos-greeter-session /usr/bin/weston;do
+for _f in /usr/share/wayland-sessions/chromiumos-ash.desktop /usr/bin/kibaos-session-supervisor /usr/lib/systemd/system/kibaos-greetd.service /usr/lib/kibaos-greeter/kibaos-greeter-session /usr/bin/labwc;do
 [ -e "$_f" ]||{
 echo "ERROR: autologin prerequisite missing: $_f" >&2
 exit 1
@@ -1354,7 +1344,7 @@ plymouth
 git
 imagemagick
 greetd
-weston
+labwc
 xorg-xwayland
 networkmanager
 # --- GPU drivers / firmware ---

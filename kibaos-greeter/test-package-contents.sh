@@ -109,7 +109,8 @@ grep -Fq 'from kibaos_greeter.app import run' "$HERE/kibaos-greeter" ||
 grep -Fq '"/usr/lib/kibaos-greeter/kibaos-greeter-session"' \
   "$HERE/kibaos.toml.example" ||
   fail 'the example greetd config does not name the installed session wrapper'
-grep -Fq -- '-- /usr/bin/kibaos-greeter &' "$HERE/kibaos-greeter-session" ||
+grep -Fq ' /usr/bin/kibaos-greeter' "$HERE/kibaos-greeter-session" &&
+  grep -Fq -- '--session "$session_command"' "$HERE/kibaos-greeter-session" ||
   fail 'the session wrapper does not start the installed greeter'
 
 # The install script copies the example by path, so the two have to agree.

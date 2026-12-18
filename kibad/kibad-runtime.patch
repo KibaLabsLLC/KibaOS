@@ -31,7 +31,7 @@ index 7ad428c..9bc6a15 100644
 -    tracing::info!("KibaD overlay attached; entering main loop");
 +    //
 +    // The overlay is a wlr-layer-shell surface. A compositor without that
-+    // protocol (KibaOS's Weston shell is one) must not take the whole daemon
++    // protocol must not take the whole daemon
 +    // down: the AT-SPI tracker, the model and the consent-gated telemetry are
 +    // still useful, and relocation starts working the moment the overlay is
 +    // available.

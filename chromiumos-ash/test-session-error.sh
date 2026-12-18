@@ -74,7 +74,7 @@ set -e
 grep -Fq 'compositor-failed' "${workdir}/child-error"
 grep -Fq 'last_status=42' "${workdir}/child-error"
 
-# The session decides how the desktop draws before weston starts. A GPU it can
+# The session decides how the desktop draws before labwc starts. A GPU it can
 # open means the usual renderer; no GPU means pixman and software compositing
 # instead of an error screen asking for hardware the machine does not have.
 # What software cannot fix is still refused. Stubs throughout: nothing real is
@@ -82,13 +82,17 @@ grep -Fq 'last_status=42' "${workdir}/child-error"
 session_script="$(dirname "${error_script}")/chromiumos-ash-session.sh"
 stubs="${workdir}/stubs"
 mkdir -p "${stubs}"
-cat >"${stubs}/weston" <<'EOF'
+cat >"${stubs}/labwc" <<'EOF'
 #!/usr/bin/env bash
+printf 'labwc started\n' >&2
 {
   printf 'software=%s\n' "${KIBAOS_SOFTWARE_RENDERING:-unset}"
   printf 'verbose=%s\n' "${KIBAOS_SESSION_VERBOSE:-unset}"
+  printf 'backends=%s\n' "${WLR_BACKENDS:-unset}"
+  printf 'renderer=%s\n' "${WLR_RENDERER:-unset}"
   printf 'arg=%s\n' "$@"
-} >"${KIBAOS_TEST_WESTON_LOG:?}"
+} >"${KIBAOS_TEST_LABWC_LOG:?}"
+exit "${KIBAOS_TEST_LABWC_STATUS:-0}"
 EOF
 cat >"${stubs}/dbus-run-session" <<'EOF'
 #!/usr/bin/env bash
@@ -101,14 +105,14 @@ printf '%s\n' "$*" >>"${KIBAOS_TEST_LOGGER_LOG:?}"
 EOF
 # The session refuses to start without Xwayland on PATH, and it is a runtime
 # dependency of the package rather than a build-host tool (makepkg runs
-# --nodeps here, so the builder has no xorg-xwayland). Weston is stubbed and
-# never gets to dependency-check its Xwayland module; the name only has to
-# exist for the session's own probe.
+# --nodeps here, so the builder has no xorg-xwayland). labwc is stubbed and
+# never gets to start its own Xwayland; the name only has to exist for the
+# session's own probe.
 cat >"${stubs}/Xwayland" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
-chmod 0755 "${stubs}/weston" "${stubs}/dbus-run-session" "${stubs}/logger" \
+chmod 0755 "${stubs}/labwc" "${stubs}/dbus-run-session" "${stubs}/logger" \
   "${stubs}/Xwayland"
 
 mkdir -p "${workdir}/dri-none" "${workdir}/dri-gpu"
@@ -133,13 +137,13 @@ run_session() {
   shift
   mkdir -p "${workdir}/runtime"
   chmod 700 "${workdir}/runtime"
-  rm -f "${workdir}/weston.log" "${workdir}/logger.log" "${workdir}/child-error"
+  rm -f "${workdir}/labwc.log" "${workdir}/logger.log" "${workdir}/child-error"
   set +e
   env KIBAOS_SYSFS_DRM="${workdir}/sysfs-none" "$@" \
     KIBAOS_DRI_DIR="${dri}" \
     KIBAOS_SESSION_ERROR="${workdir}/session-error" \
     KIBAOS_TEST_SESSION_ERROR="${workdir}/child-error" \
-    KIBAOS_TEST_WESTON_LOG="${workdir}/weston.log" \
+    KIBAOS_TEST_LABWC_LOG="${workdir}/labwc.log" \
     KIBAOS_TEST_LOGGER_LOG="${workdir}/logger.log" \
     KIBAOS_CMDLINE_FILE="${workdir}/cmdline" \
     XDG_RUNTIME_DIR="${workdir}/runtime" \
@@ -150,72 +154,75 @@ run_session() {
   set -e
 }
 
-# Weston logs beside ash.log, and the session before keeps its log as .1.
+# labwc logs beside ash.log, and the session before keeps its log as .1.
 mkdir -p "${workdir}/state/kibaos"
-printf 'previous session\n' >"${workdir}/state/kibaos/weston.log"
+printf 'previous session\n' >"${workdir}/state/kibaos/labwc.log"
 run_session "${workdir}/dri-gpu"
-grep -Fxq "arg=--log=${workdir}/state/kibaos/weston.log" "${workdir}/weston.log"
-grep -Fxq 'previous session' "${workdir}/state/kibaos/weston.log.1"
-[[ ! -e "${workdir}/state/kibaos/weston.log" ]]
+grep -Fxq 'labwc started' "${workdir}/state/kibaos/labwc.log"
+grep -Fxq 'previous session' "${workdir}/state/kibaos/labwc.log.1"
+grep -Fxq 'arg=--config-dir' "${workdir}/labwc.log"
+grep -Fq 'SetFullscreen' "${workdir}/runtime/kibaos-labwc/rc.xml"
+[[ ! -e "${workdir}/runtime/kibaos-labwc/rc.xml.kibaos" ]]
 
 # No render node at all: the desktop draws in software, and says so.
 run_session "${workdir}/dri-none"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
+grep -Fxq 'backends=drm,libinput' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 grep -Fq 'drawing the desktop in software' "${workdir}/logger.log"
 
 # A render node this user can open uses the GPU only when asked.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
-grep -Fxq 'software=0' "${workdir}/weston.log"
+grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/labwc.log"
 [[ ! -e "${workdir}/logger.log" ]]
 
-# The old rule on request: no GPU is an error, and weston never starts.
+# The old rule on request: no GPU is an error, and labwc never starts.
 run_session "${workdir}/dri-none" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_ALLOW_SOFTWARE_RENDERER=0
 [[ "${session_status}" == 78 ]]
 grep -Fq 'missing-render' "${workdir}/child-error"
-[[ ! -e "${workdir}/weston.log" ]]
+[[ ! -e "${workdir}/labwc.log" ]]
 
 # A GPU that is present and broken can be told to draw in software anyway.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=1
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 
 # A render node this user can open, with no 3D behind it: virtio-gpu on a host
 # that gives it none. That is no GPU, not a permissions fault, and the desktop
 # draws in software and says why.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-no-virgl"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 grep -Fq 'virtio-gpu without virgl' "${workdir}/logger.log"
 
 # The same device with the host's 3D switched on is a GPU like any other.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-virgl"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
-grep -Fxq 'software=0' "${workdir}/weston.log"
+grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/labwc.log"
 
 # An explicit renderer still wins over the software default.
-run_session "${workdir}/dri-none" KIBAOS_WESTON_RENDERER=gl
+run_session "${workdir}/dri-none" KIBAOS_LABWC_RENDERER=gles2
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--renderer=gl' "${workdir}/weston.log"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'renderer=gles2' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 
 # No display device at all is still refused on the DRM backend...
 run_session "${workdir}/no-such-dri"
 [[ "${session_status}" == 78 ]]
 grep -Fq 'missing-dri' "${workdir}/child-error"
-[[ ! -e "${workdir}/weston.log" ]]
+[[ ! -e "${workdir}/labwc.log" ]]
 
 # ...and is not a question for a backend that does not use one.
-run_session "${workdir}/no-such-dri" KIBAOS_WESTON_BACKEND=headless
+run_session "${workdir}/no-such-dri" KIBAOS_LABWC_BACKEND=headless
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'arg=--backend=headless' "${workdir}/weston.log"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'backends=headless' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 
 # A render node that exists but cannot be opened is a permissions fault on a
 # machine with a GPU. It is reported, not papered over with software. Root can
@@ -228,7 +235,7 @@ if [[ "$(id -u)" != 0 ]]; then
   run_session "${workdir}/dri-locked" KIBAOS_FORCE_SOFTWARE_RENDERING=0
   [[ "${session_status}" == 78 ]]
   grep -Fq 'render-permission' "${workdir}/child-error"
-  [[ ! -e "${workdir}/weston.log" ]]
+  [[ ! -e "${workdir}/labwc.log" ]]
 fi
 
 # The other half of the same decision: the launcher turns the session's
@@ -353,16 +360,17 @@ grep -Fq 'kind=missing-dri' "${workdir}/state/session-error.txt"
 # desktop will not start: software rendering, and a log that says why.
 : >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
-grep -Fxq 'software=0' "${workdir}/weston.log"
-grep -Fxq 'verbose=0' "${workdir}/weston.log"
+grep -Fxq 'software=0' "${workdir}/labwc.log"
+grep -Fxq 'verbose=0' "${workdir}/labwc.log"
+grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
 [[ ! -e "${workdir}/logger.log" ]]
 
 printf 'quiet splash kibaos.session=safe\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=1' "${workdir}/weston.log"
-grep -Fxq 'verbose=1' "${workdir}/weston.log"
-grep -Fxq 'arg=--renderer=pixman' "${workdir}/weston.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'verbose=1' "${workdir}/labwc.log"
+grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
 grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
 
 # Verbose without safe keeps the GPU: a desktop that starts and then
@@ -370,22 +378,22 @@ grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
 printf 'kibaos.session=verbose\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=0' "${workdir}/weston.log"
-grep -Fxq 'verbose=1' "${workdir}/weston.log"
-grep -Fxq 'arg=--renderer=auto' "${workdir}/weston.log"
+grep -Fxq 'software=0' "${workdir}/labwc.log"
+grep -Fxq 'verbose=1' "${workdir}/labwc.log"
+grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
 
 # The kernel takes the last occurrence of a repeated parameter, and a person
 # editing the boot entry is the one who repeats it.
 printf 'kibaos.session=verbose kibaos.session=safe\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu"
-grep -Fxq 'software=1' "${workdir}/weston.log"
+grep -Fxq 'software=1' "${workdir}/labwc.log"
 
 # A typo must never be the reason a machine has no desktop.
 printf 'kibaos.session=load\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=0' "${workdir}/weston.log"
-grep -Fxq 'verbose=0' "${workdir}/weston.log"
+grep -Fxq 'software=0' "${workdir}/labwc.log"
+grep -Fxq 'verbose=0' "${workdir}/labwc.log"
 grep -Fq 'unknown kibaos.session=load' "${workdir}/session-stderr"
 : >"${workdir}/cmdline"
 

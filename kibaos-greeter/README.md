@@ -20,7 +20,7 @@ file again rather than editing the copy.
 
     ./run-tests.sh
 
-The window test needs a compositor and starts a headless weston. It skips
+The window test needs a compositor and starts a headless labwc. It skips
 loudly rather than failing when there is not one, and says so in its own line,
 so a run with no runtime coverage cannot be mistaken for a run with it.
 
@@ -50,7 +50,7 @@ the last lines of the desktop's own log, is appended to
 ## When the desktop will not start at all
 
 Add `kibaos.session=safe` to the kernel command line. The session wrapper reads
-it (the same way the installer reads `kibaos.installer=`), asks Weston to
+it (the same way the installer reads `kibaos.installer=`), asks labwc to
 composite in software, and asks the desktop to keep a verbose log, which is
 what says why on a machine whose GPU or driver the desktop cannot use.
 `kibaos.session=verbose` keeps the GPU and only turns the logging up.

@@ -209,22 +209,22 @@ if os.path.isfile(_wrapper):
         _lines = handle.read().splitlines()
     # Comments stripped, and that is the whole point of this being here. The
     # first version read the file whole, and the file explains in prose why it
-    # starts weston and what it hands to the greeter. Deleting every line that
-    # does the work left both words sitting in the commentary and both
-    # assertions green.
+    # starts the compositor and what it hands to the greeter. Deleting every
+    # line that does the work left both words sitting in the commentary and
+    # both assertions green.
     _script = "\n".join(line for line in _lines
                         if line.strip() and not line.lstrip().startswith("#"))
-    check("weston" in _script,
+    check("labwc" in _script,
           "the session wrapper starts no compositor, so the greeter it runs "
           "has nothing to draw on")
     check("/usr/bin/kibaos-greeter" in _script,
           "the session wrapper starts a compositor and never runs the greeter")
-    # The wrapper waits on weston instead of exec'ing it, so it can count a
+    # The wrapper waits on labwc instead of exec'ing it, so it can count a
     # compositor that dies at once. That is only safe while a stop request
-    # from greetd reaches weston, rather than killing the shell and leaving
+    # from greetd reaches labwc, rather than killing the shell and leaving
     # the compositor behind.
-    check('kill -TERM "$weston_pid"' in _script and "trap " in _script,
-          "the wrapper waits on weston but does not pass greetd's stop on to "
+    check('kill -TERM "$labwc_pid"' in _script and "trap " in _script,
+          "the wrapper waits on labwc but does not pass greetd's stop on to "
           "it, so stopping the greeter leaves a compositor behind")
 else:
     FAILURES.append("kibaos-greeter-session is missing, so the example config "
@@ -232,16 +232,17 @@ else:
 
 # -- a machine with no GPU still gets a login screen ------------------------
 #
-# The wrapper decides how weston draws before starting it. A render node this
+# The wrapper decides how labwc draws before starting it. A render node this
 # user can open means the usual renderer; none means pixman underneath and
 # cairo in GTK, so a virtual machine with no 3D reaches a login screen instead
 # of a compositor that fails and is restarted forever. Driven for real, with a
-# stand-in weston that records what it was asked for, because a check on the
+# stand-in labwc that records what it was asked for, because a check on the
 # text of the script passed for as long as the words were in its comments.
-_WESTON_STUB = """#!/usr/bin/env bash
-printf 'gsk=%s\\n' "${GSK_RENDERER:-unset}" >"${KIBAOS_TEST_WESTON_LOG:?}"
-printf 'layout=%s\\n' "${KIBAOS_GREETER_XKB_LAYOUT:-unset}" >>"${KIBAOS_TEST_WESTON_LOG:?}"
-printf 'arg=%s\\n' "$@" >>"${KIBAOS_TEST_WESTON_LOG:?}"
+_LABWC_STUB = """#!/usr/bin/env bash
+printf 'gsk=%s\\n' "${GSK_RENDERER:-unset}" >"${KIBAOS_TEST_LABWC_LOG:?}"
+printf 'layout=%s\\n' "${KIBAOS_GREETER_XKB_LAYOUT:-unset}" >>"${KIBAOS_TEST_LABWC_LOG:?}"
+printf 'renderer=%s\\n' "${WLR_RENDERER:-unset}" >>"${KIBAOS_TEST_LABWC_LOG:?}"
+printf 'arg=%s\\n' "$@" >>"${KIBAOS_TEST_LABWC_LOG:?}"
 """
 
 
@@ -270,21 +271,21 @@ def _drive_wrapper(scratch: str, render_node: bool, sysfs: str = "",
                    vconsole: str = "", force_software=None) -> str:
     stubs = os.path.join(scratch, "bin")
     os.makedirs(stubs, exist_ok=True)
-    weston = os.path.join(stubs, "weston")
-    with open(weston, "w", encoding="utf-8") as handle:
-        handle.write(_WESTON_STUB)
-    os.chmod(weston, 0o755)
+    labwc = os.path.join(stubs, "labwc")
+    with open(labwc, "w", encoding="utf-8") as handle:
+        handle.write(_LABWC_STUB)
+    os.chmod(labwc, 0o755)
     dri = os.path.join(scratch, "dri-gpu" if render_node else "dri-none")
     os.makedirs(dri, exist_ok=True)
     open(os.path.join(dri, "card0"), "w", encoding="utf-8").close()
     if render_node:
         open(os.path.join(dri, "renderD128"), "w", encoding="utf-8").close()
-    log = os.path.join(scratch, "weston.log")
+    log = os.path.join(scratch, "labwc.log")
     if os.path.exists(log):
         os.unlink(log)
     env = {key: value for key, value in os.environ.items()
-           if key not in ("GSK_RENDERER", "KIBAOS_WESTON_RENDERER",
-                          "KIBAOS_FORCE_SOFTWARE_RENDERING")}
+           if key not in ("GSK_RENDERER", "KIBAOS_LABWC_RENDERER", "WLR_RENDERER",
+                          "WLR_BACKENDS", "KIBAOS_FORCE_SOFTWARE_RENDERING")}
     # An empty sysfs unless a case brings its own, so nothing here reads the
     # real one on whatever machine runs it.
     if not sysfs:
@@ -300,7 +301,7 @@ def _drive_wrapper(scratch: str, render_node: bool, sysfs: str = "",
             handle.write(vconsole)
     env.pop("KIBAOS_GREETER_XKB_LAYOUT", None)
     env.update(PATH=stubs + os.pathsep + env.get("PATH", "/usr/bin:/bin"),
-               KIBAOS_DRI_DIR=dri, KIBAOS_TEST_WESTON_LOG=log,
+               KIBAOS_DRI_DIR=dri, KIBAOS_TEST_LABWC_LOG=log,
                KIBAOS_SYSFS_DRM=sysfs, XDG_RUNTIME_DIR=scratch,
                KIBAOS_VCONSOLE_CONF=record)
     if force_software is not None:
@@ -316,60 +317,63 @@ def _drive_wrapper(scratch: str, render_node: bool, sysfs: str = "",
 if os.path.isfile(_wrapper):
     with tempfile.TemporaryDirectory() as _scratch:
         _plain = _drive_wrapper(_scratch, render_node=False)
-        check("arg=--renderer=pixman" in _plain.splitlines(),
-              "with no GPU render node the wrapper did not ask weston for "
+        check("renderer=pixman" in _plain.splitlines(),
+              "with no GPU render node the wrapper did not ask labwc for "
               "pixman, so a machine with no 3D gets no login screen")
         check("gsk=cairo" in _plain.splitlines(),
               "with no GPU render node the greeter is not told to draw with "
               "cairo, so GTK goes looking for a GL it cannot have")
         _gpu = _drive_wrapper(_scratch, render_node=True)
-        check("arg=--renderer=pixman" in _gpu.splitlines()
+        check("renderer=pixman" in _gpu.splitlines()
               and "gsk=cairo" in _gpu.splitlines(),
               "a machine with a usable GPU did not default to software "
               "rendering, so an EGL failure can stop the login screen")
         _gpu_gl = _drive_wrapper(_scratch, render_node=True,
                                  force_software="0")
-        check("arg=--renderer=auto" in _gpu_gl.splitlines()
+        check("renderer=unset" in _gpu_gl.splitlines()
               and "gsk=unset" in _gpu_gl.splitlines(),
               "KIBAOS_FORCE_SOFTWARE_RENDERING=0 did not restore the GPU")
         # A render node with no 3D behind it is no GPU. On virtio-gpu without
         # the host's 3D, GTK's software GL starved the screen's own main loop.
         _bare = _drive_wrapper(_scratch, render_node=True,
                                sysfs=_virtio_sysfs(_scratch, virgl=False))
-        check("arg=--renderer=pixman" in _bare.splitlines()
+        check("renderer=pixman" in _bare.splitlines()
               and "gsk=cairo" in _bare.splitlines(),
               "virtio-gpu without the host's 3D was treated as a GPU, so the "
               "login screen renders with software GL and stops answering")
         _virgl = _drive_wrapper(_scratch, render_node=True,
                                 sysfs=_virtio_sysfs(_scratch, virgl=True))
-        check("arg=--renderer=pixman" in _virgl.splitlines()
+        check("renderer=pixman" in _virgl.splitlines()
               and "gsk=cairo" in _virgl.splitlines(),
               "virtio-gpu with the host's 3D did not default to software")
 
         # The keyboard. XKB lines in the machine's record are the layout the
-        # passwords were typed on, so weston is given them in a config file;
-        # a record with only a console KEYMAP keeps US, the layout the
+        # passwords were typed on, so labwc is given them in its environment
+        # file; a record with only a console KEYMAP keeps US, the layout the
         # graphical installer before the conversion typed passwords on.
-        _ini = os.path.join(_scratch, "kibaos-greeter-weston.ini")
+        _cfg = os.path.join(_scratch, "kibaos-greeter-labwc")
+        _env = os.path.join(_cfg, "environment")
         _german = _drive_wrapper(
             _scratch, render_node=False,
             vconsole='KEYMAP=de-latin1\nXKBLAYOUT=de\nXKBMODEL=pc105\n'
                      'XKBOPTIONS="terminate:ctrl_alt_bksp"\n')
-        check(f"arg=--config={_ini}" in _german.splitlines(),
-              "XKB lines in vconsole.conf did not reach weston, which then "
+        check("arg=--config-dir" in _german.splitlines()
+              and f"arg={_cfg}" in _german.splitlines(),
+              "XKB lines in vconsole.conf did not reach labwc, which then "
               "types US under passwords typed on the chosen layout")
-        _given = open(_ini, encoding="utf-8").read() if os.path.isfile(_ini) else ""
-        check(_given.splitlines() == ["[keyboard]", "keymap_layout=de",
-                                      "keymap_model=pc105",
-                                      "keymap_options=terminate:ctrl_alt_bksp"],
-              f"weston's keyboard section is not the record's: {_given!r}")
+        _given = open(_env, encoding="utf-8").read() if os.path.isfile(_env) else ""
+        check(_given.splitlines() == ["XKB_DEFAULT_LAYOUT=de",
+                                      "XKB_DEFAULT_MODEL=pc105",
+                                      "XKB_DEFAULT_OPTIONS=terminate:ctrl_alt_bksp"],
+              f"labwc's keyboard environment is not the record's: {_given!r}")
         check("layout=de" in _german.splitlines(),
-              "the greeter was not told the layout weston was given")
+              "the greeter was not told the layout labwc was given")
         _console = _drive_wrapper(_scratch, render_node=False,
                                   vconsole="KEYMAP=de-latin1\n")
-        check(not any(line.startswith("arg=--config") for line in _console.splitlines())
+        _console_env = open(_env, encoding="utf-8").read() if os.path.isfile(_env) else ""
+        check(_console_env.splitlines() == ["XKB_DEFAULT_LAYOUT=us"]
               and "layout=us" in _console.splitlines(),
-              "a record with only a console KEYMAP changed the layout weston "
+              "a record with only a console KEYMAP changed the layout labwc "
               "types on, under passwords the old installer typed on US")
         _nothing = _drive_wrapper(_scratch, render_node=False)
         check("layout=us" in _nothing.splitlines(),
@@ -380,17 +384,17 @@ if os.path.isfile(_wrapper):
 # greetd restarts its greeter every time it exits. A graphical greeter that
 # dies on some machine would loop over the only way to log in, so three
 # failures within seconds, in the same boot, hand the screen to tuigreet.
-# Driven for real: a weston that fails at once, and a tuigreet that records
+# Driven for real: a labwc that fails at once, and a tuigreet that records
 # that it was reached.
 if os.path.isfile(_wrapper):
     with tempfile.TemporaryDirectory() as _scratch:
         _bin = os.path.join(_scratch, "bin")
         os.makedirs(_bin)
-        with open(os.path.join(_bin, "weston"), "w", encoding="utf-8") as handle:
+        with open(os.path.join(_bin, "labwc"), "w", encoding="utf-8") as handle:
             handle.write("#!/usr/bin/env bash\nexit 1\n")
         with open(os.path.join(_bin, "tuigreet"), "w", encoding="utf-8") as handle:
             handle.write("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"$KIBAOS_TEST_TUIGREET_LOG\"\n")
-        for _name in ("weston", "tuigreet"):
+        for _name in ("labwc", "tuigreet"):
             os.chmod(os.path.join(_bin, _name), 0o755)
         _state = os.path.join(_scratch, "quick-exits")
         _tui_log = os.path.join(_scratch, "tuigreet.log")

@@ -27,7 +27,7 @@ depends=(
     'python-gobject'
     'libgl'
     'wayland'
-    'weston'
+    'labwc'
     'xwayland-satellite'
     'xorg-xrdb'
     'gnome-themes-extra'
@@ -104,7 +104,6 @@ makedepends=(
     'lld'
     'gn'
     'python-pip'
-    'weston'
 )
 # The source is Chromium's monolithic depot_tools+gclient checkout.
 # This is NOT a tarball. See the CI/CD build script for how to
@@ -149,12 +148,11 @@ source=(
     'kibaos-open-url'
     'kibaos-browser.desktop'
     'kibaos-timezone.rules'
-    'kibaos-weston-shell.c'
     'kibaos-unlock-check.c'
     'kibaos-lock.pam'
     'LICENSE'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 noextract=()
 backup=('etc/kibaos/features.conf' 'etc/kibaos/google-api.conf')
 
@@ -192,25 +190,6 @@ _place_files_page() {
     "${pak_tool}" "${out_dir}" "${srcdir}/kibaos-pak/resources.pak"
 }
 
-# The session's weston shell, which spreads the desktop over every monitor.
-# It is built against the libweston that is installed; a newer weston that
-# can no longer load it gets kiosk-shell from the session instead.
-_build_weston_shell() {
-    local libweston
-    libweston="$(pkg-config --list-all | grep -o '^libweston-[0-9]*' | sort -V | tail -n 1)"
-    if [ -z "${libweston}" ]; then
-        echo "ERROR: no libweston development files for the weston shell" >&2
-        return 1
-    fi
-    # shellcheck disable=SC2046,SC2086
-    cc ${CFLAGS} -std=gnu11 -fPIC -shared -fvisibility=hidden \
-        $(pkg-config --cflags weston "${libweston}" wayland-server) \
-        -o "${srcdir}/kibaos-shell.so" "${srcdir}/kibaos-weston-shell.c" \
-        ${LDFLAGS} $(pkg-config --libs "${libweston}" wayland-server) \
-        -L/usr/lib/weston -l:libexec_weston.so.0 \
-        -Wl,-rpath,/usr/lib/weston -Wl,-z,defs
-}
-
 # The lock screen's password check, which goes through PAM like any other
 # Linux locker's.
 _build_unlock_check() {
@@ -221,7 +200,6 @@ _build_unlock_check() {
 }
 
 build() {
-    _build_weston_shell
     _build_unlock_check
 
     # CHROME_SRC must point to a synced+patched ChromiumOS src dir
@@ -632,8 +610,6 @@ EOF
         "${pkgdir}/usr/bin/chromiumos-ash-session-child"
     install -Dm755 "${srcdir}/kibaos-session-error" \
         "${pkgdir}/usr/bin/kibaos-session-error"
-    install -Dm755 "${srcdir}/kibaos-shell.so" \
-        "${pkgdir}/usr/lib/chromiumos-ash/kibaos-shell.so"
     install -Dm755 "${srcdir}/kibaos-unlock-check" \
         "${pkgdir}/usr/lib/chromiumos-ash/kibaos-unlock-check"
     install -Dm644 "${srcdir}/kibaos-lock.pam" \

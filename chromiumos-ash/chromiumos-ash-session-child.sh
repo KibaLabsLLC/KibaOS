@@ -1,5 +1,5 @@
 #!/bin/bash
-# Child process supervised by the KibaOS Weston session.
+# Child process supervised by the KibaOS labwc session.
 # Keeps the desktop alive when Chrome/Ash exits for a shell restart.
 set -u
 
@@ -241,7 +241,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# KibaOS compatibility: Weston assigns WAYLAND_DISPLAY immediately before it
+# KibaOS compatibility: labwc assigns WAYLAND_DISPLAY and DISPLAY before it
 # launches this child. Publish that final environment to D-Bus activation and
 # the user service manager so MIME handlers and desktop helpers are graphical.
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-KibaOS}"
@@ -297,8 +297,8 @@ fi
 
 # KibaOS: KibaD, the adaptive-UI and telemetry daemon. It needs this session's
 # Wayland display, accessibility bus and input seat, all of which exist by the
-# time this child runs. Its overlay is best-effort: KibaOS's Weston shell does
-# not advertise wlr-layer-shell, and KibaD logs that and keeps running for the
+# time this child runs. Its overlay is best-effort: KibaD logs a missing
+# wlr-layer-shell and keeps running for the
 # model and the consent-gated telemetry rather than exiting at startup. A
 # missing binary is not an error, and the unit is preferred for restarts and
 # the journal, with the direct fallback kibaosfs uses for a session without a

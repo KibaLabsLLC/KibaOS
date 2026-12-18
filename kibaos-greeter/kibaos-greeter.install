@@ -12,7 +12,7 @@ _settle() {
     chown greeter: /var/cache/kibaos-greeter 2>/dev/null || true
   fi
 
-  # And the seat. weston opens the display and the input devices through
+  # And the seat. labwc opens the display and the input devices through
   # seatd, whose socket is root:seat, so a greeter user outside that group
   # gets a login screen that will not start. Where the machine uses logind
   # instead this changes nothing, and the group may not exist at all.

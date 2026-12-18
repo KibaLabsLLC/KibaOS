@@ -192,7 +192,7 @@ publishes to `KibaLabsLLC/KibaOS`).
   pruned protos/buildflags/visibility lists). Patch content must therefore
   never assume `chrome/` exists.
 - `chromiumos-ash/PKGBUILD` builds the desktop package, and the session
-  scripts in that directory launch it under Weston at login.
+  scripts in that directory launch it under labwc at login.
 
 ## Rules of Thumb for Agents
 

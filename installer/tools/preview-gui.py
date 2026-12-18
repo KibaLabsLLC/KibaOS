@@ -16,8 +16,8 @@ being able to hand out a screenshot protocol.
 
 It needs a display, and a headless one is enough:
 
-    weston --backend=headless --width=1440 --height=900 \\
-           --shell=kiosk-shell.so --socket=wl-preview &
+    WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 \\
+        labwc --socket=wl-preview &
     WAYLAND_DISPLAY=wl-preview installer/tools/preview-gui.py --out /tmp/shots
 
 Every page name from the flow works, plus the state names (`welcome`,

@@ -242,8 +242,8 @@ desktop_missing() {
     printf 'the session that starts the desktop (%s) is not on this image' "$SESSION"
     return 0
   fi
-  if ! command -v weston >/dev/null 2>&1; then
-    printf 'the compositor the desktop draws on (weston) is not on this image'
+  if ! command -v labwc >/dev/null 2>&1; then
+    printf 'the compositor the desktop draws on (labwc) is not on this image'
     return 0
   fi
   if [[ ! -x $ASH ]]; then

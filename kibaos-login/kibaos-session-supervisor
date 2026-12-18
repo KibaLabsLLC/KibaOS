@@ -1,5 +1,5 @@
 #!/bin/bash
-# Supervise the complete Weston/KibaOS session so it can restart as a unit.
+# Supervise the complete labwc/KibaOS session so it can restart as a unit.
 #
 # This is the first process a sign in to KibaOS actually runs, which makes it
 # the only one that can see how the desktop ended. greetd does not: it answers

@@ -144,7 +144,6 @@ capture logs/dmesg.txt dmesg --ctime
 
 capture drm/devices.txt ls -la /dev/dri
 capture drm/wayland-info.txt wayland-info
-capture drm/weston-info.txt weston-info
 capture drm/xrandr.txt xrandr --verbose
 capture drm/modetest.txt modetest -c -p -e
 capture_shell drm/sysfs.txt 'for d in /sys/class/drm/*; do echo "## $d"; find "$d" -maxdepth 2 -type f -print -exec sh -c '\''printf "  "; head -c 4096 "$1" 2>/dev/null; printf "\n"'\'' sh {} \;; done'

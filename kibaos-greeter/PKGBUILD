@@ -28,7 +28,7 @@ optdepends=(
   'greetd-tuigreet: text greeter, kept as the way in if this one will not start'
   'accountsservice: user pictures and real names on the sign in list'
 )
-checkdepends=('python' 'weston')
+checkdepends=('python' 'labwc')
 
 # What the greeter imports, and what checks it. Both lists exist because
 # tests/packaging_test.py reads them: a module in the directory and not in
@@ -160,11 +160,12 @@ source=(
 # Real digests and not SKIP: tests/packaging_test.py compares every one against
 # the file it names, and tools/record-sums.py rewrites both this array and the
 # copy in .SRCINFO after a module changes.
-sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
-            '27ba5a0d7ca93935b28b2f91bb2f0625958f28cd2821bd2d780d77dfc008c560'
-            '46b23803a9a267e5d930a13b9eb4f4e19e9451ff3b6a622dc0f3f11981498c58'
+sha256sums=(
+            'ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
+            '4917a3a4d999602ae67862b5335199288a56924dc2ab7f9770893bfc041b22bf'
+            '32dfb0a38f91426894ad9f70c23f5fac097be13433caec3c79d65b975ddcd34c'
             'fb48b49dc3e9677c486c06490b1f15577319fe5b538effe85f0241cabecc7b01'
-            '9f0711b831ba948926f59c926cbbe320acd1c6b00ac239add68a508ad6282042'
+            '0036ab6605c5e754b94551133c5abd5c17750f626691a41ed79a639e1d700638'
             '5b68c7ce81302fe380820537df535fa736f537a469b14c371e2427a2c79c8f0f'
             '7210430187d72c1d837c33f4ec43505516ce4f094f1c4afb12e4c830f528771a'
             'd2af4a5b26a9fb0cbea00da9846d36bb4ec1385ccff1414026d65a0b91288cd3'
@@ -189,7 +190,7 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
             '5618d927a64082f02554fffba9665dfbc7df57f3431b8f935eb3ac0b940ac7a8'
             '8ce93b2a18a865e183cecffb9416d10d24fc8a97bbf2bea28b1f4af927ddb0ae'
             '43b3556439803b71c58c7a59030cb5741334b8532ffcd600a1ccfbf5f323ab05'
-            '3a4672ab6d8004ce5dd41ac2db7dc3268148f6b97989ee937293a22c8fb2265e'
+            '43b471cddda923818790080d2b0e3cdeb9603e61aa8bd6246ced98df96cef152'
             'd63191dc5850595292f42b1a4d782061be5f9b06cfb19cc537f0cc47ef7ea74b'
             '296c695cbcc3be14bbb9bedae2871cef262a98a8dd1d8b395749bbaa00ae1585'
             '01696af76c97756a5729acb0aa633db3b8b94a39ba64328c1629d0dc1e3f34d4'
@@ -209,16 +210,17 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
             '14c44f19beae46ef35cbc2d9f4fe374c2219d44b4043eeae31881098ae969d70'
             '07d69d4cd4cc2af50176f11b7171a762e67907ff3dc69d2b6321346d5dc7cd3c'
             '289624567d47b7084af8bc8ea93439fa3d19b8f6f91b4da735642700f87a6520'
-            'f6c16cf3eb432e0574abe9f48c0d5d6afa6adfd33801c14818df355cc78ed24c'
+            '024d7a9bf743330fc3a6d6d58d89025d3832f5fbf5dcacf79ee28a6eca4d39f3'
             'a4c567ab3f7ad0b026aa99da3b57f65794b0e05453d5de1d58f13c1263e61049'
             '2141c5e29d0f0ad1d5b07201b1fcc6f64a19e0f768744e101840b0bdb79b3fb9'
-            '95d9705f436e3192287675846fc433437f661f8f66dd44129a02aed81e85e113'
-            'e8e9e6fd51d12145b382a4a0d18c55bc40b4cdaedda8e0b4deb80d982a40b7d3'
-            'b86148d75d46e0385d8cb111bdbb5a6f97f2fe4e3578eaf9c4943d3a3f8b62ac'
+            '44aca7cc2995bcd0c1710628b7dbda16577500a53a84ecf03e84959064b22e0f'
+            'e24f01fe5fb0646d77315bd820e60caf24e85089d73ba427524de9f648f81cb1'
+            '8b27fa1e1b181c394dcaa3e90825163e9f6cf68c0d111fe27804bf46a3d7c2ef'
             'db3e0d520c6eaba629a8a6906cb8e4eb03053751d792a5047af770b3c06cd3fa'
             '470ffdf69deeb6aae7fafbbaed02b8bf457f01dece1726ac10ad3ef4658207e1'
-            'e8681c810f20a8e39bab8e37618b4d1f7d4e71518daaedb3cd822685ba13bc3a'
-            '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f')
+            '4ffa7cb9d49889738b49dc85a1894bc7ccbd9920b3a027083d62731a5b465633'
+            '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f'
+)
 
 # The suite again, here, because this is where a package is built and the tree
 # is not what an installed machine runs. Restore what the package installs: the
@@ -228,7 +230,7 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
 # the tree has to be rebuilt before run-tests.sh can find it.
 #
 # run-tests.sh skips loudly when the machine has no python3, which is a skip
-# and not a pass. weston is a checkdepends because tests/test-runtime.sh needs a
+# and not a pass. labwc is a checkdepends because tests/test-runtime.sh needs a
 # compositor and skips just as loudly without one.
 check() {
   local stage="${srcdir}/check-tree"

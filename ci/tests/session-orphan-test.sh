@@ -12,7 +12,7 @@
 # killed outright never reaches that line, and the SIGHUP ending its session
 # stops at us, because setsid gave us a session of our own so a hangup could not
 # reach us. That is the point of setsid and also its price. So the child started
-# at 15:27 outlived the weston that launched it, reparented to init, and kept
+# at 15:27 outlived the compositor that launched it, reparented to init, and kept
 # restarting Ash against a socket the replacement session could not then have.
 #
 # Three things have to hold and none is visible to a grep:
@@ -78,13 +78,13 @@ wait_gone() {  # pid seconds
 
 : >"$WORK/launches"
 # An intermediate shell starts the script, stays a moment, and then exits, which
-# is exactly what weston going away does to it: the parent changes and nothing
+# is exactly what the compositor going away does to it: the parent changes and nothing
 # else does.
 #
 # The pause matters and is not padding. Without it the intermediate exits before
 # the script has run its first line, so the script reads a parent that is already
 # the subreaper and there is no change left for it to see. That is a race in the
-# test, not in the desktop: weston lives for hours before it dies. A run that
+# test, not in the desktop: the compositor lives for hours before it dies. A run that
 # skipped the pause showed pid=3131770 PPID=927 at startup while the intermediate
 # was 3131768, and every later comparison agreed with the first.
 setsid bash -c '
