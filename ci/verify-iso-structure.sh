@@ -168,9 +168,8 @@ if [[ $secure_boot_build == 1 ]]; then
     done
   fi
 fi
-# The entry firmware runs. There is no timeout in this menu, so its default is
-# the only entry that starts unless somebody holds a key down, and a default
-# that names a file which is not there is a machine that shows nothing at all.
+# The entry firmware runs when the menu timeout expires. A default that names a
+# file which is not there is a machine that shows nothing at all.
 default_entry=$(awk '$1 == "default" {print $2; exit}' <<<"$loader_conf")
 [[ -n $default_entry ]] && grep -Fqx "loader/entries/$default_entry" "$listing" || {
   echo 'verify-iso-structure: the default boot entry does not exist' >&2

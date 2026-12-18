@@ -92,10 +92,9 @@ grep -Fxq 'title   KibaOS' \
 diff -q "$ROOT/installer/archiso/efiboot/loader/loader.conf" \
   "$live_profile/efiboot/loader/loader.conf"
 
-# The installer image. The graphical installer is the entry the firmware runs,
-# because loader.conf carries no timeout and so no menu: holding a key is the
-# only way to reach the text, speech, safe-graphics, shell, serial and
-# older-Mac entries, and every one of them is still there.
+# The installer image. The graphical installer is the default entry, and the
+# menu is shown for long enough to reach the live desktop, text, speech,
+# safe-graphics, shell, serial and older-Mac entries, all of which are there.
 stage "$TMP/work_installer" KIBAOS_IMAGE_MODE=installer >/dev/null
 installer_profile=$TMP/work_installer/profile
 grep -Fxq 'iso_name="kibaos-installer"' "$installer_profile/profiledef.sh"

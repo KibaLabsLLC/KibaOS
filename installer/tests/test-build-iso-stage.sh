@@ -513,6 +513,14 @@ for entry in "$entries"/*.conf; do
   }
 done
 grep -Fxq 'editor no' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
+# The menu must be visible. With no timeout the menu is hidden and the live
+# desktop entry is reachable only by holding a key at the right moment.
+timeout_value=$(awk '$1 == "timeout" {print $2; exit}' \
+  "$ROOT/installer/archiso/efiboot/loader/loader.conf")
+[[ $timeout_value =~ ^[1-9][0-9]*$ ]] || {
+  echo 'the boot menu is hidden, so the live desktop option cannot be seen' >&2
+  exit 1
+}
 grep -Fxq 'secure-boot-enroll force' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
 grep -Fxq 'secure-boot-enroll-action reboot' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
 [[ -x $TMP/work/profile/airootfs/root/customize_airootfs.sh ]] || {
