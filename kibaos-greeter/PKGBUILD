@@ -5,7 +5,7 @@ pkgver=0.1.0
 # 8: package() added. 7 built an empty metapackage, so the login screen, its
 # modules, its greetd example and its network rule were installed on no machine
 # at all, and greetd had nothing to start.
-pkgrel=8
+pkgrel=9
 pkgdesc="Graphical greeter for KibaOS, on the installer's design system"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaOS"

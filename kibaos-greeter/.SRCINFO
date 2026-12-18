@@ -1,7 +1,7 @@
 pkgbase = kibaos-greeter
 	pkgdesc = Graphical greeter for KibaOS, on the installer's design system
 	pkgver = 0.1.0
-	pkgrel = 8
+	pkgrel = 9
 	url = https://github.com/KibaLabsLLC/KibaOS
 	install = kibaos-greeter.install
 	arch = any
