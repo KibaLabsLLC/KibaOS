@@ -83,7 +83,7 @@ installer_error	telemetry consent record is not a version 1 KibaOS consent recor
 installer_error	telemetry consent record must not be group/world writable
 installer_error	the install journal could not be started, and nothing runs without one
 installer_error	the live account could not be removed from the copied system
-installer_error	the live root has no readable package database
+installer_error	the live root has no system files, so there is nothing to copy
 installer_error	the pinned package list is empty
 installer_error	the pinned package list is too large to stage safely
 installer_error	the pinned package snapshot does not have a package this install asked for

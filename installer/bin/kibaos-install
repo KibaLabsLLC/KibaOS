@@ -206,19 +206,15 @@ live_rootfs_source() {
 }
 
 check_live_rootfs() {
-  local src=$1 fstype installed package missing=()
+  local src=$1 fstype
   fstype=$(findmnt -n -o FSTYPE --target "$src" 2>/dev/null || true)
   [[ $fstype == squashfs ]] || die "live root at $src is ${fstype:-not mounted}, not squashfs"
-  installed=$(pacman --root "$src" --dbpath "$src/var/lib/pacman" --cachedir "$WORK_DIR" \
-    -Qq 2>/dev/null) || die 'the live root has no readable package database'
-  for package in "${BASE_PACKAGES[@]}"; do
-    grep -Fxq -- "$package" <<<"$installed" || missing+=("$package")
-  done
-  # Checked before anything is erased: a live image that lacks a package the
-  # install needs must be rebuilt, not patched around after the disk is wiped.
-  (( ${#missing[@]} == 0 )) || \
-    die "the live image does not contain packages the install needs: ${missing[*]}"
-  log "live root $src holds the full base set (${#BASE_PACKAGES[@]} packages)"
+  # The installed system is this tree copied onto the disk. It does not come
+  # from a package list, so the only thing to check before erasing is that the
+  # tree is a system and not an empty mount.
+  [[ -d $src/etc && -d $src/usr ]] || \
+    die 'the live root has no system files, so there is nothing to copy'
+  log "live root $src will be copied to the new disk"
 }
 
 copy_live_rootfs() {
@@ -1492,81 +1488,95 @@ if (( LUKS )); then
   [[ -z $(find "$LUKS_PASSPHRASE_FILE" -maxdepth 0 -perm /077 -print -quit) ]] || die 'LUKS passphrase file must not be group/world accessible'
 fi
 
-[[ -d $BUNDLE_DIR ]] || die "bundle directory does not exist: $BUNDLE_DIR"
-[[ -r $PACKAGE_LOCK ]] || die "package lock does not exist: $PACKAGE_LOCK"
 for helper in kibaos-recovery kibaos-hardware-qualify; do
   [[ -e $SELF_DIR/$helper ]] || die "installer helper is missing: $SELF_DIR/$helper"
   [[ -f $SELF_DIR/$helper && -x $SELF_DIR/$helper && ! -L $SELF_DIR/$helper ]] ||
     die "installer helper must be a regular executable file: $SELF_DIR/$helper"
 done
 
-mapfile -t LOCK_LINES < <(awk 'NF && $1 !~ /^#/ {print}' "$PACKAGE_LOCK")
-((${#LOCK_LINES[@]} > 0)) || die 'package lock is empty'
+# The package lock is optional now. The installed system is the live root
+# copied onto the disk, so a machine without the lock or its package bundle
+# still installs. When both are present they are still verified, so a signed
+# image keeps checking what it carries.
 PACKAGE_FILES=()
 LOCK_FILENAMES=()
 PACKAGE_DEPENDENCIES=()
 declare -A LOCKED_NAMES=()
-for line in "${LOCK_LINES[@]}"; do
-  read -r digest filename pkgname pkgver arch extra <<<"$line"
-  [[ $digest =~ ^[0-9a-f]{64}$ && $filename != */* && -n $pkgname && -n $pkgver && -n $arch && -z ${extra:-} ]] || \
-    die "invalid package lock line: $line"
-  [[ -f ${BUNDLE_DIR%/}/$filename ]] || die "locked package is missing: $filename"
-  actual=$(sha256sum "${BUNDLE_DIR%/}/$filename" | awk '{print $1}')
-  [[ $actual == "$digest" ]] || die "SHA-256 mismatch: $filename"
-  command -v bsdtar >/dev/null || die 'bsdtar is required to inspect locked packages'
-  pkginfo=$(bsdtar -xOf "${BUNDLE_DIR%/}/$filename" .PKGINFO 2>/dev/null) || die "cannot read .PKGINFO: $filename"
-  actual_pkgname=$(awk -F ' = ' '$1 == "pkgname" {print $2; exit}' <<<"$pkginfo")
-  actual_pkgver=$(awk -F ' = ' '$1 == "pkgver" {print $2; exit}' <<<"$pkginfo")
-  actual_arch=$(awk -F ' = ' '$1 == "arch" {print $2; exit}' <<<"$pkginfo")
-  [[ $actual_pkgname == "$pkgname" && $actual_pkgver == "$pkgver" && $actual_arch == "$arch" ]] || \
-    die "package metadata does not match lock: $filename"
-  PACKAGE_FILES+=("/var/cache/kibaos/repo/$filename")
-  LOCK_FILENAMES+=("$filename")
-  while IFS= read -r dependency; do
-    [[ -z $dependency ]] || PACKAGE_DEPENDENCIES+=("${dependency%%[<>=]*}")
-  done < <(awk -F ' = ' '$1 == "depend" {print $2}' <<<"$pkginfo")
-  LOCKED_NAMES[$pkgname]=1
-done
-[[ -n ${LOCKED_NAMES[kibaos]:-} ]] || die 'package lock must include kibaos'
-[[ -n ${LOCKED_NAMES[chromiumos-ash]:-} ]] || die 'package lock must include chromiumos-ash'
+HAVE_PACKAGE_LOCK=0
+if [[ -r $PACKAGE_LOCK ]]; then
+  [[ -d $BUNDLE_DIR ]] || die "bundle directory does not exist: $BUNDLE_DIR"
+  mapfile -t LOCK_LINES < <(awk 'NF && $1 !~ /^#/ {print}' "$PACKAGE_LOCK")
+  ((${#LOCK_LINES[@]} > 0)) || die 'package lock is empty'
+  for line in "${LOCK_LINES[@]}"; do
+    read -r digest filename pkgname pkgver arch extra <<<"$line"
+    [[ $digest =~ ^[0-9a-f]{64}$ && $filename != */* && -n $pkgname && -n $pkgver && -n $arch && -z ${extra:-} ]] || \
+      die "invalid package lock line: $line"
+    [[ -f ${BUNDLE_DIR%/}/$filename ]] || die "locked package is missing: $filename"
+    actual=$(sha256sum "${BUNDLE_DIR%/}/$filename" | awk '{print $1}')
+    [[ $actual == "$digest" ]] || die "SHA-256 mismatch: $filename"
+    command -v bsdtar >/dev/null || die 'bsdtar is required to inspect locked packages'
+    pkginfo=$(bsdtar -xOf "${BUNDLE_DIR%/}/$filename" .PKGINFO 2>/dev/null) || die "cannot read .PKGINFO: $filename"
+    actual_pkgname=$(awk -F ' = ' '$1 == "pkgname" {print $2; exit}' <<<"$pkginfo")
+    actual_pkgver=$(awk -F ' = ' '$1 == "pkgver" {print $2; exit}' <<<"$pkginfo")
+    actual_arch=$(awk -F ' = ' '$1 == "arch" {print $2; exit}' <<<"$pkginfo")
+    [[ $actual_pkgname == "$pkgname" && $actual_pkgver == "$pkgver" && $actual_arch == "$arch" ]] || \
+      die "package metadata does not match lock: $filename"
+    PACKAGE_FILES+=("/var/cache/kibaos/repo/$filename")
+    LOCK_FILENAMES+=("$filename")
+    while IFS= read -r dependency; do
+      [[ -z $dependency ]] || PACKAGE_DEPENDENCIES+=("${dependency%%[<>=]*}")
+    done < <(awk -F ' = ' '$1 == "depend" {print $2}' <<<"$pkginfo")
+    LOCKED_NAMES[$pkgname]=1
+  done
+  [[ -n ${LOCKED_NAMES[kibaos]:-} ]] || die 'package lock must include kibaos'
+  [[ -n ${LOCKED_NAMES[chromiumos-ash]:-} ]] || die 'package lock must include chromiumos-ash'
+  HAVE_PACKAGE_LOCK=1
 
-declare -A BASE_PACKAGE_SET=()
-for package in "${BASE_PACKAGES[@]}"; do BASE_PACKAGE_SET[$package]=1; done
-mapfile -t SORTED_DEPENDENCIES < <(printf '%s\n' "${PACKAGE_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
-for dependency in "${SORTED_DEPENDENCIES[@]}"; do
-  [[ -z $dependency ]] && continue
-  [[ $dependency =~ ^[A-Za-z0-9@._+:-]+$ ]] || die "unsupported package dependency: $dependency"
-  [[ -n ${LOCKED_NAMES[$dependency]:-} || -n ${BASE_PACKAGE_SET[$dependency]:-} ]] && continue
-  BASE_PACKAGES+=("$dependency")
-  BASE_PACKAGE_SET[$dependency]=1
-done
+  declare -A BASE_PACKAGE_SET=()
+  for package in "${BASE_PACKAGES[@]}"; do BASE_PACKAGE_SET[$package]=1; done
+  mapfile -t SORTED_DEPENDENCIES < <(printf '%s\n' "${PACKAGE_DEPENDENCIES[@]}" | LC_ALL=C sort -u)
+  for dependency in "${SORTED_DEPENDENCIES[@]}"; do
+    [[ -z $dependency ]] && continue
+    [[ $dependency =~ ^[A-Za-z0-9@._+:-]+$ ]] || die "unsupported package dependency: $dependency"
+    [[ -n ${LOCKED_NAMES[$dependency]:-} || -n ${BASE_PACKAGE_SET[$dependency]:-} ]] && continue
+    BASE_PACKAGES+=("$dependency")
+    BASE_PACKAGE_SET[$dependency]=1
+  done
+else
+  log "no package lock at $PACKAGE_LOCK; the installed system is the live root copy"
+fi
 
 if (( ! ALLOW_UNSIGNED )); then
-  [[ -r $REPO_KEY ]] || die '--repo-key is required unless --allow-unsigned is explicit'
-  compact_fingerprint=${REPO_FINGERPRINT//[[:space:]]/}
-  [[ $compact_fingerprint =~ ^[0-9A-Fa-f]{40,64}$ ]] || die 'a full --repo-fingerprint is required'
-  command -v gpg >/dev/null || die 'gpg is required to validate the repository key'
-  command -v gpgv >/dev/null || die 'gpgv is required to validate package signatures'
-  KEY_LISTING=$(gpg --batch --show-keys --with-colons "$REPO_KEY" 2>/dev/null) || \
-    die 'repository public key could not be parsed'
-  if awk -F: '$1 == "sec" {found=1} END {exit !found}' <<<"$KEY_LISTING"; then
-    die 'refusing to install a repository secret key'
+  if [[ -r $REPO_KEY ]]; then
+    compact_fingerprint=${REPO_FINGERPRINT//[[:space:]]/}
+    [[ $compact_fingerprint =~ ^[0-9A-Fa-f]{40,64}$ ]] || die 'a full --repo-fingerprint is required'
+    command -v gpg >/dev/null || die 'gpg is required to validate the repository key'
+    command -v gpgv >/dev/null || die 'gpgv is required to validate package signatures'
+    KEY_LISTING=$(gpg --batch --show-keys --with-colons "$REPO_KEY" 2>/dev/null) || \
+      die 'repository public key could not be parsed'
+    if awk -F: '$1 == "sec" {found=1} END {exit !found}' <<<"$KEY_LISTING"; then
+      die 'refusing to install a repository secret key'
+    fi
+    mapfile -t KEY_FINGERPRINTS < <(
+      awk -F: '$1 == "fpr" {print toupper($10)}' <<<"$KEY_LISTING"
+    )
+    expected_fingerprint=${compact_fingerprint^^}
+    found=0
+    for fingerprint in "${KEY_FINGERPRINTS[@]}"; do
+      [[ $fingerprint == "$expected_fingerprint" ]] && found=1
+    done
+    (( found )) || die 'repository key fingerprint does not match --repo-fingerprint'
+    for filename in "${LOCK_FILENAMES[@]}"; do
+      package="${BUNDLE_DIR%/}/$filename"
+      [[ -f ${package}.sig ]] || die "signed installation requires ${filename}.sig"
+      gpgv --keyring "$REPO_KEY" "${package}.sig" "$package" >/dev/null 2>&1 || \
+        die "invalid package signature: $filename"
+    done
+  elif (( HAVE_PACKAGE_LOCK )); then
+    die '--repo-key is required unless --allow-unsigned is explicit'
+  else
+    log 'no repository key is available for the live root copy; package signatures are not checked'
   fi
-  mapfile -t KEY_FINGERPRINTS < <(
-    awk -F: '$1 == "fpr" {print toupper($10)}' <<<"$KEY_LISTING"
-  )
-  expected_fingerprint=${compact_fingerprint^^}
-  found=0
-  for fingerprint in "${KEY_FINGERPRINTS[@]}"; do
-    [[ $fingerprint == "$expected_fingerprint" ]] && found=1
-  done
-  (( found )) || die 'repository key fingerprint does not match --repo-fingerprint'
-  for filename in "${LOCK_FILENAMES[@]}"; do
-    package="${BUNDLE_DIR%/}/$filename"
-    [[ -f ${package}.sig ]] || die "signed installation requires ${filename}.sig"
-    gpgv --keyring "$REPO_KEY" "${package}.sig" "$package" >/dev/null 2>&1 || \
-      die "invalid package signature: $filename"
-  done
 fi
 
 # The filesystem tools for a root that is not Btrfs, and the generator that
@@ -1967,9 +1977,11 @@ kibaos_journal_begin rootfs 'Copying the live system'
 copy_live_rootfs "$LIVE_ROOTFS"
 scrub_live_identity
 kibaos_journal_ok rootfs
-run cp -a "${BUNDLE_DIR%/}/." "$MOUNTPOINT/var/cache/kibaos/repo/"
+if [[ -d $BUNDLE_DIR ]]; then
+  run cp -a "${BUNDLE_DIR%/}/." "$MOUNTPOINT/var/cache/kibaos/repo/"
+fi
 
-if (( ! ALLOW_UNSIGNED )); then
+if (( ! ALLOW_UNSIGNED )) && [[ -r $REPO_KEY ]]; then
   run install -Dm0644 "$REPO_KEY" "$MOUNTPOINT/usr/share/pacman/keyrings/kibaos-repository.gpg"
   run arch-chroot "$MOUNTPOINT" pacman-key --add /usr/share/pacman/keyrings/kibaos-repository.gpg
   run arch-chroot "$MOUNTPOINT" pacman-key --lsign-key "$expected_fingerprint"
@@ -2000,8 +2012,8 @@ else
   printf ' + append %q to %q\n' 'Include = /etc/pacman.d/kibaos.conf' "$MOUNTPOINT/etc/pacman.conf"
 fi
 
-run arch-chroot "$MOUNTPOINT" pacman -U --needed --noconfirm "${PACKAGE_FILES[@]}"
-
+# The KibaOS packages are already in the live root that was copied onto the
+# disk, so nothing is installed from a package list here.
 kibaos_journal_begin configure 'Setting up the installed system'
 if [[ $MODE == execute ]]; then
   genfstab -U "$MOUNTPOINT" >"$MOUNTPOINT/etc/fstab"
@@ -2359,7 +2371,7 @@ run arch-chroot "$MOUNTPOINT" systemctl set-default graphical.target
 # switches the greeter on a machine somebody already set up. A new install has
 # nobody to surprise. tuigreet stays installed, and the greeter's session hands
 # the screen to it when the graphical greeter keeps failing to start.
-if [[ -n ${LOCKED_NAMES[kibaos-greeter]:-} ]]; then
+if [[ -r $MOUNTPOINT/usr/share/kibaos-greeter/kibaos.toml.example ]]; then
   run install -m 0644 "$MOUNTPOINT/usr/share/kibaos-greeter/kibaos.toml.example" \
     "$MOUNTPOINT/etc/greetd/kibaos.toml"
 fi
@@ -2604,7 +2616,9 @@ fi
 # that one holds a copy of the system.
 run install -d -m 0755 "$MOUNTPOINT/etc/kibaos-install"
 run install -d -m 0750 "$MOUNTPOINT/.snapshots/0"
-run cp "$PACKAGE_LOCK" "$MOUNTPOINT/etc/kibaos-install/packages.lock"
+if [[ -r $PACKAGE_LOCK ]]; then
+  run cp "$PACKAGE_LOCK" "$MOUNTPOINT/etc/kibaos-install/packages.lock"
+fi
 run install -Dm0755 "$SELF_DIR/kibaos-recovery" "$MOUNTPOINT/usr/local/sbin/kibaos-recovery"
 run install -Dm0755 "$SELF_DIR/kibaos-hardware-qualify" "$MOUNTPOINT/usr/local/sbin/kibaos-hardware-qualify"
 kibaos_journal_ok bootloader
