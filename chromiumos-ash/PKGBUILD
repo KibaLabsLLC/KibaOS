@@ -11,8 +11,8 @@ pkgname=chromiumos-ash
 # Version mirrors the upstream ChromeOS milestone + build revision.
 # Run the update-patches script to refresh before bumping.
 pkgver=160.0.8157.0
-pkgrel=4
-pkgdesc="ChromeOS Ash desktop environment for Linux (Ozone X11/Wayland/DRM build)"
+pkgrel=5
+pkgdesc="ChromeOS Ash desktop environment for Linux (Wayland Ozone build)"
 arch=('x86_64')
 url="https://www.chromium.org/chromium-os/"
 license=('BSD-3-Clause')

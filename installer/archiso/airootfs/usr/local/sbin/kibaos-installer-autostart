@@ -18,9 +18,11 @@
 # itself.
 set -Eeuo pipefail
 
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 CMDLINE_FILE=${KIBAOS_CMDLINE_FILE:-/proc/cmdline}
 START=${KIBAOS_INSTALLER_START:-kibaos-installer-start}
 STAMP=${KIBAOS_AUTOSTART_STAMP:-/run/kibaos-installer-autostart}
+RECOVERY_SCREEN=${KIBAOS_RECOVERY_SCREEN:-$SCRIPT_DIR/kibaos-recovery-screen}
 ANSWERS_DEVICE=${KIBAOS_ANSWERS_DEVICE:-}
 ANSWERS_FILE=${KIBAOS_ANSWERS_FILE:-/run/kibaos-installer-answers}
 EXPRESS_HASH_FILE=${KIBAOS_EXPRESS_HASH_FILE:-/run/kibaos-installer-password-hash}
@@ -90,17 +92,38 @@ install -d -m 0755 -- "$(dirname -- "$STAMP")" 2>/dev/null || true
 
 retire_boot_screen
 
+# Below 4 GB the graphical front ends do not start. The recovery screen is
+# drawn on the same console and explains why, in the shape of the ChromeOS
+# recovery page. Once it is acknowledged the text installer runs instead; it
+# installs exactly the same system and needs no compositor or extra memory.
+recovery_screen() { # button label
+  [[ -x $RECOVERY_SCREEN ]] || return 1
+  local status=0
+  KIBAOS_RECOVERY_ACTION=$1 "$RECOVERY_SCREEN" || status=$?
+  (( status == 10 ))
+}
+
 # What every entry passes on: the answers, if any, and the unattended flags.
 COMMON=()
 if (( ${#ANSWERS_ARGS[@]} )); then COMMON+=("${ANSWERS_ARGS[@]}"); fi
 if (( ${#EXPRESS_ARGS[@]} )); then COMMON+=("${EXPRESS_ARGS[@]}"); fi
 
 case $request in
-  gui)    "$START" --graphical "${COMMON[@]}" ;;
+  gui)
+    if recovery_screen 'Start the text installer'; then
+      "$START" --text "${COMMON[@]}"
+    else
+      "$START" --graphical "${COMMON[@]}"
+    fi
+    ;;
   safe)
     # A window that skips acceleration: the point of the entry is still the
     # window, and the only question is how hard the machine may try to draw it.
-    "$START" --graphical --safe-graphics "${COMMON[@]}"
+    if recovery_screen 'Start the text installer'; then
+      "$START" --text "${COMMON[@]}"
+    else
+      "$START" --graphical --safe-graphics "${COMMON[@]}"
+    fi
     ;;
   text)   "$START" --text "${COMMON[@]}" ;;
   speech)

@@ -386,12 +386,10 @@ if [ "${KIBAOS_ENABLE_LOCAL_ACCOUNTS}" = "1" ]; then
         "${USER_DATA_DIR}/.home_user/local-${KIBAOS_LOCAL_USERNAME}"
 fi
 
+# Ash is a Wayland client of the KibaOS compositor. Never fall back to X11 or
+# DRM: both are wrong inside the labwc session.
 if [ -z "${KIBAOS_OZONE_PLATFORM}" ]; then
-    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        KIBAOS_OZONE_PLATFORM=wayland
-    else
-        KIBAOS_OZONE_PLATFORM=x11
-    fi
+    KIBAOS_OZONE_PLATFORM=wayland
 fi
 
 LOGIN_FLAGS=(--login-manager)

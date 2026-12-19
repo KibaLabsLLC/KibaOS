@@ -126,11 +126,11 @@ only way in.
 ## In the installer
 
 The entry you chose starts the graphical installer, and the graphical installer
-checks the machine before it draws anything. Low memory alone no longer sends it
-to the text installer: the 4 GiB floor in `installer/lib/kibaos-probe.sh`
-(`KIBAOS_PROBE_MIN_GUI_MIB`) is now only a warning on the readiness page. On
-this machine the graphical installer runs, because the HD 3000 publishes a
-render node the check accepts.
+checks the machine before it draws anything. On a computer with less than
+4 GB of memory, the boot shows the KibaOS Recovery screen and then offers the
+text installer. That is not a failure: both front ends install the same system.
+On this machine with 4 GB the graphical installer runs, because the HD 3000
+publishes a render node the check accepts.
 
 The questions are the same ones the README describes. Three answers matter more
 on this machine than on a desktop:
@@ -233,7 +233,7 @@ same freeze. Do not install it for this card.
 
 ### The memory is 2 GB or 4 GB, soldered, and cannot grow
 
-If yours has 2 GB, the graphical installer will not run on it, as described above.
+If yours has 2 GB, the boot shows KibaOS Recovery and offers the text installer instead, as described above.
 The installed system has no RAM-backed overlay to contend with, but 2 GB is 2 GB:
 nobody has run the KibaDE desktop on a 2 GB Air, so treat the text installer as
 the honest path there and the desktop as unproven. On 4 GB the desktop is expected

@@ -1027,8 +1027,8 @@ KIBABOOTANIM
 
 # Special login session (copied from build_4.sh): greetd config with the
 # kibaos-greeter + supervised KibaDE/Ash session, live-user autologin, wait-for-
-# DRM and GPU-select units, greeter state dirs, and the x11 Ozone setting Ash
-# needs under labwc's Xwayland.
+# DRM and GPU-select units, greeter state dirs, and the wayland Ozone platform
+# Ash uses as a client of labwc.
 stage_login_session() {
     log "Staging KibaOS login session"
 
@@ -1039,10 +1039,8 @@ set -euo pipefail
 mkdir -p /usr/share/wayland-sessions
 rm -rf /usr/share/wayland-sessions/budgie-desktop.desktop
 
-# Ash runs on X11 (Xwayland) inside labwc: Ash must use the x11 Ozone platform.
-for _f in /usr/bin/chromiumos-ash /usr/bin/chromiumos-ash-session /usr/bin/kibaos-session-supervisor;do
-[ -f "$_f" ]&&[ ! -L "$_f" ]&&! head -c4 "$_f"|grep -q ELF&&sed -i 's/--ozone-platform=wayland/--ozone-platform=x11/g' "$_f"||true
-done
+# Ash runs as a Wayland client inside labwc: it must use the wayland Ozone
+# platform. Do not rewrite the launchers to x11 or drm.
 echo "=== Ash launch flags mentioning ozone/DISPLAY (check these) ===" >&2
 cat >/usr/local/bin/kibaos-greetd-config <<'GREETDCFGSCRIPT'
 #!/bin/bash

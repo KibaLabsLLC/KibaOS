@@ -53,11 +53,10 @@ fi
 
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 KIBAOS_USE_XWAYLAND="${KIBAOS_USE_XWAYLAND:-1}"
-if [[ "${KIBAOS_USE_XWAYLAND}" == 1 ]]; then
-    export KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM:-x11}"
-else
-    export KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM:-wayland}"
-fi
+# Ash is a Wayland client of the labwc compositor, so it must use the Wayland
+# Ozone platform. Xwayland is only for X11 applications; it does not change how
+# Ash itself draws.
+export KIBAOS_OZONE_PLATFORM=wayland
 LABWC_BACKEND="${KIBAOS_LABWC_BACKEND:-drm}"
 SESSION_ERROR="${KIBAOS_SESSION_ERROR:-/usr/bin/kibaos-session-error}"
 DRI_DIR="${KIBAOS_DRI_DIR:-/dev/dri}"
@@ -201,8 +200,8 @@ fi
 
 # The compositor configuration. labwc's stacking window manager has no kiosk
 # shell, so the config makes every top-level window fullscreen with no server
-# decoration. Xwayland is kept alive for the session so Ash's X11 display and
-# xwayland-satellite do not race each other at startup.
+# decoration. Xwayland is kept alive for X11 applications; Ash itself is a
+# Wayland client of labwc.
 LABWC_CONFIG_DIR="${KIBAOS_LABWC_CONFIG_DIR:-${XDG_RUNTIME_DIR}/kibaos-labwc}"
 if ! mkdir -p "${LABWC_CONFIG_DIR}" 2>/dev/null ||
    ! cat >"${LABWC_CONFIG_DIR}/rc.xml" <<'LABWCRC'

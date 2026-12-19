@@ -53,7 +53,7 @@ machine() { # name, available memory in kB, driver
     >"$TMP/$name/meminfo"
 }
 machine roomy 8000000 i915   # 7.6 GB: the desktop has somewhere to run
-machine tight 1500000 i915   # 1.4 GB: below the old graphical floor, still starts
+machine tight 1500000 i915   # 1.4 GB: below the 4 GB floor, so KibaOS Recovery replaces the desktop
 
 # The fakes the live path runs. Each writes down what it was asked to do, in a
 # directory the test owns, because half of these assertions are about a program
@@ -124,6 +124,7 @@ live() { # name, machine, then extra environment
     KIBAOS_PROBE_DRI_DIR="$TMP/$machine_dir/dri" \
     KIBAOS_PROBE_DRM_DIR="$TMP/$machine_dir/sys" \
     KIBAOS_PROBE_MEMINFO="$TMP/$machine_dir/meminfo" \
+    KIBAOS_RECOVERY_MEMINFO="$TMP/$machine_dir/meminfo" \
     KIBAOS_PROBE_GL_TIMEOUT=0 \
     KIBAOS_LIVE_SESSION="$TMP/session" \
     KIBAOS_LIVE_ASH="$TMP/ash" \
@@ -274,15 +275,41 @@ grep -Fq 'kibaos-installer-start' "$TMP/live.good.out" ||
 grep -Fq 'The KibaOS desktop stopped' "$TMP/console.good" ||
   fail 'the reason a session ended never reached the console'
 
-# 4. Low memory does not stop the desktop: the session still starts on the
-# console even below the old graphical memory floor.
-live tight tight KIBAOS_LIVE_SEAT_PRESENT=1
-grep -Fxq 'ran' "$TMP/session.calls" ||
-  fail 'the desktop did not start on a machine below the old graphical memory floor'
-grep -Fq 'This is a trial' "$TMP/live.tight.out" ||
-  fail 'the low-memory machine did not reach the trial notice'
-if grep -Fq 'needs more memory' "$TMP/live.tight.out"; then
-  fail 'the low-memory machine was still stopped with a memory message'
+# 4. Low memory shows KibaOS Recovery instead of the desktop: below the 4 GB
+# floor the desktop is not started, the recovery page is drawn on the console,
+# and the shell is left open underneath it.
+: >"$TMP/console.tight"
+rm -f "$TMP/session.calls" "$TMP/setpriv.calls" "$TMP/shell.calls"
+env \
+  KIBAOS_LIVE_USER="$(id -un)" \
+  KIBAOS_LIVE_CONSOLE="$TMP/console.tight" \
+  KIBAOS_LIVE_RUNTIME="$TMP/runtime.tight" \
+  KIBAOS_LIVE_SHELL="$TMP/shell" \
+  KIBAOS_SETPRIV="$TMP/setpriv" \
+  KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+  KIBAOS_LIVE_SEAT_PRESENT=1 \
+  KIBAOS_PROBE_LIB="$PROBE" \
+  KIBAOS_PROBE_DRI_DIR="$TMP/tight/dri" \
+  KIBAOS_PROBE_DRM_DIR="$TMP/tight/sys" \
+  KIBAOS_PROBE_MEMINFO="$TMP/tight/meminfo" \
+  KIBAOS_RECOVERY_MEMINFO="$TMP/tight/meminfo" \
+  KIBAOS_PROBE_GL_TIMEOUT=0 \
+  KIBAOS_LIVE_SESSION="$TMP/session" \
+  KIBAOS_LIVE_ASH="$TMP/ash" \
+  PATH="$TMP/bin:$PATH" \
+  "$LIVE" >"$TMP/live.tight.out" 2>&1 || true
+[[ ! -s $TMP/session.calls ]] ||
+  fail 'the desktop started on a machine below the 4 GB floor'
+grep -Fq 'KibaOS Recovery' "$TMP/console.tight" ||
+  fail 'the low-memory console did not show the KibaOS Recovery heading'
+grep -Fq 'not enough memory' "$TMP/console.tight" ||
+  fail 'the recovery screen did not say there is not enough memory'
+grep -Fq '4 GB' "$TMP/console.tight" ||
+  fail 'the recovery screen did not name the 4 GB requirement'
+[[ -s $TMP/shell.calls ]] ||
+  fail 'the recovery screen left the console with nothing to type at'
+if grep -Fq 'This is a trial' "$TMP/live.tight.out"; then
+  fail 'the low-memory machine reached the trial notice'
 fi
 
 # 5. The desktop is missing from the image, piece by piece.
@@ -454,7 +481,7 @@ grep -Fq 'd /home/liveuser 0700 liveuser liveuser -' "$TMPFILES" ||
 grep -Fq 'RAM-backed' "$TMPFILES" ||
   fail 'the temporary home is not described as temporary'
 
-echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory no longer stops the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
+echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory shows KibaOS Recovery instead of the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
 
 # What only a real boot can prove: that seatd gives the compositor the device,
 # that labwc and Ash draw on the MacBook Air, and that stopping the desktop

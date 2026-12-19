@@ -77,7 +77,7 @@ chrome_flags() {
     printf '%s\0' "--user-data-dir=${USER_DATA_DIR}"
     if [ -n "${KIBAOS_OZONE_PLATFORM}" ]; then
         printf '%s\0' "--ozone-platform=${KIBAOS_OZONE_PLATFORM}"
-    elif [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    else
         printf '%s\0' '--ozone-platform=wayland'
     fi
 }

@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# The KibaOS Recovery screen, shown at boot when this computer has less than
+# 4 GB of memory to run KibaOS with.
+#
+# ChromeOS answers a machine that cannot start with a full-screen recovery page:
+# a white page, the browser mark at the top, a large dark heading, a short
+# explanation, and one button. That is the shape this file draws, on the text
+# console the live medium already owns, so a computer below the 4 GB floor gets
+# a reason and a way forward rather than a desktop that is killed for memory.
+# The page is text and ANSI colour only: no compositor, no toolkit and no
+# driver need to be working for it to appear.
+#
+# The check reads MemTotal. A machine sold as 4 GB reports a little less than
+# 4096 MiB as usable memory, so the cut sits at 3.5 GiB (3584 MiB) of usable
+# memory. A 2 GB or 3 GB machine is below it, and a 4 GB machine is not.
+#
+# Exit status:
+#   0   there is enough memory. Boot continues as it would have.
+#   10  the screen was shown and acknowledged. Boot must not start the thing
+#       that asked for 4 GB; the caller decides what to offer instead.
+#   1   the caller asked for an option this program does not have.
+#
+# --force, or KIBAOS_RECOVERY_FORCE=1, shows the screen even when there is
+# enough memory, so it can be looked at on any machine.
+# KIBAOS_RECOVERY_NO_WAIT=1 draws the screen and returns without waiting.
+
+set -Eeuo pipefail
+LC_ALL=C
+
+MEMINFO=${KIBAOS_RECOVERY_MEMINFO:-/proc/meminfo}
+CONSOLE=${KIBAOS_RECOVERY_CONSOLE:-/dev/tty1}
+MIN_MIB=${KIBAOS_RECOVERY_MIN_MIB:-3584}
+ACTION=${KIBAOS_RECOVERY_ACTION:-Continue}
+FORCE=${KIBAOS_RECOVERY_FORCE:-0}
+NO_WAIT=${KIBAOS_RECOVERY_NO_WAIT:-0}
+ROWS=${KIBAOS_RECOVERY_ROWS:-}
+COLS=${KIBAOS_RECOVERY_COLUMNS:-}
+
+if [[ ${1:-} == --force ]]; then
+  FORCE=1
+elif [[ $# -gt 0 ]]; then
+  printf 'kibaos-recovery-screen: unknown option: %s\n' "$1" >&2
+  exit 1
+fi
+
+[[ $MIN_MIB =~ ^[0-9]+$ && $MIN_MIB -gt 0 ]] || MIN_MIB=3584
+
+# Usable memory, in MiB. A missing or unreadable file answers 0, which is not
+# treated as "too little": a broken check must not block a boot that would have
+# worked.
+memory_mib() {
+  local kib=0
+  [[ -r $MEMINFO ]] || { printf '0'; return 0; }
+  kib=$(awk '/^MemTotal:/ { print $2; exit }' "$MEMINFO" 2>/dev/null || true)
+  [[ $kib =~ ^[0-9]+$ ]] || kib=0
+  printf '%s' "$(( kib / 1024 ))"
+}
+
+MIB=$(memory_mib)
+if [[ $FORCE != 1 ]] && { (( MIB == 0 )) || (( MIB >= MIN_MIB )); }; then
+  exit 0
+fi
+
+if (( MIB > 0 )); then
+  MEMORY_GB="$(( MIB / 1024 )).$(( (MIB % 1024) * 10 / 1024 )) GB"
+  MEMORY_LINE="This computer has $MEMORY_GB of memory."
+else
+  MEMORY_GB='less than 4 GB'
+  MEMORY_LINE='This computer has less than 4 GB of memory.'
+fi
+printf 'kibaos-recovery-screen: not enough memory (need 4 GB, have %s); showing KibaOS Recovery\n' \
+  "$MEMORY_GB" >&2
+if command -v logger >/dev/null 2>&1; then
+  logger -t kibaos-recovery-screen -- \
+    "not enough memory (need 4 GB, have $MEMORY_GB); showing KibaOS Recovery" \
+    2>/dev/null || true
+fi
+
+if [[ -z $ROWS || -z $COLS ]]; then
+  size=$(stty size 2>/dev/null <"$CONSOLE" || true)
+  if [[ $size =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+    [[ -n $ROWS ]] || ROWS=${BASH_REMATCH[1]}
+    [[ -n $COLS ]] || COLS=${BASH_REMATCH[2]}
+  fi
+fi
+[[ $ROWS =~ ^[0-9]+$ ]] || ROWS=24
+[[ $COLS =~ ^[0-9]+$ ]] || COLS=80
+(( ROWS >= 12 )) || ROWS=24
+(( COLS >= 40 )) || COLS=80
+
+if [[ -w $CONSOLE ]]; then
+  exec 3>>"$CONSOLE"
+else
+  exec 3>&1
+fi
+
+LINES_RAW=()
+LINES_VIS=()
+
+add_blank() {
+  LINES_RAW+=("")
+  LINES_VIS+=(0)
+}
+
+style_text() { # style, text
+  case $1 in
+    title|lead) printf '\033[1;30m%s\033[0m' "$2" ;;
+    *)          printf '\033[30m%s\033[0m' "$2" ;;
+  esac
+}
+
+add_text() { # style, text
+  local style=$1 text=$2 limit line='' word
+  local -a words=()
+  limit=$(( COLS - 8 ))
+  (( limit >= 20 )) || limit=20
+  read -r -a words <<<"$text"
+  for word in "${words[@]}"; do
+    if [[ -z $line ]]; then
+      line=$word
+    elif (( ${#line} + 1 + ${#word} <= limit )); then
+      line+=" $word"
+    else
+      LINES_RAW+=("$(style_text "$style" "$line")")
+      LINES_VIS+=("${#line}")
+      line=$word
+    fi
+  done
+  if [[ -n $line ]]; then
+    LINES_RAW+=("$(style_text "$style" "$line")")
+    LINES_VIS+=("${#line}")
+  fi
+}
+
+add_button() { # text
+  local text=$1
+  LINES_RAW+=("$(printf '\033[1;37;44m  [ %s ]  \033[0m' "$text")")
+  LINES_VIS+=($(( ${#text} + 8 )))
+}
+
+# A small Chrome-like tree of red, yellow, green and blue cells, drawn with the
+# console's own background colours. Each cell is two spaces wide, so the mark
+# is the same size on an 80 column console and a wide one.
+add_logo() {
+  local -a rows=(
+    '...rrrrr...'
+    '.rrrrrrrrr.'
+    'rrrrrrbbbgg'
+    'rrrrrbwwbgg'
+    'yyyybbbbggg'
+    '.yyyyggggg.'
+    '...yyyggg..'
+  )
+  local map color out ch i
+  for map in "${rows[@]}"; do
+    out=''
+    for (( i = 0; i < ${#map}; i++ )); do
+      ch=${map:i:1}
+      case $ch in
+        r) color=41 ;;
+        y) color=43 ;;
+        g) color=42 ;;
+        b) color=44 ;;
+        *) color=47 ;;
+      esac
+      out+=$(printf '\033[%sm  ' "$color")
+    done
+    LINES_RAW+=("$out")
+    LINES_VIS+=($(( ${#map} * 2 )))
+  done
+}
+
+add_blank
+add_logo
+add_blank
+add_text title 'KibaOS Recovery'
+add_blank
+add_text lead 'There is not enough memory to start KibaOS.'
+add_blank
+add_text body 'KibaOS needs at least 4 GB of memory (RAM) to start.'
+add_text body "$MEMORY_LINE"
+add_blank
+add_button "$ACTION"
+add_blank
+add_text hint 'Press Enter to continue.'
+
+restore() {
+  printf '\033[%d;1H\033[0m\033[?25h' "$ROWS" >&3 2>/dev/null || true
+}
+trap restore EXIT
+
+# First fill every cell of the page white, then place the content. Cursor
+# positioning is used instead of newlines because a row that exactly fills the
+# console wraps on its own, and a newline after that wrap leaves a blank row
+# between every printed row.
+printf '\033[?25l\033[0m' >&3
+for (( r = 1; r <= ROWS; r++ )); do
+  printf '\033[%d;1H\033[47m%*s' "$r" "$COLS" '' >&3
+done
+
+count=${#LINES_RAW[@]}
+start=$(( (ROWS - count) / 2 + 1 ))
+(( start >= 1 )) || start=1
+for (( i = 0; i < count; i++ )); do
+  row=$(( start + i ))
+  (( row <= ROWS )) || break
+  width=${LINES_VIS[i]}
+  content=${LINES_RAW[i]}
+  left=$(( (COLS - width) / 2 ))
+  (( left >= 0 )) || left=0
+  right=$(( COLS - left - width ))
+  (( right >= 0 )) || right=0
+  printf '\033[%d;1H\033[47m%*s%s\033[47m%*s' \
+    "$row" "$left" '' "$content" "$right" '' >&3
+done
+
+# Wait for the person to acknowledge the page, then hand the console back.
+if [[ $NO_WAIT != 1 && -t 0 ]]; then
+  key=''
+  while IFS= read -rsn1 key; do
+    case $key in
+      ''|' '|$'\r') break ;;
+    esac
+  done
+fi
+
+restore
+trap - EXIT
+exit 10

@@ -101,7 +101,7 @@ run_launcher() {
         KIBAOS_ENABLE_LOCAL_ACCOUNTS=0 \
         KIBAOS_LOCAL_AI_BOOTSTRAP=0 \
         KIBAOS_FEATURE_PROFILE=standard \
-        KIBAOS_OZONE_PLATFORM=x11 \
+        KIBAOS_OZONE_PLATFORM=wayland \
         KIBAOS_DISABLE_SANDBOX=1 \
         DBUS_SESSION_BUS_ADDRESS=disabled \
         bash "${LAUNCHER}"

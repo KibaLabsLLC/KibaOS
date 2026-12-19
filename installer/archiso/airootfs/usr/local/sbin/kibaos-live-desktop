@@ -30,6 +30,7 @@
 # prompt with no reason is the black screen this file exists to avoid.
 set -Eeuo pipefail
 
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 LIVE_USER=${KIBAOS_LIVE_USER:-liveuser}
 SESSION=${KIBAOS_LIVE_SESSION:-/usr/bin/chromiumos-ash-session}
 ASH=${KIBAOS_LIVE_ASH:-/usr/bin/chromiumos-ash}
@@ -42,6 +43,7 @@ PLYMOUTH=${KIBAOS_PLYMOUTH:-plymouth}
 # seatd daemon on this socket and a logind session, and this session is
 # deliberately neither a login nor a PAM session, so it is seatd or nothing.
 SEAT_SOCKET=${KIBAOS_LIVE_SEAT_SOCKET:-/run/seatd.sock}
+RECOVERY_SCREEN=${KIBAOS_RECOVERY_SCREEN:-$SCRIPT_DIR/kibaos-recovery-screen}
 INSTALL_HINT='To install KibaOS, run kibaos-installer-start on this console.'
 
 LIVE_UID=
@@ -237,6 +239,19 @@ wait_for_seat() {
 # image may be one that does not carry them. Saying which piece is missing is
 # the difference between a report somebody can act on and a compositor that
 # starts, draws nothing and exits.
+# The KibaOS Recovery page is the stop for a machine below 4 GB of memory.
+# It is the ChromeOS recovery shape on the console this path already owns:
+# white page, logo, heading, reason and a button. It waits for Enter, then
+# returns 0 so the caller can leave the console in the person's hands.
+recovery_screen() {
+  [[ -x $RECOVERY_SCREEN ]] || return 1
+  local status=0
+  KIBAOS_RECOVERY_CONSOLE=${KIBAOS_RECOVERY_CONSOLE:-$CONSOLE} \
+  KIBAOS_RECOVERY_ACTION='Open the KibaOS shell' \
+    "$RECOVERY_SCREEN" || status=$?
+  (( status == 10 ))
+}
+
 desktop_missing() {
   if [[ ! -x $SESSION ]]; then
     printf 'the session that starts the desktop (%s) is not on this image' "$SESSION"
@@ -327,6 +342,11 @@ if [[ -n $missing ]]; then
     'This image has no KibaOS desktop in it' \
     "The desktop is not here: $missing. The installer is, and it installs the system this desktop would have shown." \
     "$INSTALL_HINT Nothing has been written to any disk."
+fi
+
+if recovery_screen; then
+  console_shell
+  exit 1
 fi
 
 if ! wait_for_seat; then

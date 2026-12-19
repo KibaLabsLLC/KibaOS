@@ -35,6 +35,7 @@ only_the_medium=(
   etc/systemd/system/kibaos-live-desktop.service
   etc/systemd/system/kibaos-live-installer.service
   usr/local/sbin/kibaos-live-desktop
+  usr/local/sbin/kibaos-recovery-screen
   usr/local/bin/kibaos-installer-launch
   usr/share/applications/kibaos-installer.desktop
 )

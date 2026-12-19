@@ -524,6 +524,7 @@ live_only=(
   etc/systemd/system/kibaos-installer-serial.service
   etc/systemd/system/getty@tty1.service.d/autologin.conf
   usr/local/sbin/kibaos-live-desktop
+  usr/local/sbin/kibaos-recovery-screen
   usr/local/sbin/kibaos-installer-autostart
   usr/local/bin/kibaos-installer-launch
   usr/share/applications/kibaos-installer.desktop

@@ -80,6 +80,7 @@ file_permissions=(
   ["/etc/systemd/system/kibaos-live-desktop.service"]="0:0:644"
   ["/etc/systemd/system/kibaos-live-installer.service"]="0:0:644"
   ["/usr/local/sbin/kibaos-live-desktop"]="0:0:755"
+  ["/usr/local/sbin/kibaos-recovery-screen"]="0:0:755"
   ["/usr/local/bin/kibaos-installer-launch"]="0:0:755"
   ["/usr/share/applications/kibaos-installer.desktop"]="0:0:644"
 

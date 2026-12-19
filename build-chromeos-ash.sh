@@ -147,7 +147,7 @@ build_chrome() {
     cd "${src_dir}"
 
     # Configure GN
-    info "Configuring GN (linux-chromeos: target_os=\"chromeos\", Ozone X11/Wayland/DRM)..."
+    info "Configuring GN (linux-chromeos: target_os=\"chromeos\", Ozone Wayland)..."
     gn gen "${OUTPUT_DIR}" --args="
         target_os = \"chromeos\"
         target_cpu = \"x64\"
@@ -160,7 +160,7 @@ build_chrome() {
         use_goma = false
         use_sysroot = true
         use_ozone = true
-        ozone_platform_wayland = false
+        ozone_platform_wayland = true
         use_system_minigbm = true
         enable_rust = true
         use_real_dbus_clients = true

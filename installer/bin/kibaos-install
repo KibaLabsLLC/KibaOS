@@ -285,6 +285,7 @@ scrub_live_identity() {
     etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service \
     etc/systemd/system/multi-user.target.wants/kibaos-installer-serial.service \
     usr/local/sbin/kibaos-live-desktop \
+    usr/local/sbin/kibaos-recovery-screen \
     usr/local/sbin/kibaos-installer-autostart \
     usr/local/bin/kibaos-installer-launch \
     usr/share/applications/kibaos-installer.desktop; do

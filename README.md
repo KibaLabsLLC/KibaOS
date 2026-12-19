@@ -74,7 +74,7 @@ A clean, familiar desktop that is easy to find your way around.
 | Computer | A PC with a 64-bit Intel or AMD processor |
 | Startup | UEFI, the modern way a PC starts |
 | Disk space | At least 16 GiB free |
-| Memory | About 4 GB. On a computer with less, the installer shows text, not windows |
+| Memory | At least 4 GB. On a computer with less, KibaOS Recovery shows at boot and offers the text installer |
 | Screen | Any monitor that works with your computer |
 
 ## Try it before you install it

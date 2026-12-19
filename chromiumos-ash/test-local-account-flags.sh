@@ -42,7 +42,7 @@ run_launcher() {
         KIBAOS_DISABLE_CHROMEOS_CONNECTED_DEVICE_FEATURES="${connected}" \
         KIBAOS_LOCAL_AI_BOOTSTRAP=0 \
         KIBAOS_FEATURE_PROFILE="${profile}" \
-        KIBAOS_OZONE_PLATFORM=x11 \
+        KIBAOS_OZONE_PLATFORM=wayland \
         KIBAOS_DISABLE_SANDBOX=1 \
         DBUS_SESSION_BUS_ADDRESS=disabled \
         "${EXTRA_ENV[@]}" \

@@ -90,6 +90,7 @@ printf 'labwc started\n' >&2
   printf 'verbose=%s\n' "${KIBAOS_SESSION_VERBOSE:-unset}"
   printf 'backends=%s\n' "${WLR_BACKENDS:-unset}"
   printf 'renderer=%s\n' "${WLR_RENDERER:-unset}"
+  printf 'ozone=%s\n' "${KIBAOS_OZONE_PLATFORM:-unset}"
   printf 'arg=%s\n' "$@"
 } >"${KIBAOS_TEST_LABWC_LOG:?}"
 exit "${KIBAOS_TEST_LABWC_STATUS:-0}"
@@ -169,6 +170,7 @@ run_session "${workdir}/dri-none"
 [[ "${session_status}" == 0 ]]
 grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
 grep -Fxq 'backends=drm,libinput' "${workdir}/labwc.log"
+grep -Fxq 'ozone=wayland' "${workdir}/labwc.log"
 grep -Fxq 'software=1' "${workdir}/labwc.log"
 grep -Fq 'drawing the desktop in software' "${workdir}/logger.log"
 
@@ -276,6 +278,7 @@ run_launcher() {
     KIBAOS_OZONE_PLATFORM=wayland \
     KIBAOS_DISABLE_SANDBOX=1 \
     DBUS_SESSION_BUS_ADDRESS=disabled \
+    "$@" \
     bash "${launcher}" >"${lt}/launcher.log" 2>&1
 }
 
@@ -295,6 +298,15 @@ grep -Fxq 'arg=--ozone-platform=wayland' "${lt}/output"
 grep -Fxq 'arg=--enable-wayland-server' "${lt}/output"
 if grep -Fxq 'arg=--disable-gpu-compositing' "${lt}/output"; then
   echo 'the launcher asked for software compositing on a machine with a GPU' >&2
+  exit 1
+fi
+
+# With no platform set, the launcher still uses Wayland, even without
+# WAYLAND_DISPLAY in its environment: Ash runs inside labwc.
+run_launcher KIBAOS_OZONE_PLATFORM= KIBAOS_FEATURES_CONF=/dev/null
+grep -Fxq 'arg=--ozone-platform=wayland' "${lt}/output"
+if grep -Fxq 'arg=--ozone-platform=x11' "${lt}/output"; then
+  echo 'the launcher fell back to X11 instead of Wayland' >&2
   exit 1
 fi
 

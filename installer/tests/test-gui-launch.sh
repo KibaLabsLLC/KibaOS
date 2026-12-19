@@ -85,6 +85,7 @@ install -d "$TMP/fake-gi/gi/repository"
 printf 'class Gtk: pass\nclass Adw: pass\n' >"$TMP/fake-gi/gi/repository/__init__.py"
 
 printf 'MemAvailable:   16000000 kB\n' >"$TMP/meminfo"
+printf 'MemTotal:       16777216 kB\n' >"$TMP/meminfo.recovery"
 printf '%s\n' '/dev/sda|931.5G|WDC WD10EZEX|sata|WD-WCC6Y4KP1234' >"$TMP/disks"
 : >"$TMP/dri/renderD128"
 install -d "$TMP/drm/renderD128/device"
@@ -95,6 +96,8 @@ export KIBAOS_KEYMAP_DIR="$TMP" KIBAOS_BLOCK_DIR="$TMP"
 export KIBAOS_DISK_TABLE="$TMP/disks" KIBAOS_PROBE_MEMINFO="$TMP/meminfo"
 export KIBAOS_PROBE_DRM_DIR="$TMP/drm"
 export KIBAOS_LAUNCH_LOG="$TMP/launch.log"
+export KIBAOS_RECOVERY_MEMINFO="$TMP/meminfo.recovery"
+export KIBAOS_RECOVERY_CONSOLE="$TMP/recovery-console"
 export KIBAOS_REAL_TUI="$ROOT/installer/bin/kibaos-installer-tui"
 export TMPDIR="$TMP"
 export KIBAOS_RUNTIME_BASE="$TMP"
@@ -493,6 +496,26 @@ logged 'start --text' || fail 'the text boot entry did not start the text instal
 autostart 'kibaos.installer=safe' || fail 'the safe graphics entry failed'
 logged 'start --graphical --safe-graphics' ||
   fail 'the safe graphics boot entry did not skip acceleration'
+
+# Below the 4 GB floor the graphical entries show KibaOS Recovery and then
+# start the text installer, which installs the same system.
+printf 'MemTotal:       2097152 kB\n' >"$TMP/meminfo.recovery-low"
+launch
+rm -f "$TMP/autostart-stamp"
+: >"$TMP/recovery-console-low"
+printf '%s\n' 'root=live quiet kibaos.installer=gui' >"$TMP/cmdline"
+KIBAOS_CMDLINE_FILE="$TMP/cmdline" KIBAOS_INSTALLER_START="$TMP/bin/start-recorder" \
+  KIBAOS_AUTOSTART_STAMP="$TMP/autostart-stamp" \
+  KIBAOS_RECOVERY_MEMINFO="$TMP/meminfo.recovery-low" \
+  KIBAOS_RECOVERY_CONSOLE="$TMP/recovery-console-low" \
+  "$AUTOSTART" >>"$TMP/launch.log" 2>&1 ||
+  fail 'the graphical entry failed below the 4 GB floor'
+logged 'start --text' || fail 'low memory did not hand over to the text installer'
+! logged 'start --graphical' || fail 'low memory still started the graphical installer'
+grep -Fq 'KibaOS Recovery' "$TMP/recovery-console-low" ||
+  fail 'low memory did not show the KibaOS Recovery screen'
+grep -Fq 'not enough memory' "$TMP/recovery-console-low" ||
+  fail 'the recovery screen did not give the low-memory reason'
 
 # The recovery console is the entry that starts nothing. Someone who chose it
 # is here to run commands, and an installer on top of that is in the way.

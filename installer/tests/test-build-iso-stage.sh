@@ -476,6 +476,10 @@ grep -Fq 'kibaos.installer=gui' "$entries/$default_entry" || {
   echo 'test-build-iso-stage: the boot menu choice is never read on the image' >&2
   exit 1
 }
+[[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-recovery-screen ]] || {
+  echo 'test-build-iso-stage: the low-memory recovery screen is missing from the image' >&2
+  exit 1
+}
 [[ -r $TMP/work/profile/airootfs/root/.bash_profile ]] || {
   echo 'test-build-iso-stage: live console profile is missing' >&2
   exit 1
