@@ -309,8 +309,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}
-          restore-keys: chromium-bootstrap-x86_64-
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
           path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       # depot_tools moves on its own, so its entry is keyed on its name alone
       # and rewritten only when a run finds none: whatever it holds is a
@@ -521,7 +520,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}
+          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
           path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       - name: Save depot_tools
         if: ${{ always() && !inputs.reuse_build_artifact && steps.restore-depot-tools.outputs.cache-hit != 'true' }}
