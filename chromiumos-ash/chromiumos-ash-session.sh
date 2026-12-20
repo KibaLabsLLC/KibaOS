@@ -1,6 +1,7 @@
 #!/bin/bash
-# Full Wayland session wrapper for display managers.
-# Starts a kiosk compositor, then runs KibaOS as the only client.
+# LDE session wrapper for display managers.
+# Starts KibaOS on LDE's own DRM/KMS output and seat input. LDE is the only
+# compositor: there is no labwc, Weston or other Wayland compositor behind it.
 set -e
 
 # The mode this boot asked the session for, read once.
@@ -52,12 +53,15 @@ if [[ "${KIBAOS_SESSION_VERBOSE}" == 1 ]] && command -v logger >/dev/null 2>&1; 
 fi
 
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
-KIBAOS_USE_XWAYLAND="${KIBAOS_USE_XWAYLAND:-1}"
-# Ash is a Wayland client of the labwc compositor, so it must use the Wayland
-# Ozone platform. Xwayland is only for X11 applications; it does not change how
-# Ash itself draws.
+# LDE owns the display now: its Wayland server opens the DRM/KMS output and
+# reads seat input, and LDE's own UI connects to it. Xwayland is not part of
+# this path, so X11 applications are not supported and no Xwayland binary is
+# required.
+KIBAOS_USE_XWAYLAND=0
+export KIBAOS_USE_XWAYLAND
+# Ash is a Wayland client of LDE's own server, so it must use the Wayland
+# Ozone platform. The session child also gets --ozone-platform=wayland below.
 export KIBAOS_OZONE_PLATFORM=wayland
-LABWC_BACKEND="${KIBAOS_LABWC_BACKEND:-drm}"
 SESSION_ERROR="${KIBAOS_SESSION_ERROR:-/usr/bin/kibaos-session-error}"
 DRI_DIR="${KIBAOS_DRI_DIR:-/dev/dri}"
 SYSFS_DRM="${KIBAOS_SYSFS_DRM:-/sys/class/drm}"
@@ -91,35 +95,38 @@ session_refuses() {
     exit 78
 }
 
-# KibaOS compatibility: decide how this desktop draws before labwc starts.
+# LDE sets the DRM mode itself, so it needs a DRM card node it can open for
+# reading and writing and make DRM master. Without a card node there is no
+# display device to put a picture on at all. A card node that exists but
+# cannot be opened is a permissions fault; drawing in software cannot fix that
+# fault, so it is reported instead of hidden behind a slower desktop.
 #
-# A render node is the GPU. Without one, or with one that has no 3D behind
-# it, the desktop still runs: labwc composites with pixman and Ash composites
-# in software, which is how a virtual machine with no 3D, or a laptop whose
-# graphics driver has none, gets a desktop instead of an error screen asking
-# for hardware it does not have. It is slower, and it is not silent about it:
-# the choice and its reason go to the journal and into the session
-# environment, where the launcher reads it.
-#
-# What is still refused is what software cannot fix. With no /dev/dri there
-# is no display device for the DRM backend to put a picture on at all. And a
-# render node that exists but cannot be opened is a permissions fault on a
-# machine that does have a GPU; drawing in software there would hide the fault
-# behind a slower desktop, so it is reported instead.
-#
-# KIBAOS_ALLOW_SOFTWARE_RENDERER=0 restores the old rule of refusing whenever
-# there is no GPU. KIBAOS_FORCE_SOFTWARE_RENDERING=1 draws in software even
-# when there is one, for a GPU that is present and broken.
+# KIBAOS_LDE_DRM_DEVICE=/dev/dri/cardN passes --lde-drm-device to LDE.
+# KIBAOS_LDE_WAYLAND_SOCKET=NAME passes --lde-wayland-socket to LDE, for
+# example wayland-0. Helpers that join the desktop use the socket name LDE
+# logs and prints.
 
-if [[ "${LABWC_BACKEND}" == drm && ! -d "${DRI_DIR}" ]]; then
+if [[ ! -d "${DRI_DIR}" ]]; then
     session_refuses missing-dri "the ${DRI_DIR} directory is absent" \
         "KibaOS cannot start: ${DRI_DIR} is absent."
 fi
 
-if [[ "${KIBAOS_USE_XWAYLAND}" == 1 ]] && ! command -v Xwayland >/dev/null 2>&1; then
-    [[ -x /usr/bin/kibaos-session-error ]] && \
-        /usr/bin/kibaos-session-error missing-xwayland 'Xwayland command not found' || true
-    exit 78
+card_node_found=0
+card_node_usable=0
+for card_node in "${DRI_DIR}"/card*; do
+    [[ -e "${card_node}" ]] || continue
+    card_node_found=1
+    if [[ -r "${card_node}" && -w "${card_node}" ]]; then
+        card_node_usable=1
+        break
+    fi
+done
+if [[ "${card_node_found}" == 1 && "${card_node_usable}" == 0 ]]; then
+    session_refuses render-permission 'DRM card node preflight failed' \
+        "KibaOS cannot start: the DRM card device in ${DRI_DIR} cannot be opened for reading and writing."
+elif [[ "${card_node_usable}" == 0 ]]; then
+    session_refuses missing-dri 'no DRM card node found' \
+        "KibaOS cannot start: no DRM card device was found in ${DRI_DIR}."
 fi
 
 render_node_found=0
@@ -143,9 +150,8 @@ if [[ "${render_node_no_3d}" == 1 ]]; then
     software_reason='the GPU render device has no 3D behind it (virtio-gpu without virgl)'
 fi
 # KibaOS draws in software by default. EGL fails on some machines, and a
-# compositor that exits before the session starts gives no desktop at all.
+# session that exits before the desktop starts gives no desktop at all.
 # Set KIBAOS_FORCE_SOFTWARE_RENDERING=0 to use the GPU when one has 3D.
-LABWC_RENDERER="${KIBAOS_LABWC_RENDERER:-}"
 if [[ "${KIBAOS_FORCE_SOFTWARE_RENDERING:-1}" == 1 ]]; then
     KIBAOS_SOFTWARE_RENDERING=1
     software_reason='software rendering is the default'
@@ -162,12 +168,9 @@ elif [[ "${render_node_usable}" == 0 ]]; then
 fi
 export KIBAOS_SOFTWARE_RENDERING
 if [[ "${KIBAOS_SOFTWARE_RENDERING}" == 1 ]]; then
-    # An explicit renderer still wins, so a machine where software GL
-    # composites better than pixman can say so in one variable.
-    LABWC_RENDERER="${LABWC_RENDERER:-pixman}"
     if command -v logger >/dev/null 2>&1; then
         logger -t kibaos-session -- \
-            "${software_reason}; drawing the desktop in software (renderer=${LABWC_RENDERER})" \
+            "${software_reason}; drawing the desktop in software (ANGLE SwiftShader)" \
             2>/dev/null || true
     fi
 fi
@@ -180,70 +183,26 @@ if ! mkdir -p "${XDG_RUNTIME_DIR}" 2>/dev/null; then
     XDG_RUNTIME_DIR="${TMPDIR:-/tmp}/kibaos-runtime-$(id -u)"
     export XDG_RUNTIME_DIR
     if ! mkdir -p "${XDG_RUNTIME_DIR}" 2>/dev/null; then
-        [[ -x /usr/bin/kibaos-session-error ]] && \
-            /usr/bin/kibaos-session-error runtime-dir 'runtime directory creation failed' || true
-        exit 78
+        session_refuses runtime-dir 'runtime directory creation failed' \
+            'KibaOS cannot start: the runtime directory could not be created.'
     fi
 fi
 if ! chmod 700 "${XDG_RUNTIME_DIR}" 2>/dev/null ||
    [[ ! -O "${XDG_RUNTIME_DIR}" ]]; then
-    [[ -x /usr/bin/kibaos-session-error ]] && \
-        /usr/bin/kibaos-session-error runtime-dir 'runtime directory is not user-owned' || true
-    exit 78
+    session_refuses runtime-dir 'runtime directory is not user-owned' \
+        'KibaOS cannot start: the runtime directory is not owned by this user.'
 fi
 
-if ! command -v labwc >/dev/null 2>&1; then
-    [[ -x /usr/bin/kibaos-session-error ]] && \
-        /usr/bin/kibaos-session-error missing-labwc 'labwc command not found' || true
-    exit 78
+# A small runner records the session child's own status, so a crash is still
+# reported as one, and the child's status is what this wrapper exits with.
+SESSION_DIR="${XDG_RUNTIME_DIR}/kibaos-session"
+CHILD_STATUS_FILE="${SESSION_DIR}/session.status"
+RUNNER="${SESSION_DIR}/run-session"
+if ! mkdir -p "${SESSION_DIR}" 2>/dev/null; then
+    session_refuses runtime-dir 'session state directory could not be created' \
+        'KibaOS cannot start: the session state directory could not be created.'
 fi
-
-# The compositor configuration. labwc's stacking window manager has no kiosk
-# shell, so the config makes every top-level window fullscreen with no server
-# decoration. Xwayland is kept alive for X11 applications; Ash itself is a
-# Wayland client of labwc.
-LABWC_CONFIG_DIR="${KIBAOS_LABWC_CONFIG_DIR:-${XDG_RUNTIME_DIR}/kibaos-labwc}"
-if ! mkdir -p "${LABWC_CONFIG_DIR}" 2>/dev/null ||
-   ! cat >"${LABWC_CONFIG_DIR}/rc.xml" <<'LABWCRC'
-<?xml version="1.0"?>
-<labwc_config>
-  <core>
-    <xwaylandPersistence>yes</xwaylandPersistence>
-  </core>
-  <theme>
-    <maximizedDecoration>none</maximizedDecoration>
-    <keepBorder>no</keepBorder>
-  </theme>
-  <windowRules>
-    <windowRule identifier="*" serverDecoration="no">
-      <action name="ToggleFullscreen" />
-    </windowRule>
-  </windowRules>
-</labwc_config>
-LABWCRC
-then
-    session_refuses runtime-dir 'compositor configuration could not be written' \
-        'KibaOS cannot start: the compositor configuration could not be written.'
-fi
-
-# labwc's own messages go beside ash.log. Without a file they go to the
-# console, where nobody sees them, and monitor hotplugs, mode sets and output
-# failures are only ever reported there. The previous session's is kept as .1.
-LABWC_LOG=""
-LABWC_LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/kibaos"
-if mkdir -p "${LABWC_LOG_DIR}" 2>/dev/null; then
-    LABWC_LOG="${LABWC_LOG_DIR}/labwc.log"
-    if [ -f "${LABWC_LOG}" ]; then
-        mv -f "${LABWC_LOG}" "${LABWC_LOG}.1" 2>/dev/null || LABWC_LOG=""
-    fi
-fi
-
-# labwc terminates with a clean status when its -S client exits, whatever that
-# client's status was. A small runner records the client's own status so a
-# crash is still reported as one, and not as a clean sign-out.
-CHILD_STATUS_FILE="${LABWC_CONFIG_DIR}/session.status"
 rm -f "${CHILD_STATUS_FILE}" 2>/dev/null || true
-RUNNER="${LABWC_CONFIG_DIR}/run-session"
 if ! cat >"${RUNNER}" <<'RUNNER'
 #!/bin/bash
 status_file=$1
@@ -259,47 +218,53 @@ then
 fi
 chmod 700 "${RUNNER}" 2>/dev/null || true
 
-shell_quote() {
-    local quoted="${1//\'/\'\\\'\'}"
-    printf "'%s'" "${quoted}"
-}
-
 SESSION_CHILD="${KIBAOS_SESSION_CHILD:-/usr/bin/chromiumos-ash-session-child}"
-SESSION_COMMAND="$(shell_quote "${RUNNER}") $(shell_quote "${CHILD_STATUS_FILE}") $(shell_quote "${SESSION_CHILD}")"
-for arg in "$@"; do
-    SESSION_COMMAND+=" $(shell_quote "${arg}")"
-done
 
-LABWC_ARGS=(
-    --config-dir "${LABWC_CONFIG_DIR}"
-    --session "${SESSION_COMMAND}"
+# LDE owns the display: --lde-drm makes its Wayland server open DRM/KMS output
+# and read /dev/input seat input before Ozone starts, then LDE's own UI
+# connects to that server through Ozone Wayland.
+SESSION_ARGS=(
+    --lde-drm
+    --ozone-platform=wayland
 )
-
-case "${LABWC_BACKEND}" in
-    drm) WLR_BACKENDS="${KIBAOS_LABWC_BACKENDS:-drm,libinput}" ;;
-    *) WLR_BACKENDS="${KIBAOS_LABWC_BACKENDS:-${LABWC_BACKEND}}" ;;
-esac
-export WLR_BACKENDS
-unset WLR_RENDERER
-if [[ -n "${LABWC_RENDERER}" ]]; then
-    export WLR_RENDERER="${LABWC_RENDERER}"
+if [[ -n "${KIBAOS_LDE_DRM_DEVICE:-}" ]]; then
+    SESSION_ARGS+=(--lde-drm-device="${KIBAOS_LDE_DRM_DEVICE}")
 fi
+if [[ -n "${KIBAOS_LDE_WAYLAND_SOCKET:-}" ]]; then
+    SESSION_ARGS+=(--lde-wayland-socket="${KIBAOS_LDE_WAYLAND_SOCKET}")
+fi
+if [[ "${KIBAOS_SOFTWARE_RENDERING}" == 1 ]]; then
+    # LDE already defaults GL to ANGLE SwiftShader for --lde-drm when no GL
+    # switch is given; state it here so the choice is visible on the command
+    # line. With software rendering off, GL switches are left unset; LDE's
+    # --lde-drm path still picks ANGLE SwiftShader until another GL
+    # implementation is selected with --use-gl/--use-angle.
+    SESSION_ARGS+=(--use-gl=angle --use-angle=swiftshader)
+fi
+
+# LDE publishes its own Wayland socket and sets WAYLAND_DISPLAY for its own
+# UI. Clear any socket from an earlier compositor so LDE picks a free name.
 unset DISPLAY WAYLAND_DISPLAY
 
-run_labwc() {
+# LDE's server publishes its socket in XDG_RUNTIME_DIR. LDE logs
+# "WAYLAND_DISPLAY=<name>" so other Wayland apps can join the same desktop
+# with that variable.
+run_session() {
     if command -v dbus-run-session >/dev/null 2>&1; then
-        dbus-run-session -- labwc "${LABWC_ARGS[@]}" 2>>"${LABWC_LOG:-/dev/null}" &
+        dbus-run-session -- "${RUNNER}" "${CHILD_STATUS_FILE}" \
+            "${SESSION_CHILD}" "${SESSION_ARGS[@]}" "$@" &
     else
-        labwc "${LABWC_ARGS[@]}" 2>>"${LABWC_LOG:-/dev/null}" &
+        "${RUNNER}" "${CHILD_STATUS_FILE}" \
+            "${SESSION_CHILD}" "${SESSION_ARGS[@]}" "$@" &
     fi
-    LABWC_PID=$!
-    trap 'kill -TERM "${LABWC_PID}" 2>/dev/null' TERM INT HUP
+    CHILD_PID=$!
+    trap 'kill -TERM "${CHILD_PID}" 2>/dev/null' TERM INT HUP
     status=0
-    wait "${LABWC_PID}" || status=$?
-    # A signal interrupts the first wait. The second one collects labwc itself.
-    while kill -0 "${LABWC_PID}" 2>/dev/null; do
+    wait "${CHILD_PID}" || status=$?
+    # A signal interrupts the first wait. The second one collects the child.
+    while kill -0 "${CHILD_PID}" 2>/dev/null; do
         status=0
-        wait "${LABWC_PID}" || status=$?
+        wait "${CHILD_PID}" || status=$?
     done
     if [[ -r "${CHILD_STATUS_FILE}" ]]; then
         read -r child_status <"${CHILD_STATUS_FILE}" 2>/dev/null || child_status=""
@@ -310,4 +275,4 @@ run_labwc() {
     exit "${status}"
 }
 
-run_labwc
+run_session "$@"
