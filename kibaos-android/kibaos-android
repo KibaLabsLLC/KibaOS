@@ -189,7 +189,7 @@ class Android(dbus.service.Object):
             user = pwd.getpwuid(uid).pw_name
             env = {
                 "XDG_RUNTIME_DIR": f"/run/user/{uid}",
-                "WAYLAND_DISPLAY": "wayland-0",
+                "WAYLAND_DISPLAY": exo_socket(uid),
                 "HOME": pwd.getpwuid(uid).pw_dir,
                 "PATH": "/usr/local/bin:/usr/bin",
             }
@@ -223,7 +223,7 @@ class Android(dbus.service.Object):
         Ash makes a new socket every time it starts, so a container that
         outlived an Ash holds a dead one and no Android window can open. Bind
         the current socket over it, inside the container, without a restart."""
-        host = f"/run/user/{uid}/wayland-0"
+        host = f"/run/user/{uid}/{exo_socket(uid)}"
         try:
             res = subprocess.run(["lxc-info", "-P", LXC_PATH[0], "-n", "waydroid", "-p", "-H"],
                                  capture_output=True, text=True, timeout=10, check=False)
@@ -1136,7 +1136,7 @@ class Android(dbus.service.Object):
     def user_env(self, uid):
         pw = pwd.getpwuid(uid)
         env = {"HOME": pw.pw_dir, "XDG_RUNTIME_DIR": f"/run/user/{uid}",
-               "WAYLAND_DISPLAY": "wayland-0", "PATH": "/usr/local/bin:/usr/bin"}
+               "WAYLAND_DISPLAY": exo_socket(uid), "PATH": "/usr/local/bin:/usr/bin"}
         addr = session_bus(uid)
         if addr:
             env["DBUS_SESSION_BUS_ADDRESS"] = addr
@@ -1379,7 +1379,7 @@ class Android(dbus.service.Object):
         bus = session_bus(uid)
         if bus:
             user = pwd.getpwuid(uid).pw_name
-            env = ["XDG_RUNTIME_DIR=" + f"/run/user/{uid}", "WAYLAND_DISPLAY=wayland-0",
+            env = ["XDG_RUNTIME_DIR=" + f"/run/user/{uid}", "WAYLAND_DISPLAY=" + exo_socket(uid),
                    "DBUS_SESSION_BUS_ADDRESS=" + bus, "HOME=" + pwd.getpwuid(uid).pw_dir,
                    "PATH=/usr/local/bin:/usr/bin"]
             subprocess.run(["lxc-unfreeze", "-P", LXC_PATH[0], "-n", "waydroid"],
@@ -1411,7 +1411,7 @@ class Android(dbus.service.Object):
         subprocess.run(["lxc-unfreeze", "-P", LXC_PATH[0], "-n", "waydroid"],
                        capture_output=True, timeout=10, check=False)
         user = pwd.getpwuid(uid).pw_name
-        env = ["XDG_RUNTIME_DIR=" + f"/run/user/{uid}", "WAYLAND_DISPLAY=wayland-0",
+        env = ["XDG_RUNTIME_DIR=" + f"/run/user/{uid}", "WAYLAND_DISPLAY=" + exo_socket(uid),
                "DBUS_SESSION_BUS_ADDRESS=" + bus, "HOME=" + pwd.getpwuid(uid).pw_dir,
                "PATH=/usr/local/bin:/usr/bin"]
         self.guest("/system/bin/am", "force-stop", "com.android.settings")  # open on this app, not the last page
@@ -1705,6 +1705,8 @@ MULTIWIN_MIN_VERSION = "2026-10-20"
 # planar YUV buffers, so the camera preview needs RGBA buffers from the camera HAL.
 VIRTUAL_GPU_VENDORS = ("0x15ad", "0x1af4", "0x1234", "0x1b36")
 WAYDROID_CFG = "/var/lib/waydroid/waydroid.cfg"
+# Waydroid's name for Ash's window socket inside the container. The host name
+# is exo_socket(uid); this path stays fixed inside Android.
 CONTAINER_WAYLAND = "/run/xdg/wayland-0"
 IMAGE_DIR = "/etc/waydroid-extra/images"
 BRIDGE_APK = "/usr/share/kibaos-android/kibaos-bridge.apk"
@@ -1794,6 +1796,30 @@ def ensure_props():
         # it upgrades itself, so do that now, without touching the network.
         subprocess.run(["waydroid", "upgrade", "-o"], capture_output=True, timeout=120,
                        check=False)
+
+
+def exo_socket(uid):
+    """Name of Ash's own Wayland server socket for this user.
+
+    The session child gives Ash a socket name that differs from labwc's
+    WAYLAND_DISPLAY and exports it to Ash as KIBAOS_EXO_SOCKET. Read that value
+    from a process of the user, so a restart or another socket name is followed.
+    The fallback matches the session child's default when labwc owns wayland-0.
+    """
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            with open(f"/proc/{pid}/environ", "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        for kv in raw.split(b"\0"):
+            if kv.startswith(b"KIBAOS_EXO_SOCKET="):
+                name = kv.split(b"=", 1)[1].decode("utf-8", "replace")
+                if re.fullmatch(r"[A-Za-z0-9._-]+", name):
+                    return name
+    return "wayland-1"
 
 
 def session_bus(uid):

@@ -17,6 +17,7 @@ GOOGLE_API_CONF="${KIBAOS_GOOGLE_API_CONF:-/etc/kibaos/google-api.conf}"
 KIBAOS_EXPOSE_SYSTEM_VOLUMES="${KIBAOS_EXPOSE_SYSTEM_VOLUMES:-0}"
 KIBAOS_DISABLE_SANDBOX="${KIBAOS_DISABLE_SANDBOX:-0}"
 KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM:-}"
+KIBAOS_EXO_SOCKET="${KIBAOS_EXO_SOCKET:-}"
 KIBAOS_DEV_STUB_OOBE="${KIBAOS_DEV_STUB_OOBE:-0}"
 KIBAOS_ENABLE_LOCAL_ACCOUNTS="${KIBAOS_ENABLE_LOCAL_ACCOUNTS:-1}"
 KIBAOS_ASH_HOST_WINDOW_BOUNDS="${KIBAOS_ASH_HOST_WINDOW_BOUNDS:-}"
@@ -80,6 +81,7 @@ if [ "$(id -u)" -eq 0 ]; then
         KIBAOS_EXPOSE_SYSTEM_VOLUMES="${KIBAOS_EXPOSE_SYSTEM_VOLUMES}" \
         KIBAOS_DISABLE_SANDBOX="${KIBAOS_DISABLE_SANDBOX}" \
         KIBAOS_OZONE_PLATFORM="${KIBAOS_OZONE_PLATFORM}" \
+        KIBAOS_EXO_SOCKET="${KIBAOS_EXO_SOCKET}" \
         KIBAOS_DEV_STUB_OOBE="${KIBAOS_DEV_STUB_OOBE}" \
         KIBAOS_ENABLE_LOCAL_ACCOUNTS="${KIBAOS_ENABLE_LOCAL_ACCOUNTS}" \
         KIBAOS_ASH_HOST_WINDOW_BOUNDS="${KIBAOS_ASH_HOST_WINDOW_BOUNDS}" \
@@ -406,6 +408,11 @@ FLAGS=(
     --enable-wayland-server
 )
 
+# Keep Ash's Wayland server off the host compositor's socket.
+if [ -n "${KIBAOS_EXO_SOCKET}" ]; then
+    FLAGS+=(--wayland-server-socket="${KIBAOS_EXO_SOCKET}")
+fi
+
 # Chrome keeps only the last --enable-features argument.
 KIBAOS_ENABLED_FEATURES=(AudioFocusEnforcement)
 
@@ -560,7 +567,10 @@ if [ "${KIBAOS_SOFTWARE_RENDERING:-0}" = "1" ]; then
     SOFTWARE_FLAGS=()
 
     for flag in "${FLAGS[@]}"; do
-        [ "${flag}" = "--enable-wayland-server" ] || SOFTWARE_FLAGS+=("${flag}")
+        case "${flag}" in
+            --enable-wayland-server|--wayland-server-socket=*) ;;
+            *) SOFTWARE_FLAGS+=("${flag}") ;;
+        esac
     done
 
     FLAGS=("${SOFTWARE_FLAGS[@]}")

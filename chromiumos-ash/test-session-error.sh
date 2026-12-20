@@ -301,6 +301,16 @@ if grep -Fxq 'arg=--disable-gpu-compositing' "${lt}/output"; then
   exit 1
 fi
 
+# Ash's own Wayland server must use the socket the session chose, not the
+# host compositor's socket, and software mode must not start that server.
+run_launcher KIBAOS_SOFTWARE_RENDERING=0 KIBAOS_EXO_SOCKET=wayland-1
+grep -Fxq 'arg=--wayland-server-socket=wayland-1' "${lt}/output"
+run_launcher KIBAOS_SOFTWARE_RENDERING=1 KIBAOS_EXO_SOCKET=wayland-1
+if grep -Fq 'arg=--wayland-server-socket=' "${lt}/output"; then
+  echo 'the launcher asked for a Wayland server socket in software mode' >&2
+  exit 1
+fi
+
 # With no platform set, the launcher still uses Wayland, even without
 # WAYLAND_DISPLAY in its environment: Ash runs inside labwc.
 run_launcher KIBAOS_OZONE_PLATFORM= KIBAOS_FEATURES_CONF=/dev/null
@@ -437,6 +447,32 @@ status=$?
 set -e
 [[ "${status}" == 0 ]]
 grep -Fxq 'arg=--v=2' "${workdir}/args"
+
+# The session child must not use labwc's socket as its own Wayland server
+# socket. Under labwc 0.20 the compositor takes wayland-0, so the child must
+# choose another name and never wait on labwc's own lock.
+cat >"${workdir}/socket-recorder" <<'EOF'
+#!/usr/bin/env bash
+printf 'exo=%s\n' "${KIBAOS_EXO_SOCKET:-unset}" >"${KIBAOS_TEST_SOCKET:?}"
+EOF
+chmod 0755 "${workdir}/socket-recorder"
+rm -f "${workdir}/socket-exo"
+set +e
+env -u KIBAOS_EXO_SOCKET WAYLAND_DISPLAY=wayland-0 \
+  KIBAOS_SESSION_ON_EXIT=exit \
+  KIBAOS_CHROME_COMMAND="${workdir}/socket-recorder" \
+  KIBAOS_SESSION_ERROR="${workdir}/nonexistent-error-handler" \
+  KIBAOS_REMOVABLE_AUTOMOUNT=0 \
+  KIBAOS_SOFTWARE_RENDERING=1 \
+  KIBAOS_TEST_SOCKET="${workdir}/socket-exo" \
+  XDG_RUNTIME_DIR="${workdir}/runtime" \
+  XDG_STATE_HOME="${workdir}/state" \
+  "${session_script%/*}/chromiumos-ash-session-child.sh" socket-run \
+  >"${workdir}/socket-stdout" 2>"${workdir}/socket-stderr"
+status=$?
+set -e
+[[ "${status}" == 0 ]]
+grep -Fxq 'exo=wayland-1' "${workdir}/socket-exo"
 
 # A machine that asked for nothing is not made louder, and its desktop is
 # given no arguments it did not ask for.

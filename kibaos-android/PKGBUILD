@@ -5,7 +5,7 @@ pkgver=160.0.8157.0
 # 2: package() added. 1 built an empty metapackage from an install script, two
 # units, a sysusers entry, a tmpfiles entry, a pacman hook, a D-Bus service
 # and the bridge APK, all of which were installed on no machine at all.
-pkgrel=2
+pkgrel=3
 pkgdesc="Android apps for KibaOS: the system service behind Ash's own ARC code"
 arch=('any')
 install=kibaos-android.install
@@ -32,7 +32,7 @@ source=(
   'LICENSE'
 )
 sha256sums=(
-  'f4e8cb9250c0da274f2c90af6d8283509b1c8e477bf6354af041335bdedd16d6'  # kibaos-android
+  '25b9cc3712ee05826a8fd34cdfb7ff7098dd5aef8de465d8d5e215c9941a72dc'  # kibaos-android
   '019d485f2971dd87b339d0e46cd94f8fdeade86de7b5271ee316b0ad4079b44c'  # kibaos-android.service
   '2af628842d42d0eb3b7ef30e3634caca35bb1c3bffa0403b17725c02a87dc068'  # kibaos-android.sysusers
   'dd21f066115277f6c6002868aad87a1d24ae6fe9d05145f1913d4ec6e4307ef1'  # kibaos-android.tmpfiles

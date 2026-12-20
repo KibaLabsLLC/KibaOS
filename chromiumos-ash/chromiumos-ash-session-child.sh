@@ -15,7 +15,19 @@ KIBAOSFS_PID=""
 KIBAOSFS_UNIT=""
 KIBAD_PID=""
 KIBAD_UNIT=""
-EXO_SOCKET_NAME="${KIBAOS_EXO_SOCKET:-wayland-0}"
+# labwc 0.20 picks the first free Wayland socket, normally wayland-0, and
+# gives the session child that name in WAYLAND_DISPLAY. Ash's own Wayland
+# server and the restart wait must use a different name: waiting on the
+# compositor's own socket lock looks like another compositor holding it and
+# stops Ash from starting at all.
+if [ -n "${KIBAOS_EXO_SOCKET:-}" ]; then
+    EXO_SOCKET_NAME="${KIBAOS_EXO_SOCKET}"
+elif [ "${WAYLAND_DISPLAY:-}" = wayland-0 ]; then
+    EXO_SOCKET_NAME=wayland-1
+else
+    EXO_SOCKET_NAME=wayland-0
+fi
+export KIBAOS_EXO_SOCKET="${EXO_SOCKET_NAME}"
 EXO_SOCKET_TIMEOUT="${KIBAOS_EXO_SOCKET_TIMEOUT:-10}"
 # How much the desktop says about itself. The session wrapper sets this for a
 # boot whose kernel command line asked for kibaos.session=safe or
