@@ -153,6 +153,19 @@ bash "${HELPER}" require-stamp "${tree}/src" "${tree}/out" \
   >"${tmp}/out" 2>&1 ||
   fail "the build that was recorded was refused"
 
+# A fresh build invalidates both executable outputs and the old stamp before
+# ninja runs. Otherwise cached chrome and a previous stamp can survive a
+# failed or merely up-to-date attempt.
+touch "${tree}/out/chrome" "${tree}/out/chrome_sandbox"
+bash "${HELPER}" invalidate "${tree}/src" "${tree}/out" >/dev/null ||
+  fail "a fresh build could not invalidate cached outputs"
+[ ! -e "${tree}/out/chrome" ] ||
+  fail "invalidate left cached chrome in place"
+[ ! -e "${tree}/out/chrome_sandbox" ] ||
+  fail "invalidate left cached chrome_sandbox in place"
+[ ! -e "${tree}/out/.kibaos-ash-build-complete" ] ||
+  fail "invalidate left the previous finished-build stamp in place"
+
 # 6: another checkout, or other gn arguments, is another build: the cached
 # chrome in the output is not the one this run would produce.
 tree="${tmp}/other"
@@ -184,6 +197,16 @@ grep -q 'chromiumos-ash-build-gate.sh' "${pkgbuild}" ||
   fail "chromiumos-ash/PKGBUILD does not run ci/chromiumos-ash-build-gate.sh"
 if grep -v '^[[:space:]]*#' "${pkgbuild}" | grep -q -- '--check-tree'; then
   fail "chromiumos-ash/PKGBUILD still asks the checkout for a --check-tree mode"
+fi
+grep -q 'bash "${gate}" invalidate "${chrome_src}" "${out_dir}"' "${pkgbuild}" ||
+  fail "chromiumos-ash/PKGBUILD does not invalidate cached chrome before a fresh build"
+
+workflow="${repo}/.github/workflows/build.yml"
+grep -q 'restore-keys: chromium-bootstrap-x86_64-' "${workflow}" &&
+  fail "the workflow can restore a cache for another Lumen/patch state"
+if grep -q 'key: chromium-bootstrap-x86_64-' "${workflow}"; then
+  grep -q 'hashFiles.*pins/lumen.sha.*hashFiles.*patches/' "${workflow}" ||
+    fail "the bootstrap cache key does not include the pin and patch/build state"
 fi
 
 echo 'chromiumos-ash-build-gate test passed'

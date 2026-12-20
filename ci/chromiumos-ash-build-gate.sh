@@ -3,6 +3,7 @@
 #
 # Usage:
 #   ci/chromiumos-ash-build-gate.sh tree-check SRC OUT_DIR
+#   ci/chromiumos-ash-build-gate.sh invalidate SRC OUT_DIR
 #   ci/chromiumos-ash-build-gate.sh stamp SRC OUT_DIR
 #   ci/chromiumos-ash-build-gate.sh require-stamp SRC OUT_DIR
 #
@@ -61,6 +62,16 @@ revision() {
   local src="$1"
 
   git -C "${src}" rev-parse HEAD 2>/dev/null || printf 'no-checkout\n'
+  return 0
+}
+
+invalidate() {
+  local out_dir="$2"
+
+  rm -f "${out_dir}/chrome" "${out_dir}/chrome_sandbox" \
+    "${out_dir}/${STAMP_NAME}"
+
+  log "invalidated cached chrome outputs and finished-build stamp"
   return 0
 }
 
@@ -242,7 +253,7 @@ EOF
 
 mode="${1:-}"
 case "${mode}" in
-  tree-check | stamp | require-stamp)
+  tree-check | invalidate | stamp | require-stamp)
     src="${2:-}"
     out_dir="${3:-}"
     if [ -z "${src}" ] || [ -z "${out_dir}" ]; then

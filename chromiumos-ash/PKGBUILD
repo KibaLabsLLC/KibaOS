@@ -245,6 +245,16 @@ build() {
         return
     fi
 
+    # Never let a cached chrome or an old finished-build stamp satisfy this
+    # fresh compile. Ninja must produce executable outputs and record a new
+    # stamp for this checkout and GN arguments.
+    if [ -f "${gate}" ]; then
+        bash "${gate}" invalidate "${chrome_src}" "${out_dir}" || exit 1
+    else
+        rm -f "${out_dir}/chrome" "${out_dir}/chrome_sandbox" \
+            "${out_dir}/.kibaos-ash-build-complete"
+    fi
+
     # GN arguments for the tools ci/system-tools.sh took from pacman instead of
     # Chromium's prebuilt downloads. They are written beside the checkout's own
     # output directory, which Chromium's .gitignore covers, and are empty when
