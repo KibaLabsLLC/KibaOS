@@ -30,16 +30,16 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
   else
     echo "- KibaOS commit: unavailable"
   fi
-  echo "- Chromium source: pinned checkout (local path intentionally omitted)"
+  echo "- Lumen source: local checkout (local path intentionally omitted)"
   if [[ -e "${CHROME_SRC}/.git" ]]; then
-    echo "- Chromium revision: $(git -C "${CHROME_SRC}" rev-parse HEAD)"
-    echo "- Chromium branch: $(git -C "${CHROME_SRC}" rev-parse --abbrev-ref HEAD)"
+    echo "- Lumen revision: $(git -C "${CHROME_SRC}" rev-parse HEAD)"
+    echo "- Lumen branch: $(git -C "${CHROME_SRC}" rev-parse --abbrev-ref HEAD)"
     echo
-    echo "## Chromium Worktree Status"
+    echo "## Lumen Worktree Status"
     echo
-    echo "- omitted from the public manifest; the build input is identified by the pinned revision above"
+    echo "- omitted from the public manifest; the build input is identified by the Lumen revision above"
   else
-    echo "- Chromium revision: unavailable"
+    echo "- Lumen revision: unavailable"
   fi
 
   echo

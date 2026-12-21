@@ -58,13 +58,12 @@ source_tree() {
   printf 'MAJOR=160\nMINOR=0\nBUILD=8157\nPATCH=0\n' >"$TMP/src/chrome/VERSION"
 }
 
-# A repository tree where the Lumen pin and the package agree, and no
-# pins/chromium.* file exists at all.
+# A repository tree where the package and the tree agree, and no pin file
+# exists at all.
 build_fixture() {
   local head=${1:-$GOOD_LUMEN}
   rm -rf "$TMP/tree"
   install -d -m 0755 "$TMP/tree/pins" "$TMP/tree/chromiumos-ash"
-  printf '%s\n' "$GOOD_LUMEN" >"$TMP/tree/pins/lumen.sha"
   printf 'pkgname=chromiumos-ash\npkgver=%s\npkgrel=1\n' "$PACKAGE_VERSION" \
     >"$TMP/tree/chromiumos-ash/PKGBUILD"
   printf 'pkgbase = chromiumos-ash\n\tpkgver = %s\n\tpkgrel = 1\n' "$PACKAGE_VERSION" \
@@ -125,9 +124,9 @@ if grep -Fq 'Chromium revision' "$TMP/out"; then
   exit 1
 fi
 
-# A tree ahead of its pin is a note, not a failure: VERSION is where the
-# fork's history is, chrome/VERSION is what the series writes and what the
-# binary reports, and moving the pin is what closes the gap.
+# A tree whose VERSION is ahead of its chrome/VERSION is a note, not a
+# failure: VERSION is where the fork's history is, chrome/VERSION is what the
+# series writes and what the binary reports.
 build_fixture
 printf 'MAJOR=161\nMINOR=0\nBUILD=8200\nPATCH=0\n' >"$TMP/src/VERSION"
 accepts 'a tree whose VERSION is ahead of its chrome/VERSION' --tree "$TMP/src"
@@ -135,10 +134,10 @@ grep -Fq 'VERSION is 161.0.8200.0' "$TMP/out" ||
   { echo 'a tree ahead of its chrome/VERSION was not noted' >&2; cat "$TMP/out" >&2; exit 1; }
 
 # The same files with no tree: the state before a bootstrap. The gate passes
-# on the pin and the package, and says the tree checks were skipped rather
-# than reporting a tree check it never made.
+# on the package alone, and says the tree checks were skipped rather than
+# reporting a tree check it never made.
 build_fixture
-accepts 'the pin and the package with no tree'
+accepts 'the package with no tree'
 grep -Fq 'tree: skipped, no tree was given' "$TMP/out" ||
   { echo 'the pass line does not name the skipped tree checks' >&2; cat "$TMP/out" >&2; exit 1; }
 
@@ -156,19 +155,6 @@ build_fixture
 refuses 'a tree given with --tree that is not there' --tree "$TMP/absent"
 grep -Fq 'was given with --tree, but it is not there' "$TMP/out" ||
   { echo 'an absent named tree did not say why' >&2; cat "$TMP/out" >&2; exit 1; }
-
-# The pin is required, and it is the only pin.
-build_fixture
-rm -f "$TMP/tree/pins/lumen.sha"
-refuses 'a tree with no Lumen pin' --tree "$TMP/src"
-
-build_fixture
-printf 'not-a-revision\n' >"$TMP/tree/pins/lumen.sha"
-refuses 'a Lumen pin that is not a revision' --tree "$TMP/src"
-
-# The tree has to prove the pin by being it.
-build_fixture "$OTHER_LUMEN"
-refuses 'a Lumen HEAD that is not pins/lumen.sha' --tree "$TMP/src"
 
 # The version the series writes into the tree is what the package carries.
 build_fixture

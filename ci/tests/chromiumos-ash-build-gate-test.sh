@@ -205,8 +205,8 @@ workflow="${repo}/.github/workflows/build.yml"
 grep -q 'restore-keys: chromium-bootstrap-x86_64-' "${workflow}" &&
   fail "the workflow can restore a cache for another Lumen/patch state"
 if grep -q 'key: chromium-bootstrap-x86_64-' "${workflow}"; then
-  grep -q 'hashFiles.*pins/lumen.sha.*hashFiles.*patches/' "${workflow}" ||
-    fail "the bootstrap cache key does not include the pin and patch/build state"
+  grep -q 'steps.lumen-revision.outputs.revision.*hashFiles.*patches/' "${workflow}" ||
+    fail "the bootstrap cache key does not include the Lumen commit and patch/build state"
 fi
 
 echo 'chromiumos-ash-build-gate test passed'

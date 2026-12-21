@@ -59,8 +59,8 @@ ci/public-release-leak-gate.sh
 KIBAOS_VERIFY_CHROMIUMOS_ASH=0 ci/arch-package-smoke.sh
 ~~~
 
-`verify-patch-series.sh` checks that the pinned Lumen source and
-`patches/SERIES` describe the same tree. Every patch applies, or
+`verify-patch-series.sh` checks that the Lumen source the bootstrap checks
+out and `patches/SERIES` describe the same tree. Every patch applies, or
 `patches/STATUS` records it as carried (the tree already has the change) or
 obsolete (the file it edits is gone), with the evidence that was checked. A
 patch that no longer applies without a decision fails the check and is named,

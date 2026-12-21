@@ -165,7 +165,7 @@ pieces:
 
 The patch is checked to apply to the `lumen/` files as Lumen's `main` has them
 (`git apply --check --whitespace=error-all`), and the APIs it calls were read
-off the pinned revision. **It has not been compiled**: this repository has no
+off the Lumen tree. **It has not been compiled**: this repository has no
 Chromium checkout, so building `//lumen` is the first thing to do before the
 card is assumed to work.
 

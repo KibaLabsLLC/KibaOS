@@ -1,8 +1,8 @@
-# Patches in patches/SERIES that do not apply to the pinned Lumen tree, and why.
+# Patches in patches/SERIES that do not apply to the Lumen tree, and why.
 #
-# ci/verify-patch-series.sh requires every patch in SERIES to apply to
-# pins/lumen.sha unless it is named here, and it fails while anything that is
-# not named here stops applying. A patch that no longer applies is therefore a
+# ci/verify-patch-series.sh requires every patch in SERIES to apply to the
+# checked-out Lumen tree unless it is named here, and it fails while anything
+# that is not named here stops applying. A patch that no longer applies is therefore a
 # decision with evidence, never a warning: either the tree already carries the
 # change, or the code the patch edits is not in this fork at all. Both are
 # recorded below, and a patch whose entry has gone stale (it applies again, or
@@ -12,13 +12,13 @@
 #
 #   <status>  <patch in patches/SERIES>  <what was checked>
 #
-# carried   the pinned tree already has this change. Applying the patch would
+# carried   the tree already has this change. Applying the patch would
 #           duplicate it, or there is nothing left for it to remove.
-# obsolete  the file or subsystem the patch edits does not exist in the pinned
-#           tree, or Lumen already made the same decision in its own form, so
-#           the patch has nothing left to change.
+# obsolete  the file or subsystem the patch edits does not exist in the tree,
+#           or Lumen already made the same decision in its own form, so the
+#           patch has nothing left to change.
 #
-# This file is about one commit. Re-check every line when pins/lumen.sha moves.
+# This file is about one tree. Re-check every line when Lumen main moves.
 
 obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent at db481d89: the pinned Lumen tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
 

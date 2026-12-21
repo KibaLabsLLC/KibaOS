@@ -1,23 +1,13 @@
 #!/bin/bash
-# Bootstrap the pinned Project Lumen source for KibaOS Arch CI.
+# Bootstrap the latest Project Lumen source for KibaOS Arch CI.
 #
-# The revision is pins/lumen.sha, a Lumen commit: the tree this build
-# compiles, and the only pin. A Chromium revision pin used to live beside it,
-# but Lumen deletes chrome/ and the rest of the browser tree, so a Chromium
-# revision names a tree this build never fetches and the tree carries its own
-# version. pins/chromium.sha is gone; pins/lumen.sha is what is left.
-#
-# Following the branch HEAD instead, which is what replaced the pin on
-# 2026-12-11, fetched a different tree on every dispatch, forced it over the
-# last one and compiled it again, so the series verified against one tree was
-# applied to another. It is also how a run came to compile Lumen main: the
-# tree the branch pointed at carried a `lumen/ash_shell_init.cc` that asked
-# for `ash::kShellWindowId_DefaultContainer`, which Lumen had already
-# deleted, so the compile stopped there and the pin still named a tree
-# whose glue builds.
+# The build follows the Lumen branch (main by default) at its current HEAD.
+# There is no Lumen pin file: each run resolves the branch and builds that
+# commit. KIBAOS_LUMEN_REVISION names one commit for a single run, which is
+# how a test or a bisect builds an exact tree.
 #
 # Git:
-#   Fetches the pinned revision and checks it out.
+#   Resolves the branch HEAD and checks that commit out.
 #
 # ci/resolve-deps.py:
 #   Resolves DEPS git dependencies (and cipd, if available) and runs
@@ -61,10 +51,10 @@ usage() {
   cat <<'EOF'
 Usage: ci/bootstrap-chromium-src.sh [options]
 
-Bootstraps the pinned Project Lumen source for KibaOS CI.
+Bootstraps the latest Project Lumen source for KibaOS CI.
 
-Git fetches the pinned revision (pins/lumen.sha), or the configured branch
-HEAD when there is no pin, and checks it out.
+Git resolves the configured branch HEAD (main by default) and checks that
+commit out. KIBAOS_LUMEN_REVISION builds one exact commit for a single run.
 ci/resolve-deps.py processes Lumen's DEPS file and executes build hooks.
 
 Options:
@@ -82,7 +72,8 @@ Environment:
   KIBAOS_DEPOT_TOOLS=/path/to/depot_tools   (optional; for cipd/vpython3)
   KIBAOS_LUMEN_REPOSITORY=https://github.com/KibaLabsLLC/Lumen.git
   KIBAOS_LUMEN_BRANCH=main
-  KIBAOS_LUMEN_REVISION=<sha>   (default: pins/lumen.sha)
+  KIBAOS_LUMEN_REVISION=<sha>   (optional: build this commit instead of the
+                                 branch HEAD)
   KIBAOS_BOOTSTRAP_TARGET=/mnt/build/kibaos-work/lumen-bootstrap
   KIBAOS_BOOTSTRAP_JOBS=8
   KIBAOS_LEAN_SYNC=1
@@ -97,10 +88,10 @@ KIBAOS_SYSTEM_TOOLS:
       downloads (ci/system-tools.sh); the clang toolchain stays Chromium's.
   0 = Download and use Chromium's toolchains.
 
-The revision is pins/lumen.sha, a Lumen commit. Only a tree without that file
-follows the branch HEAD, and KIBAOS_LUMEN_REVISION overrides both. A Chromium
-revision is never fetched here: Lumen deletes chrome/ and the rest of the
-browser tree, so there is no Chromium pin and the tree carries its own version.
+The revision is the HEAD of KIBAOS_LUMEN_BRANCH (main by default).
+KIBAOS_LUMEN_REVISION overrides it for one run. A Chromium revision is never
+fetched here: Lumen deletes chrome/ and the rest of the browser tree, so there
+is no Chromium pin and the tree carries its own version.
 
 A checkout that is already at that revision and finished its dependency sync
 is reused: it is not fetched, checked out or synced again.
@@ -185,31 +176,11 @@ RESOLVER="${SCRIPT_DIR}/resolve-deps.py"
   exit 2
 }
 
-# The pin decides what to fetch.
-#
-# pins/lumen.sha is a Lumen commit: the tree this build compiles. It is the
-# only pin. A Chromium revision file used to sit beside it and this script
-# read it, which asks the Lumen repository for a revision it does not serve,
-# and a build that answers that by following the branch builds a tree nobody
-# pinned. That file is gone; the tree carries its own version. The override is
-# for a person testing one commit; the file is what a documented build reads.
-PIN_FILE="${REPO_ROOT}/pins/lumen.sha"
-PINNED_REVISION=""
-pin_source=""
-if [[ -n "${KIBAOS_LUMEN_REVISION:-}" ]]; then
-  PINNED_REVISION="${KIBAOS_LUMEN_REVISION}"
-  pin_source="KIBAOS_LUMEN_REVISION"
-elif [[ -r "${PIN_FILE}" ]]; then
-  PINNED_REVISION="$(tr -d '[:space:]' <"${PIN_FILE}")"
-  pin_source="${PIN_FILE}"
-fi
-if [[ -n "${PINNED_REVISION}" && ! "${PINNED_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "Error: the Lumen pin is not a 40 character git revision: ${PINNED_REVISION}" >&2
-  if [[ "${pin_source}" == "KIBAOS_LUMEN_REVISION" ]]; then
-    echo "KIBAOS_LUMEN_REVISION holds that value." >&2
-  else
-    echo "${PIN_FILE} is the file that holds it." >&2
-  fi
+# The revision the build asks for. The branch HEAD is the default; the
+# override is for a person testing one commit.
+REQUESTED_REVISION="${KIBAOS_LUMEN_REVISION:-}"
+if [[ -n "${REQUESTED_REVISION}" && ! "${REQUESTED_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Error: KIBAOS_LUMEN_REVISION is not a 40 character git revision: ${REQUESTED_REVISION}" >&2
   exit 2
 fi
 
@@ -230,13 +201,7 @@ resolve_lumen_revision() {
   printf '%s\n' "${revision}"
 }
 
-# The pinned commit is the commit that gets built.
-#
-# This used to fall back to the branch HEAD when the pin was not served, so a
-# build whose pin had left the repository quietly compiled another tree and the
-# patch series stopped describing the source it was verified against. The pin is a
-# Lumen commit; a Chromium revision here is never served, and both cases end
-# with the same message rather than a different tree.
+# The resolved commit is the commit that gets built.
 fetch_lumen_revision() {
   local revision="$1"
 
@@ -250,21 +215,12 @@ fetch_lumen_revision() {
     return 0
   fi
 
-  if [[ "${pin_source}" == "KIBAOS_LUMEN_REVISION" ]]; then
-    echo "Error: ${LUMEN_REPO} does not serve KIBAOS_LUMEN_REVISION ${revision}" >&2
-    echo "  fetch: git fetch --depth=1 origin ${revision}" >&2
-    echo "Set it to a commit ${LUMEN_BRANCH} carries, or unset it to read the pin." >&2
-  elif [[ -n "${pin_source}" ]]; then
-    echo "Error: ${LUMEN_REPO} does not serve the revision in ${PIN_FILE}:" >&2
-    echo "  revision: ${revision}" >&2
-    echo "  fetch:    git fetch --depth=1 origin ${revision}" >&2
-    echo "Bump ${PIN_FILE} to a commit ${LUMEN_BRANCH} carries. It holds a" >&2
-    echo "Lumen commit, which is the only revision this build fetches." >&2
+  echo "Error: ${LUMEN_REPO} does not serve ${revision}." >&2
+  echo "  fetch: git fetch --depth=1 origin ${revision}" >&2
+  if [[ -n "${REQUESTED_REVISION}" ]]; then
+    echo "KIBAOS_LUMEN_REVISION holds that value. Set it to a commit ${LUMEN_BRANCH} carries, or unset it to follow ${LUMEN_BRANCH}." >&2
   else
-    echo "Error: ${LUMEN_REPO} does not serve ${revision}," >&2
-    echo "which ${LUMEN_BRANCH} resolved to." >&2
-    echo "  fetch: git fetch --depth=1 origin ${revision}" >&2
-    echo "Run again with ${PIN_FILE} in place of a branch that moves." >&2
+    echo "${LUMEN_BRANCH} resolved to that commit." >&2
   fi
 
   return 1
@@ -320,17 +276,17 @@ if [[ "${SYSTEM_TOOLS}" == "1" ]]; then
 else
   echo "  tools:       Chromium's downloaded toolchains"
 fi
-if [[ -n "${PINNED_REVISION}" ]]; then
-  echo "  revision:    ${PINNED_REVISION} (pinned)"
+if [[ -n "${REQUESTED_REVISION}" ]]; then
+  echo "  revision:    ${REQUESTED_REVISION} (KIBAOS_LUMEN_REVISION)"
 else
-  echo "  revision:    latest branch HEAD (no pin)"
+  echo "  revision:    latest ${LUMEN_BRANCH} HEAD"
 fi
 echo
 echo "  steps:"
-if [[ -n "${PINNED_REVISION}" ]]; then
-  echo "    1. Read the pinned Lumen commit"
+if [[ -n "${REQUESTED_REVISION}" ]]; then
+  echo "    1. Use the revision in KIBAOS_LUMEN_REVISION"
 else
-  echo "    1. Resolve latest Lumen commit using Git"
+  echo "    1. Resolve the latest ${LUMEN_BRANCH} commit using Git"
 fi
 echo "    2. Fetch and check out Lumen"
 echo "    3. Resolve DEPS and fetch dependencies (resolve-deps.py)"
@@ -366,21 +322,13 @@ export GIT_LFS_SKIP_SMUDGE=1
 
 mkdir -p "${TARGET}"
 
-# The pinned commit, or the branch HEAD when there is no pin.
-#
-# Following the branch HEAD when a pin exists is how a build compiled a tree the
-# series was never verified against: the pin is the tree, and a branch that has
-# moved since is a different one.
-if [[ -n "${PINNED_REVISION}" ]]; then
-  REVISION="${PINNED_REVISION}"
+# The commit to build: KIBAOS_LUMEN_REVISION when set, else the branch HEAD.
+if [[ -n "${REQUESTED_REVISION}" ]]; then
+  REVISION="${REQUESTED_REVISION}"
 
-  echo "==> Pinned Lumen commit: ${REVISION}"
+  echo "==> Lumen commit from KIBAOS_LUMEN_REVISION: ${REVISION}"
 else
-  echo "warning: ${PIN_FILE} is missing; following ${LUMEN_BRANCH} HEAD instead." >&2
-  echo "warning: a build from a branch is not reproducible: the tree, and the" >&2
-  echo "warning: patches that apply to it, can change between two runs." >&2
-
-  echo "==> Resolving latest Project Lumen commit"
+  echo "==> Resolving latest Project Lumen ${LUMEN_BRANCH} commit"
 
   REVISION="$(resolve_lumen_revision)"
 

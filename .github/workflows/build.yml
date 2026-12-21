@@ -262,54 +262,48 @@ jobs:
       # The Lumen checkout (with its out/Ash Ninja tree) and depot_tools are
       # carried between runs through the Actions cache. Restore and save are
       # separate, and the saves below run even when the build fails, so a
-      # failed compile still keeps its progress. The bootstrap checks the
-      # restored checkout out at pins/lumen.sha, and reuses it when it is
-      # already there with a finished DEPS sync, so ninja rebuilds only what
-      # changed. Note the repository-wide cache limit is 10 GB; anything over
-      # that is evicted, oldest first.
+      # failed compile still keeps its progress. The bootstrap resolves Lumen
+      # main HEAD, and reuses the restored checkout when it is already at that
+      # commit with a finished DEPS sync, so ninja rebuilds only what changed.
+      # Note the repository-wide cache limit is 10 GB; anything over that is
+      # evicted, oldest first.
       #
-      # The key names the Lumen pin (`pins/lumen.sha`, which stays) and nothing
-      # else. A key per run wrote a new 8.8 GB entry on every dispatch, and
-      # the space for it came from the cache the next build needed: the
-      # eviction policy drops the least recently used entry, and the run's own
-      # bootstrap entry was the oldest one there. Tied to the pin, the entry is
-      # written once per pinned tree and restored from then on, so a dispatch
-      # adds no new entry at all.
+      # There is no Lumen pin file: the build follows Lumen main. The key names
+      # the commit main points at when this run starts, plus the patch and
+      # build state. A key per run wrote a new 8.8 GB entry on every dispatch,
+      # and the space for it came from the cache the next build needed. Tied to
+      # the Lumen commit, the entry is written once per Lumen commit and
+      # restored while main stays on it, so a dispatch on the same commit adds
+      # no new entry at all.
       #
       # A restore that fails is not a failed build: the checkout is a cache, and
       # the bootstrap clones what is missing. Failing here would stop a run in
       # its third minute that would otherwise have bootstrapped the tree itself.
       #
-      # The pin has to be there for the key below. hashFiles returns an empty
-      # string for a file that is not there, and "chromium-bootstrap-x86_64-"
-      # is then both the key and the restore-keys prefix: every run restores
-      # that one entry and saves under it, which is the entry-per-run this key
-      # exists to prevent. The Chromium pins (pins/chromium.sha,
-      # pins/chromium.version and pins/chromium.provenance) are gone and are
-      # named nowhere here; pins/lumen.sha names the Lumen tree, and the
-      # bootstrap reads it for the revision it checks out.
-      #
-      # Without it the build still runs: the bootstrap follows the Lumen branch
-      # HEAD, which no file names, so there is no key for the tree it
-      # compiles. Then the cache is left alone for this run rather than
+      # Resolving main HEAD has to work for the key below. Without a revision,
+      # "chromium-bootstrap-x86_64-" would be both the key and the restore-keys
+      # prefix: every run would restore that one entry and save under it, which
+      # is the entry-per-run this key exists to prevent. When the lookup fails
+      # the build still runs: the cache is left alone for this run rather than
       # written under the prefix, and the run says so.
-      - name: Check the Lumen pin the cache entry is named by
-        id: lumen-pin
+      - name: Resolve the Lumen commit the cache entry is named by
+        id: lumen-revision
         run: |
-          if [ -s pins/lumen.sha ]; then
-            printf 'have-pin=true\n' >>"$GITHUB_OUTPUT"
-            printf 'Lumen pin: %s\n' "$(cat pins/lumen.sha)"
+          revision=$(git ls-remote https://github.com/KibaLabsLLC/Lumen.git refs/heads/main | awk 'NR == 1 { print $1 }')
+          if printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
+            printf 'revision=%s\n' "$revision" >>"$GITHUB_OUTPUT"
+            printf 'Lumen main: %s\n' "$revision"
             exit 0
           fi
-          printf 'have-pin=false\n' >>"$GITHUB_OUTPUT"
-          echo "::warning::pins/lumen.sha is missing. The bootstrap follows the Lumen branch HEAD, and no pin names the tree it compiles, so this run neither restores nor saves the cached checkout: a key without the pin is the restore-keys prefix, and an entry written under it is one every later run restores whatever it compiles."
+          printf 'revision=\n' >>"$GITHUB_OUTPUT"
+          echo "::warning::Could not resolve the Lumen main commit, so this run neither restores nor saves the cached checkout: a key without the revision is the restore-keys prefix, and an entry written under it is one every later run restores whatever it compiles."
       - name: Restore the Chromium bootstrap checkout
         id: restore-bootstrap
-        if: ${{ steps.lumen-pin.outputs['have-pin'] == 'true' && !inputs.reuse_build_artifact }}
+        if: ${{ steps.lumen-revision.outputs.revision != '' && !inputs.reuse_build_artifact }}
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
+          key: chromium-bootstrap-x86_64-${{ steps.lumen-revision.outputs.revision }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
           path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       # depot_tools moves on its own, so its entry is keyed on its name alone
       # and rewritten only when a run finds none: whatever it holds is a
@@ -516,11 +510,11 @@ jobs:
       # a save that lands beside an unchanged one is another 8.8 GB the cache
       # limit has to find room for.
       - name: Save the Chromium bootstrap checkout
-        if: ${{ always() && !inputs.reuse_build_artifact && steps.lumen-pin.outputs['have-pin'] == 'true' && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
+        if: ${{ always() && !inputs.reuse_build_artifact && steps.lumen-revision.outputs.revision != '' && steps.restore-bootstrap.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          key: chromium-bootstrap-x86_64-${{ hashFiles('pins/lumen.sha') }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
+          key: chromium-bootstrap-x86_64-${{ steps.lumen-revision.outputs.revision }}-${{ hashFiles('patches/**', 'chromiumos-ash/PKGBUILD', 'ci/bootstrap-chromium-src.sh', 'ci/refresh-bootstrap-series.sh', 'ci/system-tools.sh') }}
           path: ${{ env.KIBAOS_BUILD_DISK }}/chromium-bootstrap
       - name: Save depot_tools
         if: ${{ always() && !inputs.reuse_build_artifact && steps.restore-depot-tools.outputs.cache-hit != 'true' }}

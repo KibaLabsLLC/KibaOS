@@ -67,16 +67,16 @@ respect. Run them from the top of the checkout.
 ci/bootstrap-chromium-src.sh --run --verify-series
 ~~~
 
-This fetches the revision in `pins/lumen.sha` (the Lumen commit the last
-green CI build used), checks it out, resolves Lumen's `DEPS` with
-`ci/resolve-deps.py`, and then verifies the patch series against that tree.
-A checkout already at the pin with a finished dependency sync is reused
-rather than fetched and synced again, which is what makes a second run
-cheap.
+This resolves Lumen `main` HEAD, checks that commit out, resolves Lumen's
+`DEPS` with `ci/resolve-deps.py`, and then verifies the patch series against
+that tree. There is no Lumen pin file: each run builds the commit main points
+at when the run starts. A checkout already at that commit with a finished
+dependency sync is reused rather than fetched and synced again, which is what
+makes a second run cheap.
 
 What it produces:
 
-- the tree at `$KIBAOS_BOOTSTRAP_TARGET/src`, at exactly the pinned commit,
+- the tree at `$KIBAOS_BOOTSTRAP_TARGET/src`, at the commit that was checked out,
 - `.kibaos-bootstrap-revision` beside it, holding that revision,
 - a verification line: `Patch series applied cleanly: N patches (M skipped)`.
 
@@ -84,9 +84,10 @@ That last line is the one to read carefully. `M skipped` is not a warning in
 CI, it is part of a green result, and a skipped patch is a patch whose
 behavior is not in the tree.
 
-`KIBAOS_LUMEN_REVISION` overrides the pin for one run. A tree without
-`pins/lumen.sha` follows `main`, prints a warning, and is not reproducible:
-the branch, and the patches that apply to it, can move between two runs.
+`KIBAOS_LUMEN_BRANCH` changes the branch to follow (default `main`).
+`KIBAOS_LUMEN_REVISION` builds one exact commit for a single run. A build
+that follows `main` is not reproducible: the branch, and the patches that
+apply to it, can move between two runs.
 
 ### 2. The patch worklist
 
@@ -113,8 +114,8 @@ prints the same thing as one object.
 
 It exits 0 when everything applies and 1 when anything skips, so it can be run
 in a loop while a series is rebased. The check is against the tree's index,
-which the bootstrap leaves at the pinned revision, so it is not affected by a
-working copy that already carries the series, and it writes nothing into the
+which the bootstrap leaves at the checked-out commit, so it is not affected by
+a working copy that already carries the series, and it writes nothing into the
 tree.
 
 A skip here is a build that will fail later, at the member or the symbol the
@@ -194,15 +195,14 @@ with `KIBAOS_REPO_KEY`, `KIBAOS_REPO_FINGERPRINT`, and for the image
 
 ## When a patch legitimately has to be rebased
 
-A patch that no longer applies is not always a mistake: the pinned Lumen
-commit can move, and a patch may need to follow the code it changes. The
-procedure is the same either way, and it is the only one that keeps the series
-verifiable.
+A patch that no longer applies is not always a mistake: Lumen `main` can move,
+and a patch may need to follow the code it changes. The procedure is the same
+either way, and it is the only one that keeps the series verifiable.
 
-1. **Rebase against the pin, not against `main`.** The series is verified
-   against `pins/lumen.sha`, so work in a tree at that commit:
+1. **Rebase against the tree the bootstrap checks out.** The series is
+   verified against Lumen `main` HEAD, so work in a tree at that commit:
    `ci/bootstrap-chromium-src.sh --run` and nothing later. Rebasing against a
-   newer branch produces a patch that is correct for a tree nobody builds.
+   newer commit produces a patch that is correct for a tree nobody builds.
 2. **Apply the patch by hand.** Apply the patches before it, then the one you
    are fixing, and edit the tree until the behavior is there. Leave the changes
    in the working copy: `ci/export-chromium-diff.sh` reads them from there.
@@ -219,19 +219,18 @@ verifiable.
    the evidence; the two checks fail on a patch that has no decision there,
    and on a decision that has gone stale.
 5. **Re-run the trim.** `ci/refresh-bootstrap-series.sh` applies the series
-   in a sparse worktree at the pin and copies only the patch-owned files into
-   the checkout, so the tree the next compile reads is exactly the series.
-   `ci/refresh-bootstrap-series.sh --check` then reports whether it already
-   does, without writing.
+   in a sparse worktree at the checkout's HEAD and copies only the patch-owned
+   files into the checkout, so the tree the next compile reads is exactly the
+   series. `ci/refresh-bootstrap-series.sh --check` then reports whether it
+   already does, without writing.
 6. **Never hand-edit `patches/generated/`.** It is machine-produced content:
    the next run of the tooling that writes it replaces whatever is there.
-7. **If the pin itself moves,** update `pins/lumen.sha` only after the series
-   applies to the new commit, run steps 4 and 5 again, and re-check
-   `patches/STATUS` against the new tree: a line there is about one commit,
-   and a patch it records as carried or obsolete may apply again, or a patch
-   that still applies may stop doing so. There is no Chromium pin to move: the
-   version is the Lumen tree's own, and `ci/verify-release-identity.sh` reads
-   it from the tree.
+7. **When Lumen `main` moves,** check the series against the new commit again
+   with steps 4 and 5, and re-check `patches/STATUS` against the new tree: a
+   line there is about one commit, and a patch it records as carried or
+   obsolete may apply again, or a patch that still applies may stop doing so.
+   There is no Chromium pin: the version is the Lumen tree's own, and
+   `ci/verify-release-identity.sh` reads it from the tree.
 
 A patch that is no longer wanted is removed from `patches/SERIES` in the same
 change as the patch file, with the reason in the commit message. A patch that
@@ -367,29 +366,28 @@ an hour on top: the image is squashed with xz, which is CPU-bound. A second
 build on either machine is faster because the checkout and its dependencies
 are already there, but the compile still starts from its first object.
 
-## What the pin cannot fix by itself
+## What the branch cannot fix by itself
 
-`pins/lumen.sha` names the tree the build checks out and the series is
-verified against. That is a
-statement about a tree, not a promise that the patches in this repository
-still apply to it: if the series was rewritten after that build, the pin is
-still the right tree and the series is still wrong for it.
-`ci/diagnose-patch-drift.sh` is what answers that question on a real tree,
-and only a compile answers whether the result links.
+The bootstrap checks out Lumen `main` HEAD and the series is verified against
+that tree. The checkout is a statement about one tree, not a promise that the
+patches in this repository still apply to it: if the series was rewritten
+after that build, the tree is still the right tree and the series is still
+wrong for it. `ci/diagnose-patch-drift.sh` is what answers that question on a
+real tree, and only a compile answers whether the result links.
 
-The other question is whether the pin, the tree and the package describe what
-the build actually produced, and `ci/verify-release-identity.sh` is the check
-for it. It needs no network and no build, and it is worth running before a
-long one:
+The other question is whether the tree and the package describe what the
+build actually produced, and `ci/verify-release-identity.sh` is the check for
+it. It needs no network and no build, and it is worth running before a long
+one:
 
 ~~~bash
 ci/verify-release-identity.sh --tree "$KIBAOS_BOOTSTRAP_TARGET/src"
 ~~~
 
-It compares the tree's HEAD with `pins/lumen.sha`, the version the tree
-carries in `chrome/VERSION` (or `VERSION`, before the series is applied) with
-the `pkgver` in `chromiumos-ash`, and, when the tree is ahead of its pin,
-says so as a note instead of a failure. There is no Chromium revision to
-compare: Lumen deletes `chrome/` and the rest of the browser tree, so a
-Chromium revision would name a tree this build never fetches. Without a tree,
-it checks the pin and the package, and it names the tree checks it skipped.
+It compares the version the tree carries in `chrome/VERSION` (or `VERSION`,
+before the series is applied) with the `pkgver` in `chromiumos-ash`, and, when
+the two version files differ, says so as a note instead of a failure. There is
+no Chromium revision to compare: Lumen deletes `chrome/` and the rest of the
+browser tree, so a Chromium revision would name a tree this build never
+fetches. Without a tree, it checks the package and names the tree checks it
+skipped.

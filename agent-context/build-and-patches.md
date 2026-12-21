@@ -6,21 +6,16 @@
 
 1. **Arch build root** — `ci/bootstrap-arch-root.sh` creates a pacman-native
    build environment from `pins/arch.snapshot`.
-2. **depot_tools + Lumen bootstrap**: `ci/bootstrap-chromium-src.sh` fetches
-   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`) at `pins/lumen.sha`, the
-   Lumen commit the build checks out and the series is verified against, and
-   checks it out; it resolves
-   its `DEPS` with `ci/resolve-deps.py` and verifies the patch series will
-   apply. A checkout already at that pin that finished its `DEPS` sync is
+2. **depot_tools + Lumen bootstrap**: `ci/bootstrap-chromium-src.sh` resolves
+   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`) `main` HEAD
+   (`KIBAOS_LUMEN_BRANCH`), checks that commit out, resolves its `DEPS` with
+   `ci/resolve-deps.py` and verifies the patch series will apply. There is no
+   Lumen pin file: each run builds the commit main points at when the run
+   starts, and `KIBAOS_LUMEN_REVISION` builds one exact commit for a single
+   run. A checkout already at that commit that finished its `DEPS` sync is
    reused rather than fetched and synced again, so the warm tree stays the
-   tree the last run compiled. A pinned commit the repository no longer
-   serves fails and names the pin and the fetch rather than following the
-   branch, because a build that quietly moved to another tree is how the
-   series stopped describing the source it was verified against: on
-   2026-12-13 Lumen main carried a `lumen/ash_shell_init.cc` that asked for
-   `ash::kShellWindowId_DefaultContainer`, which Lumen had deleted, and a
-   run that followed the branch stopped compiling there. The pin moves only
-   with a series checked against it again (`ci/verify-patch-series.sh`,
+   tree the last run compiled. A series that no longer applies to a new main
+   commit fails the check until it is refreshed (`ci/verify-patch-series.sh`,
    `ci/diagnose-patch-drift.sh`).
    `ci/system-tools.sh`
    links the build root's own `gn` and `ninja` packages into the checkout and
@@ -42,8 +37,8 @@
 3. **Patch series** — the patches in `patches/SERIES` are applied to the
    Lumen tree. `ci/verify-patch-series.sh` and `ci/refresh-bootstrap-series.sh`
    manage this; the series is the integration contract between the two repos.
-   Every patch applies, or `patches/STATUS` records it as carried (the pinned
-   tree already has the change) or obsolete (the file it edits is gone), with
+   Every patch applies, or `patches/STATUS` records it as carried (the tree
+   already has the change) or obsolete (the file it edits is gone), with
    the evidence that was checked. A patch that stops applying without a
    decision fails the check; a skip is never counted as clean.
 4. **Source packages** — `kibaosfs` and `chromiumos-ash`
@@ -52,8 +47,8 @@
    GN into the desktop binary and resources. The compile is not cached: GN gets
    no `cc_wrapper`, so every object is compiled in the build that needs it.
    What CI carries between runs is the Chromium checkout and depot_tools, both
-   keyed on the pin rather than on the run, so a dispatch adds no new entry and
-   the 10 GB repository cache limit holds them. The build runs in a container
+   keyed on the Lumen commit rather than on the run, so a dispatch on the same
+   commit adds no new entry and the 10 GB repository cache limit holds them. The build runs in a container
    the job starts detached and waits on (`ci/wait-for-build.sh`), so a job that
    is cancelled does not take the compile with it, but nothing of the compile
    survives the run.
@@ -88,8 +83,8 @@ Linux.
 ## The Patch Series
 
 - `patches/SERIES` is the authoritative ordered list. Every patch must be
-  listed; CI verifies the series applies cleanly against the pinned Lumen
-  revision.
+  listed; CI verifies the series applies cleanly against the Lumen tree the
+  bootstrap checks out.
 - Naming is sentence-style and describes the behavior the patch produces
   (e.g. `0131-the-power-menu-offers-sleep.patch`). Match the tone and
   numbering when adding patches.
@@ -137,16 +132,18 @@ Linux.
 
 ## Pins
 
-`pins/` pins the exact upstream inputs for reproducible builds:
+`pins/` holds the remaining upstream inputs:
 
-- `lumen.sha`: the Lumen commit `ci/bootstrap-chromium-src.sh` checks out and
-  the series is verified against. It is the only pin. It holds the tree the
-  last ISO was built from, and it moves only with a series re-verified against
-  the new one.
 - `arch.snapshot`: the Arch package set for the build root and ISO.
 - `kibaos-release.gpg`: release signing key.
 
-There is no Chromium pin. `chromium.sha`, `chromium.version` and
+There is no Lumen pin. `ci/bootstrap-chromium-src.sh` follows Lumen `main`
+HEAD, so each build compiles the tree main points at when the run starts;
+`KIBAOS_LUMEN_REVISION` builds one exact commit for a single run. A build from
+a branch is not reproducible: the tree, and the patches that apply to it, can
+move between two runs.
+
+There is no Chromium pin either. `chromium.sha`, `chromium.version` and
 `chromium.provenance` used to sit here and named a Chromium revision with the
 version it carried. Lumen deletes `chrome/` and the rest of the browser tree,
 so a Chromium revision names a tree this build never fetches; the two pins
@@ -154,13 +151,12 @@ were free to disagree, they did, and the artifact was not traceable to a
 source. The version is the Lumen tree's own: `VERSION` is the version its
 upstream history is at, and the series writes `chrome/VERSION`
 (`patches/0170`), which is what the built binary and the package carry.
-`ci/verify-release-identity.sh` checks `pins/lumen.sha`, the tree's HEAD, the
-version the tree carries and the package version, and asks for no Chromium
-revision.
+`ci/verify-release-identity.sh` checks the tree's HEAD, the version the tree
+carries and the package version, and asks for no Chromium revision.
 
-Changing a pin changes what every patch must apply to. Update pins only with a
-matching re-verification of the patch series (`ci/refresh-bootstrap-series.sh`,
-`ci/verify-patch-series.sh`) and call it out explicitly in the PR.
+When Lumen main moves, re-verify the patch series against the new tree
+(`ci/refresh-bootstrap-series.sh`, `ci/verify-patch-series.sh`) and re-check
+`patches/STATUS`; call any patch changes out explicitly in the PR.
 
 ## CI and Gates
 
@@ -169,8 +165,8 @@ GitHub Actions builds official ISOs on a manual dispatch of
 in QEMU with KVM for the desktop screenshots. Key gates to keep green:
 
 - `ci/verify-patch-series.sh` checks that every patch in the series applies
-  to the pin, or that `patches/STATUS` records it as carried (the tree already
-  has the change) or obsolete (the file it edits is gone). A patch that stops
+  to the checked-out tree, or that `patches/STATUS` records it as carried (the
+  tree already has the change) or obsolete (the file it edits is gone). A patch that stops
   applying without a decision fails the check and is named, and so does a
   status entry that has gone stale. A skip is never counted as clean.
 - `ci/source-integrity-gate.sh` / `ci/public-release-leak-gate.sh` — no

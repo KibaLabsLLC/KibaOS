@@ -15,7 +15,7 @@
 # or obsolete.
 #
 # The patches are checked against the tree's index, which the bootstrap leaves
-# at the pinned revision. A working copy that already carries the series, which
+# at the checked-out commit. A working copy that already carries the series, which
 # ci/refresh-bootstrap-series.sh leaves behind, therefore does not change the
 # answer, and nothing in the tree is written.
 set -Eeuo pipefail
@@ -166,7 +166,7 @@ fi
 # The check runs against a scratch index seeded from HEAD.
 #
 # Applying each patch to the index, rather than checking each one against the
-# pinned tree alone, is what makes the answer the one CI got: a patch may reach
+# tree alone, is what makes the answer the one CI got: a patch may reach
 # for a line a patch before it added, and checking it alone would report a skip
 # that a real series does not have. The tree's own index is never touched, and
 # neither is its working copy, so the compile tree stays as it was.

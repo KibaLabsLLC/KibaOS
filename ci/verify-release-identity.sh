@@ -1,28 +1,18 @@
 #!/usr/bin/env bash
 # One Lumen tree, one version, and a package that carries it.
 #
-# There used to be a second pin in this directory: pins/chromium.sha, a
-# Chromium revision, with pins/chromium.version and pins/chromium.provenance
-# beside it. Lumen is not a Chromium checkout any more: it deletes chrome/ and
-# the rest of the browser tree, so a Chromium revision names a tree this build
-# never fetches, and the two pins were free to drift while nothing compared
-# them. They did: a 152 revision sat next to a 154 package and a third tree was
-# actually built. The fork carries its own version now, so the version is read
-# from the tree, the only pin is pins/lumen.sha, and nothing here asks for a
-# Chromium revision.
+# Lumen deletes chrome/ and the rest of the browser tree, so there is no
+# Chromium revision pin. The Lumen build follows Lumen main, so there is no
+# Lumen pin file either: the tree's HEAD is the commit the build compiled, and
+# the version is read from the tree.
 #
 # What is checked:
 #
-#   1. pins/lumen.sha is forty hex characters. It is the one file that decides
-#      which tree a build compiles, and a build without it follows a branch,
-#      which is the failure this check exists to stop. Absent or malformed is a
-#      failure, never a skip.
-#   2. chromiumos-ash's PKGBUILD declares a real dotted version, and the
+#   1. chromiumos-ash's PKGBUILD declares a real dotted version, and the
 #      generated .SRCINFO declares the same one. Both files are in this tree,
 #      so this half always runs.
-#   3. When a tree is given, it has to prove the pin and the version:
+#   2. When a tree is given:
 #        - it is a git checkout,
-#        - its HEAD is pins/lumen.sha,
 #        - it carries VERSION or chrome/VERSION, and it is a real version.
 #      A tree named with --tree must be there: a named tree that is absent is a
 #      failure. A tree that is only implied by the environment and is not there
@@ -31,9 +21,8 @@
 #      chrome/VERSION is what the series adds (patches/0170) and what the built
 #      binary and the package carry; the root VERSION is the version the fork's
 #      upstream history is at. When both exist and differ the package is
-#      versioned by chrome/VERSION and the difference is printed as a note,
-#      because a tree ahead of its pin is what a pin bump is for.
-#   4. When the tree carries a version, no document in this repository may
+#      versioned by chrome/VERSION and the difference is printed as a note.
+#   3. When the tree carries a version, no document in this repository may
 #      name a different one: a version in prose is a claim somebody believes.
 #
 # The patch series is not verified here. ci/verify-patch-series.sh is that
@@ -53,9 +42,9 @@ usage() {
   cat <<'EOF'
 Usage: ci/verify-release-identity.sh [options]
 
-Checks that pins/lumen.sha, the version the tree carries and the package
-version all describe the same build. Exits 0 when they agree, 1 when they do
-not, 2 on a usage error.
+Checks that the version the Lumen tree carries and the package version
+describe the same build. Exits 0 when they agree, 1 when they do not, 2 on a
+usage error.
 
 Options:
   --tree PATH     Tree to check. Default: $KIBAOS_LUMEN_TREE, else
@@ -115,12 +104,6 @@ note() {
   printf 'release identity: note: %s\n' "$1" >&2
 }
 
-read_pin() {
-  local file="${ROOT}/pins/$1"
-  [[ -r ${file} ]] || { fail "pins/$1 is missing"; return 1; }
-  tr -d '[:space:]' < "${file}"
-}
-
 # The dotted version a VERSION file carries, or nothing.
 read_version_file() {
   local file=$1
@@ -141,13 +124,6 @@ read_pkgver() {
   [[ ${value} =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
   printf '%s\n' "${value}"
 }
-
-# --- the Lumen pin ---------------------------------------------------------
-
-lumen_revision=$(read_pin lumen.sha || true)
-if [[ -n ${lumen_revision} && ! ${lumen_revision} =~ ^[0-9a-f]{40}$ ]]; then
-  fail "pins/lumen.sha is not a 40 character git revision: '${lumen_revision}'"
-fi
 
 # --- the package -----------------------------------------------------------
 
@@ -178,6 +154,7 @@ fi
 
 tree_summary="skipped, no tree was given (--tree, KIBAOS_LUMEN_TREE, or KIBAOS_BOOTSTRAP_TARGET/src)"
 tree_version=""
+tree_revision=""
 
 if [[ -n ${TREE} && ! -d ${TREE} ]]; then
   if (( TREE_EXPLICIT )); then
@@ -190,10 +167,8 @@ elif [[ -n ${TREE} ]]; then
     tree_summary="skipped, ${TREE} is not a git checkout"
   else
     tree_head=$(git -C "${TREE}" rev-parse HEAD 2>/dev/null || true)
+    tree_revision=${tree_head}
     tree_parts=("Lumen checkout at ${tree_head:0:12}")
-    if [[ ${tree_head} != "${lumen_revision}" ]]; then
-      fail "the Lumen checkout is at ${tree_head:0:12}, pins/lumen.sha says ${lumen_revision:0:12}"
-    fi
 
     chrome_version=$(read_version_file "${TREE}/chrome/VERSION" || true)
     root_version=$(read_version_file "${TREE}/VERSION" || true)
@@ -247,5 +222,6 @@ if (( FAILURES > 0 )); then
   exit 1
 fi
 
+lumen_summary=${tree_revision:0:12}
 printf 'release identity: PASS (version %s; Lumen %s; tree: %s)\n' \
-  "${tree_version:-unknown}" "${lumen_revision:0:12}" "${tree_summary}"
+  "${tree_version:-unknown}" "${lumen_summary:-no tree}" "${tree_summary}"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Refresh a warm pinned Lumen checkout to the current KibaOS patch series.
+# Refresh a warm Lumen checkout to the current KibaOS patch series.
 #
 # A patch that no longer applies is skipped only when patches/STATUS records it
 # as carried or obsolete, and the run fails on one that has no decision, so this
@@ -41,7 +41,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ ! -e "${CHROME_SRC}/.git" ]]; then
-  echo "Pinned Chromium checkout not found: ${CHROME_SRC}" >&2
+  echo "Lumen checkout not found: ${CHROME_SRC}" >&2
   exit 2
 fi
 
@@ -66,7 +66,7 @@ fi
 
 actual_revision="$(git -C "${CHROME_SRC}" rev-parse HEAD)"
 if [[ "${actual_revision}" != "${REVISION}" ]]; then
-  echo "Pinned checkout is at ${actual_revision}, expected ${REVISION}." >&2
+  echo "Lumen checkout is at ${actual_revision}, expected ${REVISION}." >&2
   exit 1
 fi
 
@@ -94,8 +94,8 @@ git -C "${VERIFY_DIR}" checkout --detach "${REVISION}" >/dev/null
 # in the reference worktree they still hold the tree's own content, and
 # copying that over the checkout would undo whatever the tree already says.
 #
-# A skip is only allowed when patches/STATUS says the pinned tree already
-# carries the change or the file it edits is gone. A patch that has stopped
+# A skip is only allowed when patches/STATUS says the tree already carries
+# the change or the file it edits is gone. A patch that has stopped
 # applying with no decision recorded is the drift ci/verify-patch-series.sh
 # fails on, and this exits on it before it copies anything over the tree.
 declare -A status_of=()

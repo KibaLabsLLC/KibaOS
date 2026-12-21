@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verify that patches/SERIES applies to the pinned Lumen source.
+# Verify that patches/SERIES applies to the checked-out Lumen source.
 #
 # The line this script printed used to count a patch that no longer applied as
 # part of a series that applied "cleanly": CI said "Patch series applied
@@ -13,10 +13,10 @@
 # So each patch in the series is one of four things:
 #
 #   applied    it applies to the tree, and it is applied.
-#   carried    it does not apply because the pinned tree already has the
+#   carried    it does not apply because the tree already has the
 #              change. patches/STATUS says so.
 #   obsolete   it does not apply because the file or subsystem it edits does
-#              not exist in the pinned tree. patches/STATUS says so.
+#              not exist in the tree. patches/STATUS says so.
 #   drift      it does not apply and patches/STATUS says nothing about it.
 #
 # Only drift fails, and a STATUS entry that has gone stale (the patch applies
