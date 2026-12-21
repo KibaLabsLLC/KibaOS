@@ -65,6 +65,7 @@ file_permissions=(
   ["/usr/local/sbin/kibaos-installer-start"]="0:0:755"
   ["/usr/local/sbin/kibaos-installer-autostart"]="0:0:755"
   ["/usr/local/sbin/kibaos-network-diagnostics"]="0:0:755"
+  ["/usr/local/sbin/kibaos-home-perms"]="0:0:755"
   ["/usr/local/sbin/kibaos-refresh-mirrors"]="0:0:755"
   ["/usr/local/bin/kibaos-rate-sampler"]="0:0:755"
   ["/usr/local/bin/kibaos-first-boot-accessibility"]="0:0:755"
@@ -79,6 +80,7 @@ file_permissions=(
   ["/etc/polkit-1/rules.d/49-kibaos-live-installer.rules"]="0:0:644"
   ["/etc/systemd/system/kibaos-live-desktop.service"]="0:0:644"
   ["/etc/systemd/system/kibaos-live-installer.service"]="0:0:644"
+  ["/etc/systemd/system/kibaos-home-perms.service"]="0:0:644"
   ["/usr/local/sbin/kibaos-live-desktop"]="0:0:755"
   ["/usr/local/sbin/kibaos-recovery-screen"]="0:0:755"
   ["/usr/local/bin/kibaos-installer-launch"]="0:0:755"
@@ -128,6 +130,7 @@ file_permissions=(
   # Units the engine installs onto the target, and the artwork the front ends
   # draw.
   ["/usr/local/share/kibaos/kibaos-first-boot-accessibility.service"]="0:0:644"
+  ["/usr/local/share/kibaos/kibaos-home-perms.service"]="0:0:644"
   ["/usr/local/share/kibaos/90-kibaos-secure-boot.hook"]="0:0:644"
   ["/usr/local/share/kibaos/kibaos-mark.png"]="0:0:644"
   ["/usr/local/share/kibaos/kibaos-wordmark.png"]="0:0:644"

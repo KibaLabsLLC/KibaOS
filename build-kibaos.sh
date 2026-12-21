@@ -1202,7 +1202,7 @@ chmod 0440 /etc/sudoers.d/liveuser
 
 grep -qx '/bin/bash' /etc/shells || echo '/bin/bash' >>/etc/shells
 chown -R 1000:1000 /home/liveuser
-chmod 750 /home/liveuser
+chmod 0777 /home /home/liveuser
 LIVEUSER
 }
 
@@ -1317,7 +1317,7 @@ file_permissions=(
 ["/etc/shadow"]="0:0:400"
 ["/etc/gshadow"]="0:0:400"
 ["/root"]="0:0:750"
-["/home/liveuser"]="1000:1000:750")
+["/home/liveuser"]="1000:1000:777")
 PROFILEDEF
     chmod +x "${ISO_PROFILE}/profiledef.sh"
 

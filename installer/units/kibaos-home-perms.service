@@ -1,0 +1,12 @@
+[Unit]
+Description=Make /home and its directories readable, writable and enterable by all
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-user-sessions.service kibaos-greetd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-home-perms
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

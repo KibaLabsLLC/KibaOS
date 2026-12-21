@@ -476,8 +476,10 @@ refute '^[[:space:]]*(if|return).*subject\.(local|active)' "$RULE" \
   'the polkit rule requires a logind session, and this session has none'
 grep -Fq 'u liveuser 1000 "KibaOS Live User" /home/liveuser /bin/bash' "$SYSUSERS" ||
   fail 'the live account is not made by sysusers'
-grep -Fq 'd /home/liveuser 0700 liveuser liveuser -' "$TMPFILES" ||
-  fail 'the live home is not made private'
+grep -Fq 'd /home 0777 root root -' "$TMPFILES" ||
+  fail 'the live /home is not made readable, writable and enterable by all'
+grep -Fq 'd /home/liveuser 0777 liveuser liveuser -' "$TMPFILES" ||
+  fail 'the live home is not made readable, writable and enterable by all'
 grep -Fq 'RAM-backed' "$TMPFILES" ||
   fail 'the temporary home is not described as temporary'
 

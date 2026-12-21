@@ -2201,6 +2201,20 @@ if [[ -x $FIRST_BOOT_CHECK && -r $FIRST_BOOT_UNIT ]]; then
   run arch-chroot "$MOUNTPOINT" systemctl enable kibaos-first-boot-accessibility.service
 fi
 
+# /home and its subdirectories get 0777 on every boot, so directories made
+# later follow the same rule.
+HOME_PERMS=${KIBAOS_HOME_PERMS:-/usr/local/sbin/kibaos-home-perms}
+[[ -x $HOME_PERMS ]] || HOME_PERMS="$SELF_DIR/kibaos-home-perms"
+HOME_PERMS_UNIT=${KIBAOS_HOME_PERMS_UNIT:-/usr/local/share/kibaos/kibaos-home-perms.service}
+[[ -r $HOME_PERMS_UNIT ]] || HOME_PERMS_UNIT="$SELF_DIR/../units/kibaos-home-perms.service"
+if [[ -x $HOME_PERMS && -r $HOME_PERMS_UNIT ]]; then
+  run install -D -m 0755 "$HOME_PERMS" \
+    "$MOUNTPOINT/usr/local/sbin/kibaos-home-perms"
+  run install -D -m 0644 "$HOME_PERMS_UNIT" \
+    "$MOUNTPOINT/etc/systemd/system/kibaos-home-perms.service"
+  run arch-chroot "$MOUNTPOINT" systemctl enable kibaos-home-perms.service
+fi
+
 # Enabling rather than starting: the target is not running. `systemctl enable`
 # in a chroot writes the wants symlink, which is what makes the daemon come up
 # on the first boot of the installed system.
@@ -2218,6 +2232,10 @@ fi
 run arch-chroot "$MOUNTPOINT" locale-gen
 target_groups=wheel,audio,video,input,storage,seat
 run arch-chroot "$MOUNTPOINT" useradd -m -G "$target_groups" -s /bin/bash "$USERNAME"
+# /home and every directory below it are readable, writable and enterable by
+# all. The boot unit below repeats this on every start.
+run chmod 0777 "$MOUNTPOINT/home"
+run find "$MOUNTPOINT/home" -xdev -type d -exec chmod 0777 -- {} +
 if [[ $MODE == execute ]]; then
   # Stream the validated file through the chroot instead of putting the
   # password hash in a shell argument or environment entry visible to other

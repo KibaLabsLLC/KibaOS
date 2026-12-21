@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Give /home and every directory below it 0777 (read, write, enter for all).
+# Regular files are left with their own permissions.
+set -Eeuo pipefail
+
+[[ -d /home ]] || exit 0
+
+find /home -xdev -type d -exec chmod 0777 -- {} +

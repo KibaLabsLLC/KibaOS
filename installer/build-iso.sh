@@ -349,6 +349,9 @@ install -Dm0644 "$ROOT/data/hardware-notes.tsv" "$STAGE/airootfs/usr/local/lib/k
 install -Dm0755 "$ROOT/bin/kibaos-rate-sampler" "$STAGE/airootfs/usr/local/bin/kibaos-rate-sampler"
 install -Dm0755 "$ROOT/bin/kibaos-first-boot-accessibility" "$STAGE/airootfs/usr/local/bin/kibaos-first-boot-accessibility"
 install -Dm0644 "$ROOT/units/kibaos-first-boot-accessibility.service" "$STAGE/airootfs/usr/local/share/kibaos/kibaos-first-boot-accessibility.service"
+install -Dm0755 "$ROOT/bin/kibaos-home-perms" "$STAGE/airootfs/usr/local/sbin/kibaos-home-perms"
+install -Dm0644 "$ROOT/units/kibaos-home-perms.service" "$STAGE/airootfs/usr/local/share/kibaos/kibaos-home-perms.service"
+install -Dm0644 "$ROOT/units/kibaos-home-perms.service" "$STAGE/airootfs/etc/systemd/system/kibaos-home-perms.service"
 install -Dm0755 "$ROOT/archiso/airootfs/usr/local/sbin/kibaos-network-diagnostics" \
   "$STAGE/airootfs/usr/local/sbin/kibaos-network-diagnostics"
 install -Dm0755 "$ROOT/bin/kibaos-installer-tui" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-tui"
@@ -610,6 +613,8 @@ ln -s /usr/lib/systemd/system/kibaos-refresh-mirrors.service \
 # not start on any machine at all.
 ln -s /usr/lib/systemd/system/seatd.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/seatd.service"
+ln -s /etc/systemd/system/kibaos-home-perms.service \
+  "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-home-perms.service"
 ln -s /etc/systemd/system/kibaos-installer-autostart.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service"
 # Both are enabled and their conditions decide which one runs. The serial unit
