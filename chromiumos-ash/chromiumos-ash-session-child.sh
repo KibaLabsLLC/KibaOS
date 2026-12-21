@@ -1,5 +1,5 @@
 #!/bin/bash
-# Child process supervised by the KibaOS labwc session.
+# Child process supervised by the KibaOS LDE session.
 # Keeps the desktop alive when Chrome/Ash exits for a shell restart.
 set -u
 
@@ -15,11 +15,9 @@ KIBAOSFS_PID=""
 KIBAOSFS_UNIT=""
 KIBAD_PID=""
 KIBAD_UNIT=""
-# labwc 0.20 picks the first free Wayland socket, normally wayland-0, and
-# gives the session child that name in WAYLAND_DISPLAY. Ash's own Wayland
-# server and the restart wait must use a different name: waiting on the
-# compositor's own socket lock looks like another compositor holding it and
-# stops Ash from starting at all.
+# LDE owns the first Wayland socket and Ash owns a separate server socket.
+# Waiting on LDE's socket lock would stop Ash from starting, so the session
+# wrapper exports a distinct socket name for Ash and its restart waits.
 if [ -n "${KIBAOS_EXO_SOCKET:-}" ]; then
     EXO_SOCKET_NAME="${KIBAOS_EXO_SOCKET}"
 elif [ "${WAYLAND_DISPLAY:-}" = wayland-0 ]; then
@@ -253,9 +251,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# KibaOS compatibility: labwc assigns WAYLAND_DISPLAY and DISPLAY before it
-# launches this child. Publish that final environment to D-Bus activation and
-# the user service manager so MIME handlers and desktop helpers are graphical.
+# Publish the display environment to D-Bus activation and the user service
+# manager so MIME handlers and desktop helpers are graphical.
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-KibaOS}"
 ACTIVATION_ENV=(XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR)
 for variable in WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS; do

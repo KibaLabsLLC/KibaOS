@@ -1,16 +1,3 @@
-The desktop's server type is a private nested name
-
-`lumen/wayland/lde_wayland_server.h` declares `class Server;` in the private
-section, and `lumen/wayland/lde_wayland_server.cc` then names it as a plain
-`Server` at namespace scope, where a private nested type is neither visible nor
-nameable. The build stops on the first use at
-`lde_wayland_server.cc:117`: first "unknown type name 'Server'", and with the
-alias alone, "'Server' is a private member of 'kibaos::LdeWaylandServer'"
-(runs 49218306117 and 49272426076).
-
-The header makes the declaration public and the rest of the class stays private;
-the alias puts the name in the namespace once, where the class is complete, so the
-surface structs below resolve.
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
 index c4fb6e6..04b5c62 100644
 --- a/lumen/wayland/lde_wayland_server.cc

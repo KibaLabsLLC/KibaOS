@@ -245,6 +245,17 @@ fi
 # LDE publishes its own Wayland socket and sets WAYLAND_DISPLAY for its own
 # UI. Clear any socket from an earlier compositor so LDE picks a free name.
 unset DISPLAY WAYLAND_DISPLAY
+LDE_WAYLAND_SOCKET="${KIBAOS_LDE_WAYLAND_SOCKET:-wayland-0}"
+EXO_WAYLAND_SOCKET="${KIBAOS_EXO_SOCKET:-wayland-1}"
+if [[ "${EXO_WAYLAND_SOCKET}" == "${LDE_WAYLAND_SOCKET}" ]]; then
+    if [[ "${LDE_WAYLAND_SOCKET}" == wayland-0 ]]; then
+        EXO_WAYLAND_SOCKET=wayland-1
+    else
+        EXO_WAYLAND_SOCKET=wayland-0
+    fi
+fi
+export KIBAOS_LDE_WAYLAND_SOCKET="${LDE_WAYLAND_SOCKET}"
+export KIBAOS_EXO_SOCKET="${EXO_WAYLAND_SOCKET}"
 
 # LDE's server publishes its socket in XDG_RUNTIME_DIR. LDE logs
 # "WAYLAND_DISPLAY=<name>" so other Wayland apps can join the same desktop

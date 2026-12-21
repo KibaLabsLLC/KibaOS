@@ -1,17 +1,3 @@
-The version clamp cannot deduce one type
-
-`lumen/wayland/lde_wayland_server.cc` clamps every advertised protocol
-version with `std::min`. In this Wayland `wl_resource_get_version` returns
-`int` and every `kXxxVersion` constant is `uint32_t`, so the call cannot
-deduce `_Tp` and the compile stops at line 162:
-
-  ../../third_party/libc++/src/include/__algorithm/min.h:35: note:
-  candidate template ignored: deduced conflicting types for parameter '_Tp'
-  ('int' vs 'uint32_t')
-
-The explicit template argument makes both arguments `uint32_t` — every one of the
-seven sites is a version clamp, so the conversion is exact for the values involved
-and a compiler that returns `uint32_t` still matches (run 49321689957).
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
 index c4fb6e6..11a2058 100644
 --- a/lumen/wayland/lde_wayland_server.cc

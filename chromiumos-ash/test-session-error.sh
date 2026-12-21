@@ -74,26 +74,22 @@ set -e
 grep -Fq 'compositor-failed' "${workdir}/child-error"
 grep -Fq 'last_status=42' "${workdir}/child-error"
 
-# The session decides how the desktop draws before labwc starts. A GPU it can
-# open means the usual renderer; no GPU means pixman and software compositing
-# instead of an error screen asking for hardware the machine does not have.
-# What software cannot fix is still refused. Stubs throughout: nothing real is
-# started and nothing reaches this machine's journal.
+# The session decides how the desktop draws before LDE starts. A GPU it can
+# open uses the GPU; otherwise the desktop uses software rendering. Stubs
+# throughout: nothing real is started and nothing reaches this machine's journal.
 session_script="$(dirname "${error_script}")/chromiumos-ash-session.sh"
 stubs="${workdir}/stubs"
 mkdir -p "${stubs}"
-cat >"${stubs}/labwc" <<'EOF'
+cat >"${workdir}/lde-child" <<'EOF'
 #!/usr/bin/env bash
-printf 'labwc started\n' >&2
 {
   printf 'software=%s\n' "${KIBAOS_SOFTWARE_RENDERING:-unset}"
   printf 'verbose=%s\n' "${KIBAOS_SESSION_VERBOSE:-unset}"
-  printf 'backends=%s\n' "${WLR_BACKENDS:-unset}"
-  printf 'renderer=%s\n' "${WLR_RENDERER:-unset}"
-  printf 'ozone=%s\n' "${KIBAOS_OZONE_PLATFORM:-unset}"
-  printf 'arg=%s\n' "$@"
-} >"${KIBAOS_TEST_LABWC_LOG:?}"
-exit "${KIBAOS_TEST_LABWC_STATUS:-0}"
+  printf 'lde_socket=%s\n' "${KIBAOS_LDE_WAYLAND_SOCKET:-unset}"
+  printf 'exo_socket=%s\n' "${KIBAOS_EXO_SOCKET:-unset}"
+  for arg in "$@"; do printf 'arg=%s\n' "${arg}"; done
+} >"${KIBAOS_TEST_CHILD_LOG:?}"
+exit "${KIBAOS_TEST_CHILD_STATUS:-0}"
 EOF
 cat >"${stubs}/dbus-run-session" <<'EOF'
 #!/usr/bin/env bash
@@ -104,17 +100,7 @@ cat >"${stubs}/logger" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${KIBAOS_TEST_LOGGER_LOG:?}"
 EOF
-# The session refuses to start without Xwayland on PATH, and it is a runtime
-# dependency of the package rather than a build-host tool (makepkg runs
-# --nodeps here, so the builder has no xorg-xwayland). labwc is stubbed and
-# never gets to start its own Xwayland; the name only has to exist for the
-# session's own probe.
-cat >"${stubs}/Xwayland" <<'EOF'
-#!/usr/bin/env bash
-exit 0
-EOF
-chmod 0755 "${stubs}/labwc" "${stubs}/dbus-run-session" "${stubs}/logger" \
-  "${stubs}/Xwayland"
+chmod 0755 "${workdir}/lde-child" "${stubs}/dbus-run-session" "${stubs}/logger"
 
 mkdir -p "${workdir}/dri-none" "${workdir}/dri-gpu"
 : >"${workdir}/dri-none/card0"
@@ -138,13 +124,14 @@ run_session() {
   shift
   mkdir -p "${workdir}/runtime"
   chmod 700 "${workdir}/runtime"
-  rm -f "${workdir}/labwc.log" "${workdir}/logger.log" "${workdir}/child-error"
+  rm -f "${workdir}/child.log" "${workdir}/logger.log" "${workdir}/child-error"
   set +e
   env KIBAOS_SYSFS_DRM="${workdir}/sysfs-none" "$@" \
     KIBAOS_DRI_DIR="${dri}" \
     KIBAOS_SESSION_ERROR="${workdir}/session-error" \
+    KIBAOS_SESSION_CHILD="${workdir}/lde-child" \
     KIBAOS_TEST_SESSION_ERROR="${workdir}/child-error" \
-    KIBAOS_TEST_LABWC_LOG="${workdir}/labwc.log" \
+    KIBAOS_TEST_CHILD_LOG="${workdir}/child.log" \
     KIBAOS_TEST_LOGGER_LOG="${workdir}/logger.log" \
     KIBAOS_CMDLINE_FILE="${workdir}/cmdline" \
     XDG_RUNTIME_DIR="${workdir}/runtime" \
@@ -155,76 +142,77 @@ run_session() {
   set -e
 }
 
-# labwc logs beside ash.log, and the session before keeps its log as .1.
-mkdir -p "${workdir}/state/kibaos"
-printf 'previous session\n' >"${workdir}/state/kibaos/labwc.log"
-run_session "${workdir}/dri-gpu"
-grep -Fxq 'labwc started' "${workdir}/state/kibaos/labwc.log"
-grep -Fxq 'previous session' "${workdir}/state/kibaos/labwc.log.1"
-grep -Fxq 'arg=--config-dir' "${workdir}/labwc.log"
-grep -Fq 'ToggleFullscreen' "${workdir}/runtime/kibaos-labwc/rc.xml"
-[[ ! -e "${workdir}/runtime/kibaos-labwc/rc.xml.kibaos" ]]
+# LDE owns the DRM display and publishes its Wayland socket separately from
+# Ash's Wayland server socket.
+run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
+[[ "${session_status}" == 0 ]]
+grep -Fxq 'software=0' "${workdir}/child.log"
+grep -Fxq 'verbose=0' "${workdir}/child.log"
+grep -Fxq 'lde_socket=wayland-0' "${workdir}/child.log"
+grep -Fxq 'exo_socket=wayland-1' "${workdir}/child.log"
+grep -Fxq 'arg=--lde-drm' "${workdir}/child.log"
+grep -Fxq 'arg=--ozone-platform=wayland' "${workdir}/child.log"
 
 # No render node at all: the desktop draws in software, and says so.
 run_session "${workdir}/dri-none"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
-grep -Fxq 'backends=drm,libinput' "${workdir}/labwc.log"
-grep -Fxq 'ozone=wayland' "${workdir}/labwc.log"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/child.log"
+grep -Fxq 'arg=--use-gl=angle' "${workdir}/child.log"
+grep -Fxq 'arg=--use-angle=swiftshader' "${workdir}/child.log"
 grep -Fq 'drawing the desktop in software' "${workdir}/logger.log"
 
 # A render node this user can open uses the GPU only when asked.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
-grep -Fxq 'software=0' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/child.log"
 [[ ! -e "${workdir}/logger.log" ]]
 
-# The old rule on request: no GPU is an error, and labwc never starts.
+# The old rule on request: no GPU is an error, and LDE never starts.
 run_session "${workdir}/dri-none" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_ALLOW_SOFTWARE_RENDERER=0
 [[ "${session_status}" == 78 ]]
 grep -Fq 'missing-render' "${workdir}/child-error"
-[[ ! -e "${workdir}/labwc.log" ]]
+[[ ! -e "${workdir}/child.log" ]]
 
 # A GPU that is present and broken can be told to draw in software anyway.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=1
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/child.log"
 
 # A render node this user can open, with no 3D behind it: virtio-gpu on a host
 # that gives it none. That is no GPU, not a permissions fault, and the desktop
 # draws in software and says why.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-no-virgl"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/child.log"
 grep -Fq 'virtio-gpu without virgl' "${workdir}/logger.log"
 
 # The same device with the host's 3D switched on is a GPU like any other.
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0 KIBAOS_SYSFS_DRM="${workdir}/sysfs-virgl"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
-grep -Fxq 'software=0' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/child.log"
 
-# An explicit renderer still wins over the software default.
-run_session "${workdir}/dri-none" KIBAOS_LABWC_RENDERER=gles2
+# An explicit LDE socket reaches the process that owns the server.
+run_session "${workdir}/dri-gpu" KIBAOS_LDE_WAYLAND_SOCKET=wayland-custom
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'renderer=gles2' "${workdir}/labwc.log"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'lde_socket=wayland-custom' "${workdir}/child.log"
+grep -Fxq 'arg=--lde-wayland-socket=wayland-custom' "${workdir}/child.log"
+run_session "${workdir}/dri-gpu" \
+  KIBAOS_LDE_WAYLAND_SOCKET=wayland-1 \
+  KIBAOS_EXO_SOCKET=wayland-1
+grep -Fxq 'lde_socket=wayland-1' "${workdir}/child.log"
+grep -Fxq 'exo_socket=wayland-0' "${workdir}/child.log"
 
-# No display device at all is still refused on the DRM backend...
+# No display device at all is still refused...
 run_session "${workdir}/no-such-dri"
 [[ "${session_status}" == 78 ]]
 grep -Fq 'missing-dri' "${workdir}/child-error"
-[[ ! -e "${workdir}/labwc.log" ]]
+[[ ! -e "${workdir}/child.log" ]]
 
-# ...and is not a question for a backend that does not use one.
+# A legacy headless-backend setting cannot bypass LDE's DRM requirement.
 run_session "${workdir}/no-such-dri" KIBAOS_LABWC_BACKEND=headless
-[[ "${session_status}" == 0 ]]
-grep -Fxq 'backends=headless' "${workdir}/labwc.log"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+[[ "${session_status}" == 78 ]]
+grep -Fq 'missing-dri' "${workdir}/child-error"
+[[ ! -e "${workdir}/child.log" ]]
 
 # A render node that exists but cannot be opened is a permissions fault on a
 # machine with a GPU. It is reported, not papered over with software. Root can
@@ -237,7 +225,7 @@ if [[ "$(id -u)" != 0 ]]; then
   run_session "${workdir}/dri-locked" KIBAOS_FORCE_SOFTWARE_RENDERING=0
   [[ "${session_status}" == 78 ]]
   grep -Fq 'render-permission' "${workdir}/child-error"
-  [[ ! -e "${workdir}/labwc.log" ]]
+  [[ ! -e "${workdir}/child.log" ]]
 fi
 
 # The other half of the same decision: the launcher turns the session's
@@ -312,7 +300,7 @@ if grep -Fq 'arg=--wayland-server-socket=' "${lt}/output"; then
 fi
 
 # With no platform set, the launcher still uses Wayland, even without
-# WAYLAND_DISPLAY in its environment: Ash runs inside labwc.
+# WAYLAND_DISPLAY in its environment: Ash is a Wayland client of LDE.
 run_launcher KIBAOS_OZONE_PLATFORM= KIBAOS_FEATURES_CONF=/dev/null
 grep -Fxq 'arg=--ozone-platform=wayland' "${lt}/output"
 if grep -Fxq 'arg=--ozone-platform=x11' "${lt}/output"; then
@@ -382,17 +370,15 @@ grep -Fq 'kind=missing-dri' "${workdir}/state/session-error.txt"
 # desktop will not start: software rendering, and a log that says why.
 : >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
-grep -Fxq 'software=0' "${workdir}/labwc.log"
-grep -Fxq 'verbose=0' "${workdir}/labwc.log"
-grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/child.log"
+grep -Fxq 'verbose=0' "${workdir}/child.log"
 [[ ! -e "${workdir}/logger.log" ]]
 
 printf 'quiet splash kibaos.session=safe\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu"
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=1' "${workdir}/labwc.log"
-grep -Fxq 'verbose=1' "${workdir}/labwc.log"
-grep -Fxq 'renderer=pixman' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/child.log"
+grep -Fxq 'verbose=1' "${workdir}/child.log"
 grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
 
 # Verbose without safe keeps the GPU: a desktop that starts and then
@@ -400,22 +386,21 @@ grep -Fq 'kibaos.session=safe' "${workdir}/logger.log"
 printf 'kibaos.session=verbose\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=0' "${workdir}/labwc.log"
-grep -Fxq 'verbose=1' "${workdir}/labwc.log"
-grep -Fxq 'renderer=unset' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/child.log"
+grep -Fxq 'verbose=1' "${workdir}/child.log"
 
 # The kernel takes the last occurrence of a repeated parameter, and a person
 # editing the boot entry is the one who repeats it.
 printf 'kibaos.session=verbose kibaos.session=safe\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu"
-grep -Fxq 'software=1' "${workdir}/labwc.log"
+grep -Fxq 'software=1' "${workdir}/child.log"
 
 # A typo must never be the reason a machine has no desktop.
 printf 'kibaos.session=load\n' >"${workdir}/cmdline"
 run_session "${workdir}/dri-gpu" KIBAOS_FORCE_SOFTWARE_RENDERING=0
 [[ "${session_status}" == 0 ]]
-grep -Fxq 'software=0' "${workdir}/labwc.log"
-grep -Fxq 'verbose=0' "${workdir}/labwc.log"
+grep -Fxq 'software=0' "${workdir}/child.log"
+grep -Fxq 'verbose=0' "${workdir}/child.log"
 grep -Fq 'unknown kibaos.session=load' "${workdir}/session-stderr"
 : >"${workdir}/cmdline"
 
@@ -448,9 +433,8 @@ set -e
 [[ "${status}" == 0 ]]
 grep -Fxq 'arg=--v=2' "${workdir}/args"
 
-# The session child must not use labwc's socket as its own Wayland server
-# socket. Under labwc 0.20 the compositor takes wayland-0, so the child must
-# choose another name and never wait on labwc's own lock.
+# Ash must use a different Wayland socket from the compositor's server, and
+# must not wait on the server's own socket lock.
 cat >"${workdir}/socket-recorder" <<'EOF'
 #!/usr/bin/env bash
 printf 'exo=%s\n' "${KIBAOS_EXO_SOCKET:-unset}" >"${KIBAOS_TEST_SOCKET:?}"

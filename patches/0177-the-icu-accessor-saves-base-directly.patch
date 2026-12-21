@@ -1,20 +1,3 @@
-The ICU accessor's own target has no base include path
-
-Local WSL build (container kibaos-build, /root/kbuild/build.log): the compile
-ran the whole tree to [20716/20717] and stopped on one target, the new
-icu_data source_set added by 0176:
-
-  ../../base/memory/raw_ptr_exclusion.h:11:10: fatal error:
-  'partition_alloc/pointers/raw_ptr_exclusion.h' file not found
-
-`lumen/icu_data.cc` includes `lumen/icu_data.h`, which includes
-`base/containers/span.h`; that header's raw_ptr include is exported by
-`base/allocator/partition_allocator/src`, an include directory that arrives
-through `//base`'s public configs. 0176 moved the .cc into a source_set that
-depends only on the assembly blob, so `//base` is not in the config set and the
-compile command has no such -I. `icu_data` gets `//base` in its deps. The
-assembly target `icu_data_blob` is unchanged; an assembly file includes no
-headers and does not need the dependency.
 diff --git a/lumen/BUILD.gn b/lumen/BUILD.gn
 index 5719c1d..2250e92 100644
 --- a/lumen/BUILD.gn
