@@ -608,6 +608,19 @@ class Resolver:
     def make_hook(self, hook, vars_, cwd):
         action = [sub_vars(a, vars_) if isinstance(a, str) else a
                   for a in hook["action"]]
+        # Lumen commits carry no Change-Id, so lastchange.py's default filter
+        # (^Change-Id:) matches nothing in a shallow checkout and the hook
+        # writes version 0.0.0. The hooks that version the main Lumen checkout
+        # (no -s/--source-dir) read the HEAD commit instead; the skia and dawn
+        # sub-checkout hooks keep the default filter.
+        if (any(os.path.basename(str(a)) == "lastchange.py" for a in action)
+                and not any(str(a) in ("-s", "--source-dir")
+                            or str(a).startswith("--source-dir=")
+                            for a in action)
+                and not any(str(a) == "--filter"
+                            or str(a).startswith("--filter=")
+                            for a in action)):
+            action.append("--filter=.")
         if action and action[0] == "python3":
             action[0] = sys.executable
         return (hook.get("name") or os.path.basename(str(action[0])),

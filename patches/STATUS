@@ -20,9 +20,17 @@
 #
 # This file is about one tree. Re-check every line when Lumen main moves.
 
-obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent at db481d89: the pinned Lumen tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
+obsolete	0022-local-ai-manta-providers.patch	components/manta does not exist in Lumen main (9b6882c5): components/manta/BUILD.gn, manta_service.cc and orca_provider.h are all absent. There is no Manta service here to add local providers to.
 
-obsolete	0168-blink-core-generated-deps-are-defined-again.patch	third_party/blink/renderer/build/scripts/scripts.gni at db481d89 was rewritten by Lumen and says "The renderer generators that used to live here went away with the Blink engine", and third_party/blink/renderer/core/BUILD.gn, the target that consumed make_core_generated_deps, is absent. The variable the patch defines has no reader.
+obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent in Lumen main (9b6882c5): the tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
+
+obsolete	0168-blink-core-generated-deps-are-defined-again.patch	third_party/blink/renderer/build/scripts/scripts.gni in Lumen main (9b6882c5) was rewritten by Lumen and says "The renderer generators that used to live here went away with the Blink engine", and third_party/blink/renderer/core/BUILD.gn, the target that consumed make_core_generated_deps, is absent. The variable the patch defines has no reader.
+
+obsolete	0172-webui-tabstrip-buildflag-is-defined-again.patch	ui/webui does not exist in Lumen main (9b6882c5): ui/webui/webui_features.gni is absent. There is no WebUI tab strip to declare a buildflag for.
+
+carried	0173-the-desktop-server-is-a-nested-name.patch	Lumen main (9b6882c5) already has "using Server = LdeWaylandServer::Server;" at lde_wayland_server.cc:298, and lde_wayland_server.h:95 makes LdeWaylandServer::Server public with a comment saying the file-local protocol handlers name it.
+
+carried	0174-the-version-clamp-deduces-one-type.patch	Lumen main (9b6882c5) already casts in ClampVersion: std::min(static_cast<uint32_t>(wl_resource_get_version(resource)), max_version) at lde_wayland_server.cc:421. The other std::min calls compare a uint32_t version with uint32_t version constants, so they deduce one type.
 
 # Patches refreshed against the same commit, and the file diffs dropped from
 # each because the pinned tree does not need them. The rest of each patch is

@@ -1,8 +1,8 @@
 diff --git a/chromeos/ash/components/emoji/BUILD.gn b/chromeos/ash/components/emoji/BUILD.gn
-index f49aea58..dce4f1f2 100644
+index 292d99d..6cfe9e1 100644
 --- a/chromeos/ash/components/emoji/BUILD.gn
 +++ b/chromeos/ash/components/emoji/BUILD.gn
-@@ -673,8 +673,6 @@ grit("resources") {
+@@ -654,8 +654,6 @@ grit("resources") {
    ]
  
    inputs = [
@@ -11,7 +11,7 @@ index f49aea58..dce4f1f2 100644
      "$target_gen_dir/emoji_da_remaining.json",
      "$target_gen_dir/emoji_da_start.json",
      "$target_gen_dir/emoji_de_remaining.json",
-@@ -693,7 +691,6 @@ grit("resources") {
+@@ -674,7 +672,6 @@ grit("resources") {
      "$target_gen_dir/emoji_sv_start.json",
      "$target_gen_dir/emoji_test_ordering_remaining.json",
      "$target_gen_dir/emoji_test_ordering_start.json",
@@ -19,23 +19,11 @@ index f49aea58..dce4f1f2 100644
      "$target_gen_dir/emoticon_test_ordering.json",
      "$target_gen_dir/symbol_ordering.json",
      "$target_gen_dir/symbol_test_ordering.json",
-diff --git a/components/optimization_guide/core/BUILD.gn b/components/optimization_guide/core/BUILD.gn
-index 4f3945de..9a454d4c 100644
---- a/components/optimization_guide/core/BUILD.gn
-+++ b/components/optimization_guide/core/BUILD.gn
-@@ -256,7 +256,6 @@ source_set("ondevice") {
-   sources = [
-     "model_execution/on_device_capability.cc",
-     "model_execution/on_device_capability.h",
--    "model_execution/on_device_model_names.cc",
-     "model_execution/on_device_model_names.h",
-     "model_execution/on_device_prefs.cc",
-     "model_execution/on_device_prefs.h",
 diff --git a/net/BUILD.gn b/net/BUILD.gn
-index a4a2ea21..99369be0 100644
+index 6c6afe7..5b0c366 100644
 --- a/net/BUILD.gn
 +++ b/net/BUILD.gn
-@@ -3879,7 +3879,7 @@ target(_test_target_type, "net_unittests") {
+@@ -3861,7 +3861,7 @@ target(_test_target_type, "net_unittests") {
    }
  
    if (chrome_root_store_supported || is_fuchsia) {

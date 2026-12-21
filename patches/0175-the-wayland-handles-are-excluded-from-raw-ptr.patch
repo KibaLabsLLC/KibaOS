@@ -1,8 +1,8 @@
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
-index 0a8d388..c985b50 100644
+index 5aea6c4..f592063 100644
 --- a/lumen/wayland/lde_wayland_server.cc
 +++ b/lumen/wayland/lde_wayland_server.cc
-@@ -21,6 +21,7 @@
+@@ -27,6 +27,7 @@
  #include "base/functional/bind.h"
  #include "base/location.h"
  #include "base/logging.h"
@@ -10,36 +10,42 @@ index 0a8d388..c985b50 100644
  #include "base/memory/scoped_refptr.h"
  #include "base/task/sequenced_task_runner.h"
  #include "base/time/time.h"
-@@ -99,7 +100,7 @@ class LdeWaylandServer::Server {
-   void PostClosed(uint32_t surface_id);
+@@ -236,7 +237,7 @@ class LdeWaylandServer::Server {
+                             int depth);
+   void DrawCursor(uint8_t* dst, int width, int height, int stride);
  
-  private:
 -  wl_display* display_ = nullptr;
 +  RAW_PTR_EXCLUSION wl_display* display_ = nullptr;
    std::string socket_name_;
    gfx::Size output_size_;
-   uint32_t next_surface_id_ = 1;
-@@ -118,13 +119,13 @@ using Server = LdeWaylandServer::Server;
+   int32_t refresh_milli_hz_ = 60000;
+@@ -300,17 +301,17 @@ using Server = LdeWaylandServer::Server;
  // A client surface. Owned by Server::surfaces_ and destroyed when the client
  // destroys its wl_surface.
  struct Surface {
 -  Server* server = nullptr;
+-  wl_client* client = nullptr;
 +  RAW_PTR_EXCLUSION Server* server = nullptr;
++  RAW_PTR_EXCLUSION wl_client* client = nullptr;
    uint32_t id = 0;
 -  wl_resource* resource = nullptr;
--  wl_resource* pending_buffer = nullptr;
 -  XdgSurface* xdg_surface = nullptr;
 -  XdgToplevel* xdg_toplevel = nullptr;
--  std::vector<wl_resource*> callbacks;
+-  struct XdgPopup* xdg_popup = nullptr;
+-  struct Subsurface* subsurface = nullptr;
 +  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
-+  RAW_PTR_EXCLUSION wl_resource* pending_buffer = nullptr;
 +  RAW_PTR_EXCLUSION XdgSurface* xdg_surface = nullptr;
 +  RAW_PTR_EXCLUSION XdgToplevel* xdg_toplevel = nullptr;
++  RAW_PTR_EXCLUSION XdgPopup* xdg_popup = nullptr;
++  RAW_PTR_EXCLUSION Subsurface* subsurface = nullptr;
+   // Subsurfaces parented to this surface, in stacking order.
+   std::vector<uint32_t> child_ids;
+-  std::vector<wl_resource*> callbacks;
 +  RAW_PTR_EXCLUSION std::vector<wl_resource*> callbacks;
  
-   // A committed picture, copied at attach time so no buffer resource is kept
-   // alive between requests.
-@@ -137,15 +138,15 @@ struct Surface {
+   // A picture attached since the last commit, copied at attach time so no
+   // buffer resource is kept alive between requests.
+@@ -370,24 +371,24 @@ struct Surface {
  // The xdg_surface object. It only remembers the surface id, so it stays valid
  // when the client destroys the wl_surface first.
  struct XdgSurface {
@@ -58,4 +64,28 @@ index 0a8d388..c985b50 100644
 +  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
  };
  
- namespace {
+ // A wl_subsurface. Its surface is composed into its parent's window at |x|,
+ // |y| after the parent.
+ struct Subsurface {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t surface_id = 0;
+   uint32_t parent_id = 0;
+-  wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+   int32_t x = 0;
+   int32_t y = 0;
+   bool sync = true;
+@@ -396,10 +397,10 @@ struct Subsurface {
+ // An xdg_popup: a menu, tooltip or other transient surface placed relative to
+ // its parent surface's window.
+ struct XdgPopup {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t surface_id = 0;
+   uint32_t parent_id = 0;
+-  wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+   int32_t x = 0;
+   int32_t y = 0;
+   int32_t width = 0;
