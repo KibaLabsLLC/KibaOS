@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Start the best installer this machine can actually display.
+# Start the graphical installer.
 #
-# One command in the message of the day, two renderers behind it. The choice is
-# made by `kibaos-probe.sh` - the same probe both front ends use - and it is
-# made before anything is drawn, because a graphical installer that discovers
-# it cannot open a window has already produced the black screen it exists to
-# prevent.
+# One command in the message of the day, two front ends behind it. The
+# graphical front end is the default and is forced past every soft check. It
+# never switches to the text installer by itself. The text installer runs only
+# when it is asked for explicitly: --text, KIBAOS_FORCE_TUI=1, --express or
+# --password-hash-file.
 #
 # The graphical path needs a compositor: GTK 4 on a bare virtual console has
-# nothing to draw on. `cage` is on the image for exactly this and nothing else,
-# so if it is missing, or if it exits without ever showing anything, the text
-# installer runs instead. Falling back is not a failure mode here; it is the
-# guaranteed path, and it does the same install.
+# nothing to draw on. `cage` is on the image for exactly this and nothing else.
 
 set -Eeuo pipefail
 
@@ -41,12 +38,12 @@ usage() {
   cat <<'EOF'
 Usage: kibaos-installer-start [options]
 
-Runs the graphical installer when this machine can display one, and the text
-installer when it cannot. Both ask the same questions and run the same engine.
+Runs the graphical installer. It never switches to the text installer by itself.
+Both ask the same questions and run the same engine.
 
 Options:
-  --text             Use the text installer regardless of what the probe finds
-  --graphical        Try the graphical installer even if the probe advises text
+  --text             Use the text installer
+  --graphical        Use the graphical installer (the default)
   --safe-graphics    Graphical, with every acceleration path skipped
   --plan-only        Ask the questions and check the plan; never offer to erase
   --answers FILE     Start the installer with the answers in FILE filled in
@@ -57,10 +54,8 @@ Options:
 
 Environment:
   KIBAOS_FORCE_TUI=1 Same as --text
-  KIBAOS_FORCE_GUI=1 Run the graphical installer past the soft checks:
-                     software rendering and the unproven VMware display path.
-                     It cannot force past a missing GPU, which would only
-                     install a system that boots to a black screen.
+  KIBAOS_FORCE_GUI=1 Accepted for compatibility; the graphical path is
+                     already forced past the soft checks.
   KIBAOS_SAFE_GRAPHICS=1
                      Same as --safe-graphics
 EOF
@@ -86,8 +81,9 @@ MODE=auto
 PASSTHROUGH=()
 ANSWERS_IN=
 # Arguments for the graphical front end only. The text installer never sees
-# these, and `run_text` passes only what both understand.
-GUI_EXTRA=()
+# these, and `run_text` passes only what both understand. The graphical front
+# end always gets --force, so the probe never turns it into a text install.
+GUI_EXTRA=(--force)
 
 # A live console often has no login-manager-created runtime directory. Cage
 # needs one to create its Wayland socket, even when its DRM and GL setup are
@@ -115,15 +111,12 @@ trap cleanup EXIT
 while (($#)); do
   case $1 in
     --text)      MODE=text; shift ;;
-    # `--force` because the front end runs its own probe as well, and inside
-    # `cage` that probe can reach a different answer to the one the user just
-    # overruled. Asking for the graphical installer has to mean it.
-    --graphical) MODE=graphical; GUI_EXTRA+=(--force); shift ;;
+    --graphical) MODE=graphical; shift ;;
     # Safe graphics is a graphical install by definition: the point of it is
     # the window, and the only question is how hard the machine is allowed to
     # try to draw one.
     --safe-graphics)
-      MODE=graphical; GUI_EXTRA+=(--force); export KIBAOS_SAFE_GRAPHICS=1; shift ;;
+      MODE=graphical; export KIBAOS_SAFE_GRAPHICS=1; shift ;;
     --plan-only) PASSTHROUGH+=(--plan-only); shift ;;
     # Either installer starts from an answer file. The text one is handed it
     # as --answers (see `run_text`). The graphical one never sees it as an
@@ -160,33 +153,23 @@ if [[ -z ${KIBAOS_SECURE_BOOT_KEY:-} && -z ${KIBAOS_SECURE_BOOT_CERT:-} ]]; then
   fi
 fi
 
-TUI=$(_find kibaos-installer-tui) || {
-  echo 'kibaos-installer-start: the text installer is missing from this image' >&2
-  exit 1
-}
-
 run_text() {
+  local tui
+  tui=$(_find kibaos-installer-tui) || {
+    echo 'kibaos-installer-start: the text installer is missing from this image' >&2
+    exit 1
+  }
   cleanup
-  exec "$TUI" ${ANSWERS_IN:+--answers "$ANSWERS_IN"} ${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"}
+  exec "$tui" ${ANSWERS_IN:+--answers "$ANSWERS_IN"} ${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"}
 }
 
 [[ $MODE != text && ${KIBAOS_FORCE_TUI:-0} != 1 ]] || run_text
 
-GUI=$(_find kibaos-installer-gui) || run_text
-
-if [[ $MODE == auto ]]; then
-  probe_lib=$(_find_lib kibaos-probe.sh) || run_text
-  # shellcheck source=/dev/null
-  . "$probe_lib"
-  kibaos_probe_renderer
-  if [[ $KIBAOS_PROBE_RENDERER != gui ]]; then
-    # The probe's advice is worth printing even on the way to the text
-    # installer: on a virtual machine it is usually a setting the user can
-    # change, and it is the same finding the graphics screen will repeat.
-    say "$(kibaos_probe_advice)"
-    run_text
-  fi
-fi
+GUI=$(_find kibaos-installer-gui) || {
+  say 'The graphical installer is missing from this image.'
+  note 'kibaos-installer-gui not found'
+  exit 1
+}
 
 # Already inside a session with a display: run the front end directly.
 if [[ -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ]]; then
@@ -195,9 +178,9 @@ if [[ -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ]]; then
 fi
 
 command -v cage >/dev/null 2>&1 || {
-  say 'This image cannot show the graphical installer. Starting the text installer, which installs exactly the same system.'
+  say 'The graphical installer cannot start because no compositor is available.'
   note 'no compositor on this image'
-  run_text
+  exit 1
 }
 
 runtime_dir_usable() {
@@ -221,13 +204,13 @@ prepare_runtime_dir() {
     fi
   fi
   RUNTIME_DIR=$(mktemp -d -- "$base/kibaos-runtime.XXXXXX") || {
-    say 'The graphical installer has nowhere to run. Starting the text installer, which installs exactly the same system.'
+    say 'The graphical installer has nowhere to run.'
     note 'could not create a private Wayland runtime directory'
     return 1
   }
   RUNTIME_DIR_CREATED=1
   chmod 700 -- "$RUNTIME_DIR" || {
-    say 'The graphical installer has nowhere private to run. Starting the text installer, which installs exactly the same system.'
+    say 'The graphical installer has nowhere private to run.'
     note 'could not secure the Wayland runtime directory'
     return 1
   }
@@ -235,7 +218,7 @@ prepare_runtime_dir() {
   note "using private Wayland runtime directory $RUNTIME_DIR"
 }
 
-prepare_runtime_dir || run_text
+prepare_runtime_dir || exit 1
 
 # Make sure there is a seat before anything asks for one.
 #
@@ -277,11 +260,10 @@ prepare_seat() {
   return 1
 }
 
-# Without a seat, wlroots cannot open any graphics device. Continuing into the
-# renderer matrix only repeats the same guaranteed failure several times and
-# leaves the person watching a black console. The text path installs the same
-# system and is the only useful fallback until a seat manager is available.
-prepare_seat || run_text
+# Without a seat, wlroots cannot open any graphics device. Record that fact,
+# then keep going into the renderer matrix anyway: the graphical path is forced
+# and never switches to the text installer by itself.
+prepare_seat || true
 
 # What the kernel thought of that attempt.
 #
@@ -309,9 +291,9 @@ explain_kernel_view() {
 }
 
 renderer_lib=$(_find_lib kibaos-renderers.sh) || {
-  say 'Starting the text installer, which installs exactly the same system.'
+  say 'The graphical installer cannot start because part of it is missing.'
   note 'the renderer list is missing from this image'
-  run_text
+  exit 1
 }
 # shellcheck source=../lib/kibaos-renderers.sh
 . "$renderer_lib"
@@ -532,11 +514,11 @@ while IFS=$'\t' read -r label settings; do
         exit 0
         ;;
       declined)
-        # The front end itself said no: no model, no toolkit, or a probe that
-        # says this machine cannot display one. Every remaining candidate
-        # would reach the same conclusion at the same cost.
-        say 'This computer cannot show the graphical installer. Starting the text installer, which installs exactly the same system.'
-        run_text
+        # The front end itself said no: no model, no toolkit, or no display.
+        # Every remaining candidate would reach the same conclusion at the
+        # same cost, so stop here. Never switch to the text installer.
+        say 'The graphical installer cannot show a window on this computer.'
+        exit 1
         ;;
       mapped)
         (( status != 0 )) || exit 0   # a window, then a clean exit: they quit
@@ -553,11 +535,11 @@ while IFS=$'\t' read -r label settings; do
   done
 done < <(kibaos_renderer_plan)
 
-say 'The graphical installer will not start on this computer. Starting the text installer, which installs exactly the same system.'
+say 'The graphical installer will not start on this computer.'
 note "no renderer produced a display after $attempted attempts"
 if [[ -s $ATTEMPT_LOG ]]; then
   SAVED_LOG=$(mktemp "${TMPDIR:-/tmp}/kibaos-installer-graphics.XXXXXX.log")
   cp -- "$ATTEMPT_LOG" "$SAVED_LOG"
   note "what each attempt printed is in $SAVED_LOG"
 fi
-run_text
+exit 1

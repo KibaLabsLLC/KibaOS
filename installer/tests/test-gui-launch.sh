@@ -106,42 +106,46 @@ unset WAYLAND_DISPLAY DISPLAY XDG_RUNTIME_DIR || true
 launch() { : >"$TMP/launch.log"; }
 logged() { grep -Fq -- "$1" "$TMP/launch.log"; }
 
-# --- the entry point falls back rather than failing --------------------------
+# --- the entry point never hands over to the text installer --------------
 
 launch
+status=0
 out=$(PYTHONPATH="$TMP/no-gi" KIBAOS_PROBE_DRI_DIR="$TMP/dri" \
   "$TMP/bin/kibaos-installer-gui" --journal "$TMP/j" --raw-log "$TMP/r" 2>&1) ||
-  fail "the entry point failed instead of falling back: $out"
-logged 'tui ' || fail 'a missing toolkit did not reach the text installer'
+  status=$?
+(( status == 1 )) || fail "missing toolkit: expected status 1, got $status: $out"
+! logged 'tui ' || fail 'a missing toolkit started the text installer'
 grep -q 'graphical toolkit is not installed' <<<"$out" ||
   fail "a missing toolkit did not say so: $out"
-logged '--journal' || fail 'the journal path was not passed to the text installer'
 
-# A present toolkit and no display is still a fallback, not a crash.
+# A present toolkit and no display is still not a text install.
 launch
+status=0
 out=$(PYTHONPATH="$TMP/fake-gi" KIBAOS_PROBE_DRI_DIR="$TMP/dri" \
   "$TMP/bin/kibaos-installer-gui" --journal "$TMP/j" --raw-log "$TMP/r" 2>&1) ||
-  fail "a display-less session failed instead of falling back: $out"
+  status=$?
+(( status == 1 )) || fail "no display: expected status 1, got $status: $out"
 grep -q 'no display is running' <<<"$out" || fail "the reason was not stated: $out"
-logged 'tui ' || fail 'a display-less session did not reach the text installer'
+! logged 'tui ' || fail 'a display-less session started the text installer'
 
-# A probe that predicts a black screen is a fallback even with a toolkit and a
-# display, because the probe's finding is about the machine, not the toolkit.
+# A probe that advises text no longer hands over. The graphical installer
+# tries to draw anyway, and never starts the text installer.
 launch
-out=$(PYTHONPATH="$TMP/fake-gi" KIBAOS_PROBE_DRI_DIR="$TMP/empty-dri" \
+PYTHONPATH="$TMP/fake-gi" KIBAOS_PROBE_DRI_DIR="$TMP/empty-dri" \
   WAYLAND_DISPLAY=wayland-0 \
-  "$TMP/bin/kibaos-installer-gui" --journal "$TMP/j" --raw-log "$TMP/r" 2>&1) ||
-  fail "a machine with no GPU failed instead of falling back: $out"
-grep -q '3D acceleration' <<<"$out" || fail "the graphics advice was not shown: $out"
-logged 'tui ' || fail 'a machine with no GPU did not reach the text installer'
+  "$TMP/bin/kibaos-installer-gui" --journal "$TMP/j" --raw-log "$TMP/r" \
+  >"$TMP/probe-off.out" 2>&1 || true
+! logged 'tui ' || fail 'a machine with no GPU started the text installer'
+refute grep -Fq 'starting the text installer instead' "$TMP/probe-off.out"
 
-# --plan-only survives the handover. A session the user started as plan-only
-# must not become one that can erase because the toolkit was missing.
+# --plan-only survives. A session the user started as plan-only must not become
+# one that can erase because the toolkit was missing.
 launch
+status=0
 PYTHONPATH="$TMP/no-gi" KIBAOS_PROBE_DRI_DIR="$TMP/dri" \
-  "$TMP/bin/kibaos-installer-gui" --plan-only >/dev/null 2>&1 ||
-  fail 'plan-only failed to fall back'
-logged '--plan-only' || fail 'plan-only was dropped on the way to the text installer'
+  "$TMP/bin/kibaos-installer-gui" --plan-only >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail 'plan-only without a toolkit did not fail'
+! logged 'tui ' || fail 'plan-only fell back to the text installer'
 
 # Inside a compositor the launcher started, the fallback works the other way
 # round. There is no terminal behind this process, so a text installer started
@@ -240,10 +244,10 @@ logged 'systemctl start seatd.service' ||
   fail 'the launcher did not try to start the seat manager'
 grep -q 'no seat manager is running' <<<"$out" ||
   fail "a missing seat manager was not named: $out"
-! logged 'cage -- ' ||
-  fail 'a missing seat manager still started a compositor'
-logged 'tui ' ||
-  fail 'a missing seat manager did not reach the text installer'
+logged 'cage -- ' ||
+  fail 'a missing seat manager did not try the graphical installer anyway'
+! logged 'tui ' ||
+  fail 'a missing seat manager switched to the text installer'
 
 # A logind session is the other way to have a seat, and needs no daemon.
 launch
@@ -276,10 +280,8 @@ launch
 out=$(PATH="$TMP/stub:$PATH" KIBAOS_PROBE_DRI_DIR="$TMP/empty-dri" \
   "$TMP/bin/kibaos-installer-start" 2>&1) ||
   fail "the launcher failed on a machine with no GPU: $out"
-logged 'tui' || fail 'a machine with no GPU did not reach the text installer'
-! logged 'cage' || fail 'a machine with no GPU started a compositor'
-grep -q '3D acceleration' <<<"$out" ||
-  fail "the launcher did not repeat the graphics advice: $out"
+! logged 'tui' || fail 'a machine with no GPU fell back to the text installer'
+logged 'cage -- ' || fail 'a machine with no GPU did not start the graphical installer'
 
 # A usable machine with no compositor on the image is still a text install, and
 # the message says which of the two things was missing. The compositor lives in
@@ -290,12 +292,13 @@ if command -v cage >/dev/null 2>&1; then
   echo 'test-gui-launch: NOTE (build host has cage; missing-compositor case not staged)'
 else
 launch
+status=0
 out=$(KIBAOS_PROBE_DRI_DIR="$TMP/dri" \
-  "$TMP/bin/kibaos-installer-start" 2>&1) ||
-  fail "the launcher failed without a compositor: $out"
+  "$TMP/bin/kibaos-installer-start" 2>&1) || status=$?
+(( status == 1 )) || fail "without a compositor: expected status 1, got $status: $out"
 grep -q 'no compositor on this image' <<<"$out" ||
   fail "the missing compositor was not named: $out"
-logged 'tui' || fail 'a missing compositor did not reach the text installer'
+! logged 'tui' || fail 'a missing compositor started the text installer'
 fi
 
 launch
@@ -497,8 +500,8 @@ autostart 'kibaos.installer=safe' || fail 'the safe graphics entry failed'
 logged 'start --graphical --safe-graphics' ||
   fail 'the safe graphics boot entry did not skip acceleration'
 
-# Below the 4 GB floor the graphical entries show KibaOS Recovery and then
-# start the text installer, which installs the same system.
+# Below the 4 GB floor the graphical entry still starts the graphical
+# installer. It never switches to KibaOS Recovery or the text installer.
 printf 'MemTotal:       2097152 kB\n' >"$TMP/meminfo.recovery-low"
 launch
 rm -f "$TMP/autostart-stamp"
@@ -510,12 +513,10 @@ KIBAOS_CMDLINE_FILE="$TMP/cmdline" KIBAOS_INSTALLER_START="$TMP/bin/start-record
   KIBAOS_RECOVERY_CONSOLE="$TMP/recovery-console-low" \
   "$AUTOSTART" >>"$TMP/launch.log" 2>&1 ||
   fail 'the graphical entry failed below the 4 GB floor'
-logged 'start --text' || fail 'low memory did not hand over to the text installer'
-! logged 'start --graphical' || fail 'low memory still started the graphical installer'
-grep -Fq 'KibaOS Recovery' "$TMP/recovery-console-low" ||
-  fail 'low memory did not show the KibaOS Recovery screen'
-grep -Fq 'not enough memory' "$TMP/recovery-console-low" ||
-  fail 'the recovery screen did not give the low-memory reason'
+logged 'start --graphical' || fail 'low memory did not start the graphical installer'
+! logged 'start --text' || fail 'low memory handed over to the text installer'
+! grep -Fq 'KibaOS Recovery' "$TMP/recovery-console-low" ||
+  fail 'low memory still showed the KibaOS Recovery screen for the GUI entry'
 
 # The recovery console is the entry that starts nothing. Someone who chose it
 # is here to run commands, and an installer on top of that is in the way.

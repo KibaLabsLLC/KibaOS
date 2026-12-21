@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
 """Graphical front end for kibaos-install.
 
-This starts the model process, asks it whether a graphical installer can run
-on this machine, and either draws one or hands over to the text installer.
-
-The handover is the important part and it runs first. The probe's second job -
-saying, while the disk is still intact, that the desktop about to be installed
-will not start here - is not something a graphical installer can do after it
-has failed to open a window. So the decision is made before any GTK import,
-and a missing toolkit, a missing display or a probe that says no all end the
-same way: exec the text installer, which is the renderer this product
-guarantees.
+This starts the model process, checks the toolkit and the display, and draws
+the graphical installer. It never hands over to the text installer. The probe
+finding is still shown inside the installer, but it does not stop the window
+from opening.
 """
 
 from __future__ import annotations
@@ -93,43 +87,17 @@ def record_crashes() -> None:
     sys.unraisablehook = unraisable
 
 
-def find_tui() -> str | None:
-    override = os.environ.get("KIBAOS_INSTALLER_TUI")
-    if override:
-        return override if os.access(override, os.X_OK) else None
-    for candidate in (
-        "/usr/local/sbin/kibaos-installer-tui",
-        os.path.join(SELF_DIR, "kibaos-installer-tui"),
-    ):
-        if os.access(candidate, os.X_OK):
-            return candidate
-    return None
-
-
 def fall_back(reason: str, argv: list[str]) -> int:
-    """Hand over to the text installer, saying why on the way out."""
-    print(f"kibaos-installer-gui: {reason}", file=sys.stderr)
+    """Report why the graphical installer cannot start.
 
-    # Inside a compositor the launcher started, there is no terminal behind
-    # this process: a text installer started here draws onto a surface nobody
-    # can reach and takes the console with it. The launcher still has the real
-    # console, so tell it the graphical path is over and let it hand over
-    # there. Saying so also stops it walking the rest of the renderer list,
-    # none of which can fix a missing toolkit or a probe that said no.
+    It never starts the text installer. Inside a compositor the launcher
+    started, it also tells the launcher that this front end declined to draw,
+    so the launcher stops instead of trying more renderers.
+    """
+    print(f"kibaos-installer-gui: {reason}", file=sys.stderr)
     if S.launcher_managed():
         S.report(S.DECLINED)
-        return 1
-
-    tui = find_tui()
-    if tui is None:
-        print(
-            "kibaos-installer-gui: the text installer is missing from this image",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"kibaos-installer-gui: starting the text installer instead", file=sys.stderr)
-    os.execv(tui, [tui, *argv])
-    return 1  # pragma: no cover - execv does not return
+    return 1
 
 
 def toolkit_available() -> tuple[bool, str]:
@@ -171,7 +139,7 @@ def main() -> int:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="draw the graphical installer even if the probe advises against it",
+        help="kept for compatibility; the probe never stops the graphical installer",
     )
     args = parser.parse_args()
     passthrough = ["--journal", args.journal, "--raw-log", args.raw_log]
@@ -212,11 +180,6 @@ def main() -> int:
     if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
         model.close()
         return fall_back("no display is running for a graphical installer", passthrough)
-
-    if probe.get("renderer") != "gui" and not args.force:
-        model.close()
-        reason = probe.get("advice") or probe.get("graphics") or "graphics are not usable"
-        return fall_back(reason, passthrough)
 
     from kibaos_gui.app import run
 

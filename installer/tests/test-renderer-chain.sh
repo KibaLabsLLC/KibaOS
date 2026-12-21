@@ -309,11 +309,14 @@ run_launcher
 grep -q 'text installer ran' "$TMP/log" && \
   fail 'the launcher fell back to text after the user had already answered'
 
-# Nothing works at all. The text installer is the guarantee, and it runs.
+# Nothing works at all. The launcher fails with a message and never switches
+# to the text installer.
 reset_case
 run_launcher
-grep -q 'text installer ran' "$TMP/log" || \
-  fail 'no renderer worked and the text installer was not started'
+grep -q 'text installer ran' "$TMP/log" && \
+  fail 'no renderer worked and the launcher switched to the text installer'
+grep -q 'The graphical installer will not start' "$TMP/log" || \
+  fail 'no renderer worked but the launcher did not say so'
 grep -q 'what each attempt printed is in' "$TMP/log" || \
   fail 'the chain failed without saying where the attempt output was kept'
 
@@ -379,9 +382,9 @@ grep -q 'text installer ran' "$TMP/log" && \
 grep -q 'Nothing has been written to any disk' "$TMP/log" || \
   fail 'leaving the installer did not say the disk was untouched'
 
-# The front end itself says the graphical installer cannot run here - no
-# toolkit, or a probe that predicts a black screen. That is not a renderer
-# finding, and walking the rest of the list only delays the text installer.
+# The front end itself says the graphical installer cannot draw here - no
+# toolkit or no display. That is not a renderer finding, and walking the rest
+# of the list only delays the failure. It never switches to the text installer.
 reset_case
 KIBAOS_TEST_WORKING_RENDERER=vulkan
 KIBAOS_TEST_STAGE=declined
@@ -389,8 +392,10 @@ KIBAOS_TEST_GUI_STATUS=1
 run_launcher
 (( $(grep -c '^cage ' "$TMP/log") == 1 )) || \
   fail 'a front end that declined to draw was retried under other renderers'
-grep -q 'text installer ran' "$TMP/log" || \
-  fail 'a front end that declined to draw did not reach the text installer'
+grep -q 'text installer ran' "$TMP/log" && \
+  fail 'a front end that declined to draw switched to the text installer'
+grep -q 'cannot show a window' "$TMP/log" || \
+  fail 'a front end that declined to draw did not say so'
 
 # A compositor that comes up on the graphics device and then draws nothing is
 # the one stall the stage machine above cannot see: no window is ever mapped, so
@@ -459,11 +464,8 @@ grep -q '^cage renderer=pixman' "$TMP/log" || \
   fail 'an explicit WLR_RENDERER was overridden by the chain'
 
 
-# With no seat at all the launcher must say so and put the text installer on
-# the screen. This is the path that had no test, which is why a clean
-# environment could turn every renderer assertion above into a failure with no
-# hint as to the cause. The message is asserted too, because a silent fallback
-# to text is the black screen this file exists to prevent, one step later.
+# With no seat at all the launcher says so on the attempt log, then still
+# tries the graphical renderers and never switches to the text installer.
 reset_case
 KIBAOS_TEST_CASE_SEAT="$TMP/no-such-seat.sock"
 KIBAOS_TEST_WORKING_RENDERER=pixman
@@ -478,10 +480,10 @@ run_launcher
 rm -f "$TMP/stub/systemctl"
 grep -q 'no seat manager is running' "$TMP/log" || \
   fail 'the launcher did not say that no seat manager was available'
-grep -q 'text installer ran' "$TMP/log" || \
-  fail 'with no seat the launcher did not fall back to the text installer'
-grep -q 'renderer=' "$TMP/log" && \
-  fail 'with no seat the launcher tried a renderer anyway'
+grep -q 'text installer ran' "$TMP/log" && \
+  fail 'with no seat the launcher switched to the text installer'
+grep -q 'renderer=' "$TMP/log" || \
+  fail 'with no seat the launcher did not try the graphical renderers'
 reset_case
 
 # --- the seat, which is what actually stopped this working -------------------
