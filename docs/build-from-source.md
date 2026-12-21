@@ -176,6 +176,8 @@ sudo -E env \
   KIBAOS_REPO_DIR="$PWD/private-repo" \
   KIBAOS_ISO_VERSION=2026.12 \
   KIBAOS_IMAGE_MODE=installer \
+  KIBAOS_RELEASE_CHANNEL=candidate \
+  KIBAOS_GUI_RELEASE=1 \
   KIBAOS_ALLOW_UNSIGNED=1 \
   bash installer/build-iso.sh
 ~~~

@@ -12,15 +12,15 @@
   "payload": [
     {
       "path": "installer/bin/kibaos-installer-gui",
-      "sha256": "4de9084146f958994576b04a73a6fbe4e8e5d66e0db4ed0d7f53774624db09fb"
+      "sha256": "2ecf635e98c95ced8d93b2cbd85c21c8696c9c6f7237c6dc46f55969b3286bec"
     },
     {
       "path": "installer/bin/kibaos-installer-gui-bridge",
-      "sha256": "ed456e0befa2239c902a26cd8d8a9f003621457009c857da597fd6f4241680ce"
+      "sha256": "3b4a6a4a4497352fddc975e8a8698279b97660c0a823c2721cf90002182f0868"
     },
     {
       "path": "installer/bin/kibaos-installer-start",
-      "sha256": "6ec39bc906cf6469686a37aada151cdc5fc04264517832a43d309057ab17419a"
+      "sha256": "a55aeaaddba1ae3590ec89198c3faa505904aaf087b541d5f99acd889863ff92"
     },
     {
       "path": "installer/lib/kibaos-wifi.sh",

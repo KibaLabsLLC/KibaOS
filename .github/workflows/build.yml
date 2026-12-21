@@ -641,6 +641,8 @@ jobs:
             -e KIBA_ARCH="x86_64" \
             -e HOST_UID="$(id -u)" \
             -e KIBAOS_IMAGE_MODE=installer \
+            -e KIBAOS_RELEASE_CHANNEL=candidate \
+            -e KIBAOS_GUI_RELEASE=1 \
             -e KIBAOS_ISO_OUTPUT_DIR=/w \
             -e "KIBAOS_ISO_NAME=kibaos-v${GITHUB_RUN_NUMBER}.iso" \
             -e KIBAOS_INSTALLER_WORK_ROOT=/w/.build/iso-work \
