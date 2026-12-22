@@ -20,17 +20,17 @@
 #
 # This file is about one tree. Re-check every line when Lumen main moves.
 
-obsolete	0022-local-ai-manta-providers.patch	components/manta does not exist in Lumen main (4044dd35): components/manta/BUILD.gn, manta_service.cc and orca_provider.h are all absent. There is no Manta service here to add local providers to.
+obsolete	0022-local-ai-manta-providers.patch	components/manta does not exist in Lumen main (020ba75d): components/manta/BUILD.gn, manta_service.cc and orca_provider.h are all absent. There is no Manta service here to add local providers to.
 
-obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent in Lumen main (4044dd35): the tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
+obsolete	0091-a-gpu-that-keeps-failing-ends-in-software.patch	content/browser/gpu/gpu_data_manager_impl_private.cc, the only file it names, is absent in Lumen main (020ba75d): the tree carries no content/ directory, so there is no GPU data manager here for a fallback mode to be added to. No file in the tree defines fallback_modes_.
 
-obsolete	0168-blink-core-generated-deps-are-defined-again.patch	third_party/blink/renderer/build/scripts/scripts.gni and third_party/blink/renderer/core/BUILD.gn, the only files it names, are both absent in Lumen main (4044dd35): the Blink engine is gone from the tree, so the variable the patch defines has no reader.
+obsolete	0168-blink-core-generated-deps-are-defined-again.patch	third_party/blink/renderer/build/scripts/scripts.gni and third_party/blink/renderer/core/BUILD.gn, the only files it names, are both absent in Lumen main (020ba75d): the Blink engine is gone from the tree, so the variable the patch defines has no reader.
 
-obsolete	0172-webui-tabstrip-buildflag-is-defined-again.patch	ui/webui does not exist in Lumen main (4044dd35): ui/webui/webui_features.gni is absent. There is no WebUI tab strip to declare a buildflag for.
+obsolete	0172-webui-tabstrip-buildflag-is-defined-again.patch	ui/webui does not exist in Lumen main (020ba75d): ui/webui/webui_features.gni is absent. There is no WebUI tab strip to declare a buildflag for.
 
-carried	0173-the-desktop-server-is-a-nested-name.patch	Lumen main (4044dd35) already has "using Server = LdeWaylandServer::Server;" at lde_wayland_server.cc:426, and lde_wayland_server.h:127 makes LdeWaylandServer::Server public with a comment saying the file-local protocol handlers name it.
+carried	0173-the-desktop-server-is-a-nested-name.patch	Lumen main (020ba75d) already has "using Server = LdeWaylandServer::Server;" at lde_wayland_server.cc:488, and lde_wayland_server.h:152-154 makes LdeWaylandServer::Server public with a comment saying the file-local protocol handlers name it.
 
-carried	0174-the-version-clamp-deduces-one-type.patch	Lumen main (4044dd35) already casts in ClampVersion: std::min(static_cast<uint32_t>(wl_resource_get_version(resource)), max_version) at lde_wayland_server.cc:606. The other std::min calls compare a uint32_t version with uint32_t version constants, so they deduce one type.
+carried	0174-the-version-clamp-deduces-one-type.patch	Lumen main (020ba75d) already casts in ClampVersion: std::min(static_cast<uint32_t>(wl_resource_get_version(resource)), max_version) at lde_wayland_server.cc:683. The other std::min calls compare a uint32_t version with uint32_t version constants, so they deduce one type.
 
 # Patches refreshed against the same commit, and the file diffs dropped from
 # each because the pinned tree does not need them. The rest of each patch is
@@ -68,10 +68,11 @@ carried	0174-the-version-clamp-deduces-one-type.patch	Lumen main (4044dd35) alre
 # 0161  ash/shelf/home_button.cc: the include block moved when Lumen added
 #       ash/style/liquid_glass.h; the patch was regenerated from the pinned
 #       file, and every change it makes is still needed.
-# 0175  regenerated against Lumen main 4044dd35: the Server, Surface and
-#       wl_* structs moved, lde_clipboard.cc joined the Wayland server, and
-#       the exclusions now cover the new output, decoration, clipboard and
-#       back-pointer fields as well as the old ones.
+# 0175  regenerated against Lumen main 020ba75d: the Server, Surface and
+#       wl_* structs moved again, drag-and-drop added fields to the clipboard
+#       and the server (drag source, target, origin, icon and offer handles,
+#       plus the window command event source), and the exclusions now cover
+#       those fields as well as the old ones.
 # 0170  chrome/VERSION: the file the series adds now carries the version the
 #       pinned tree is at (160.0.8157.0, the tree's VERSION), which is what
 #       chromiumos-ash's pkgver declares.
