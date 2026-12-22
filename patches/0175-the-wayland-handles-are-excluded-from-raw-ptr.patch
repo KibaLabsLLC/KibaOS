@@ -1,8 +1,101 @@
+diff --git a/lumen/wayland/lde_clipboard.cc b/lumen/wayland/lde_clipboard.cc
+index 63bf00c789..9019eb9c2b 100644
+--- a/lumen/wayland/lde_clipboard.cc
++++ b/lumen/wayland/lde_clipboard.cc
+@@ -15,6 +15,7 @@
+ #include <vector>
+ 
+ #include "base/logging.h"
++#include "base/memory/raw_ptr_exclusion.h"
+ 
+ namespace kibaos {
+ 
+@@ -43,21 +44,21 @@ class LdeClipboard::Impl {
+   Impl& operator=(const Impl&) = delete;
+ 
+   struct Device {
+-    Impl* impl = nullptr;
+-    wl_resource* resource = nullptr;
+-    wl_client* client = nullptr;
++    RAW_PTR_EXCLUSION Impl* impl = nullptr;
++    RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
++    RAW_PTR_EXCLUSION wl_client* client = nullptr;
+   };
+ 
+   struct Offer;
+ 
+   struct Source {
+-    Impl* impl = nullptr;
+-    wl_resource* resource = nullptr;
+-    wl_client* client = nullptr;
++    RAW_PTR_EXCLUSION Impl* impl = nullptr;
++    RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
++    RAW_PTR_EXCLUSION wl_client* client = nullptr;
+     std::vector<std::string> mime_types;
+     // Offers created for this source. They are detached when the source goes
+     // away, so a stale offer never points at freed memory.
+-    std::vector<Offer*> offers;
++    RAW_PTR_EXCLUSION std::vector<Offer*> offers;
+     // Drag-and-drop actions, when a client set them with set_actions.
+     // Selection transfer does not use them, but they are kept for the offer's
+     // source_actions event.
+@@ -65,19 +66,19 @@ class LdeClipboard::Impl {
+   };
+ 
+   struct Offer {
+-    Impl* impl = nullptr;
+-    wl_resource* resource = nullptr;
+-    wl_client* client = nullptr;
++    RAW_PTR_EXCLUSION Impl* impl = nullptr;
++    RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
++    RAW_PTR_EXCLUSION wl_client* client = nullptr;
+     // The source this offer describes, or null after the source is destroyed.
+-    Source* source = nullptr;
++    RAW_PTR_EXCLUSION Source* source = nullptr;
+   };
+ 
+   struct ClientWatch {
+     // Must be the first member: the destroy listener callback receives a
+     // pointer to this member and recovers the ClientWatch with a cast.
+     wl_client_destroy_listener listener;
+-    Impl* impl = nullptr;
+-    wl_client* client = nullptr;
++    RAW_PTR_EXCLUSION Impl* impl = nullptr;
++    RAW_PTR_EXCLUSION wl_client* client = nullptr;
+   };
+   static_assert(offsetof(ClientWatch, listener) == 0,
+                 "the destroy listener must be the first member");
+@@ -156,18 +157,18 @@ class LdeClipboard::Impl {
+   void RemoveSource(Source* source);
+   void RemoveOffer(Offer* offer);
+ 
+-  wl_display* display_ = nullptr;
++  RAW_PTR_EXCLUSION wl_display* display_ = nullptr;
+   bool initialized_ = false;
+   bool shutting_down_ = false;
+ 
+-  std::vector<Device*> devices_;
+-  std::vector<Source*> sources_;
+-  std::vector<Offer*> offers_;
+-  std::vector<ClientWatch*> watches_;
++  RAW_PTR_EXCLUSION std::vector<Device*> devices_;
++  RAW_PTR_EXCLUSION std::vector<Source*> sources_;
++  RAW_PTR_EXCLUSION std::vector<Offer*> offers_;
++  RAW_PTR_EXCLUSION std::vector<ClientWatch*> watches_;
+   // The source that currently owns the selection, or null.
+-  Source* selected_ = nullptr;
++  RAW_PTR_EXCLUSION Source* selected_ = nullptr;
+   // The client that has keyboard focus, or null.
+-  wl_client* focus_client_ = nullptr;
++  RAW_PTR_EXCLUSION wl_client* focus_client_ = nullptr;
+ 
+   static const struct wl_data_device_manager_interface kManagerImpl;
+   static const struct wl_data_device_interface kDeviceImpl;
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
-index 5aea6c4..f592063 100644
+index a59d26a4f2..6224866782 100644
 --- a/lumen/wayland/lde_wayland_server.cc
 +++ b/lumen/wayland/lde_wayland_server.cc
-@@ -27,6 +27,7 @@
+@@ -28,6 +28,7 @@
  #include "base/functional/bind.h"
  #include "base/location.h"
  #include "base/logging.h"
@@ -10,16 +103,113 @@ index 5aea6c4..f592063 100644
  #include "base/memory/scoped_refptr.h"
  #include "base/task/sequenced_task_runner.h"
  #include "base/time/time.h"
-@@ -236,7 +237,7 @@ class LdeWaylandServer::Server {
-                             int depth);
-   void DrawCursor(uint8_t* dst, int width, int height, int stride);
+@@ -328,7 +329,7 @@ class LdeWaylandServer::Server {
+                   double px,
+                   double py);
  
 -  wl_display* display_ = nullptr;
 +  RAW_PTR_EXCLUSION wl_display* display_ = nullptr;
    std::string socket_name_;
-   gfx::Size output_size_;
-   int32_t refresh_milli_hz_ = 60000;
-@@ -300,17 +301,17 @@ using Server = LdeWaylandServer::Server;
+   // Every output this server publishes and composes. The desktop is the
+   // bounding box of their rectangles; outputs never overlap.
+@@ -348,8 +349,8 @@ class LdeWaylandServer::Server {
+   std::unique_ptr<LdeDrmOutput> drm_;
+   std::unique_ptr<LdeInput> input_;
+   std::unique_ptr<LdeClipboard> clipboard_;
+-  wl_event_source* drm_event_source_ = nullptr;
+-  std::vector<wl_event_source*> input_event_sources_;
++  RAW_PTR_EXCLUSION wl_event_source* drm_event_source_ = nullptr;
++  RAW_PTR_EXCLUSION std::vector<wl_event_source*> input_event_sources_;
+   bool shutting_down_ = false;
+   uint64_t next_map_order_ = 0;
+   int next_cascade_step_ = 0;
+@@ -357,8 +358,8 @@ class LdeWaylandServer::Server {
+   // The full-output background surface of each output (LDE's own desktop when
+   // the session is self-hosted), the client that owns them, and the popup that
+   // holds the pointer grab.
+-  std::vector<Surface*> background_surfaces_;
+-  wl_client* desktop_client_ = nullptr;
++  RAW_PTR_EXCLUSION std::vector<Surface*> background_surfaces_;
++  RAW_PTR_EXCLUSION wl_client* desktop_client_ = nullptr;
+   uint32_t popup_grab_id_ = 0;
+ 
+   // The wl_output resources every client bound, so enter/leave events can be
+@@ -378,16 +379,16 @@ class LdeWaylandServer::Server {
+   gfx::Size grab_start_size_;
+   uint32_t last_pointer_press_serial_ = 0;
+ 
+-  std::vector<wl_resource*> pointers_;
+-  std::vector<wl_resource*> keyboards_;
+-  std::vector<wl_resource*> touches_;
++  RAW_PTR_EXCLUSION std::vector<wl_resource*> pointers_;
++  RAW_PTR_EXCLUSION std::vector<wl_resource*> keyboards_;
++  RAW_PTR_EXCLUSION std::vector<wl_resource*> touches_;
+ 
+   // Client-set pointer cursor. With |cursor_set_| false the server draws its
+   // built-in arrow; with true it draws |cursor_pixels_| or hides the pointer
+   // when the client set a null surface or the image was unmapped.
+   bool cursor_set_ = false;
+-  Surface* cursor_surface_ = nullptr;
+-  wl_client* cursor_client_ = nullptr;
++  RAW_PTR_EXCLUSION Surface* cursor_surface_ = nullptr;
++  RAW_PTR_EXCLUSION wl_client* cursor_client_ = nullptr;
+   int32_t cursor_hotspot_x_ = 0;
+   int32_t cursor_hotspot_y_ = 0;
+   int32_t cursor_scale_ = 1;
+@@ -401,19 +402,19 @@ class LdeWaylandServer::Server {
+   // the frame event even after the last up cleared the focus (or when a report
+   // lifts all contacts on one client and starts on another). A client without
+   // a bound wl_touch resource gets a left pointer click instead.
+-  Surface* touch_surface_ = nullptr;
+-  std::set<wl_client*> touch_frame_clients_;
++  RAW_PTR_EXCLUSION Surface* touch_surface_ = nullptr;
++  RAW_PTR_EXCLUSION std::set<wl_client*> touch_frame_clients_;
+   std::set<int32_t> touch_ids_;
+   bool touch_pointer_emulation_ = false;
+   int32_t touch_pointer_contact_ = -1;
+   bool touch_pointer_button_sent_ = false;
+ 
+   std::string keymap_text_;
+-  xkb_state* xkb_state_ = nullptr;
++  RAW_PTR_EXCLUSION xkb_state* xkb_state_ = nullptr;
+   double pointer_x_ = 0;
+   double pointer_y_ = 0;
+-  Surface* pointer_surface_ = nullptr;
+-  Surface* keyboard_surface_ = nullptr;
++  RAW_PTR_EXCLUSION Surface* pointer_surface_ = nullptr;
++  RAW_PTR_EXCLUSION Surface* keyboard_surface_ = nullptr;
+   std::set<uint32_t> pressed_keys_;
+   // Keys the compositor took as shortcuts: their release is consumed too, so
+   // the client never sees a release without a press.
+@@ -427,12 +428,12 @@ using Server = LdeWaylandServer::Server;
+ // One output of the server: its desktop rectangle, mode details and the
+ // wl_output global published for it. Owned by Server::outputs_.
+ struct LdeOutput {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   size_t index = 0;
+   gfx::Rect rect;
+   int32_t refresh_milli_hz = 60000;
+   std::string name;
+-  wl_global* global = nullptr;
++  RAW_PTR_EXCLUSION wl_global* global = nullptr;
+   // True when this output needs a new frame composed and presented.
+   bool dirty = true;
+ };
+@@ -440,26 +441,26 @@ struct LdeOutput {
+ // One client's binding of a wl_output global. Owned by
+ // Server::output_bindings_ until the client destroys the resource.
+ struct OutputBinding {
+-  Server* server = nullptr;
+-  LdeOutput* output = nullptr;
+-  wl_resource* resource = nullptr;
+-  wl_client* client = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
++  RAW_PTR_EXCLUSION LdeOutput* output = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_client* client = nullptr;
+ };
+ 
  // A client surface. Owned by Server::surfaces_ and destroyed when the client
  // destroys its wl_surface.
  struct Surface {
@@ -45,7 +235,25 @@ index 5aea6c4..f592063 100644
  
    // A picture attached since the last commit, copied at attach time so no
    // buffer resource is kept alive between requests.
-@@ -370,24 +371,24 @@ struct Surface {
+@@ -525,7 +526,7 @@ struct Surface {
+   // compositor draws decorations for this toplevel (in DRM mode, unless the
+   // client asked for client-side decorations); |xdg_decoration| is the
+   // client's zxdg_toplevel_decoration_v1 object, when it made one.
+-  XdgDecoration* xdg_decoration = nullptr;
++  RAW_PTR_EXCLUSION XdgDecoration* xdg_decoration = nullptr;
+   bool server_side_decorated = false;
+   // The initial xdg_toplevel configure is sent after the client's first
+   // xdg_surface commit, as xdg-shell requires.
+@@ -537,7 +538,7 @@ struct Surface {
+   // Output resources this surface was told it entered, for leave events.
+   struct EnteredOutput {
+     uint32_t output_index = 0;
+-    wl_resource* resource = nullptr;
++    RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+   };
+   std::vector<EnteredOutput> entered_outputs;
+   uint64_t map_order = 0;
+@@ -546,32 +547,32 @@ struct Surface {
  // The xdg_surface object. It only remembers the surface id, so it stays valid
  // when the client destroys the wl_surface first.
  struct XdgSurface {
@@ -64,6 +272,16 @@ index 5aea6c4..f592063 100644
 +  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
  };
  
+ // A zxdg_toplevel_decoration_v1 object for a toplevel surface.
+ struct XdgDecoration {
+-  Server* server = nullptr;
++  RAW_PTR_EXCLUSION Server* server = nullptr;
+   uint32_t surface_id = 0;
+-  wl_resource* resource = nullptr;
++  RAW_PTR_EXCLUSION wl_resource* resource = nullptr;
+   uint32_t preferred_mode = ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
+ };
+ 
  // A wl_subsurface. Its surface is composed into its parent's window at |x|,
  // |y| after the parent.
  struct Subsurface {
@@ -76,7 +294,7 @@ index 5aea6c4..f592063 100644
    int32_t x = 0;
    int32_t y = 0;
    bool sync = true;
-@@ -396,10 +397,10 @@ struct Subsurface {
+@@ -580,10 +581,10 @@ struct Subsurface {
  // An xdg_popup: a menu, tooltip or other transient surface placed relative to
  // its parent surface's window.
  struct XdgPopup {
