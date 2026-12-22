@@ -1,5 +1,5 @@
 diff --git a/lumen/wayland/lde_clipboard.cc b/lumen/wayland/lde_clipboard.cc
-index 4cc2c59..d24976c 100644
+index 50a06017..ed773c68 100644
 --- a/lumen/wayland/lde_clipboard.cc
 +++ b/lumen/wayland/lde_clipboard.cc
 @@ -15,6 +15,7 @@
@@ -59,7 +59,7 @@ index 4cc2c59..d24976c 100644
 @@ -93,8 +94,8 @@ class LdeClipboard::Impl {
      // Must be the first member: the destroy listener callback receives a
      // pointer to this member and recovers the ClientWatch with a cast.
-     wl_client_destroy_listener listener;
+     wl_listener listener;
 -    Impl* impl = nullptr;
 -    wl_client* client = nullptr;
 +    RAW_PTR_EXCLUSION Impl* impl = nullptr;
@@ -67,7 +67,7 @@ index 4cc2c59..d24976c 100644
    };
    static_assert(offsetof(ClientWatch, listener) == 0,
                  "the destroy listener must be the first member");
-@@ -200,18 +201,18 @@ class LdeClipboard::Impl {
+@@ -199,18 +200,18 @@ class LdeClipboard::Impl {
    void CancelDragInternal(bool notify_source, bool send_leave);
    void OnDragSourceDestroyed(Source* source);
  
@@ -93,7 +93,7 @@ index 4cc2c59..d24976c 100644
  
    // Compositor hooks and drag-and-drop session state. Only one drag is active
    // at a time. |drag_source_| is null for a null-source drag; the origin and
-@@ -219,14 +220,14 @@ class LdeClipboard::Impl {
+@@ -218,14 +219,14 @@ class LdeClipboard::Impl {
    // table until OnSurfaceRemoved() or client destruction.
    DragHooks hooks_;
    bool drag_active_ = false;
@@ -117,7 +117,7 @@ index 4cc2c59..d24976c 100644
    uint32_t drag_target_actions_ = kDndActionNone;
    uint32_t drag_target_preferred_action_ = kDndActionNone;
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
-index 5861fc4..f2bf6fb 100644
+index 3d291d8b..9f83185a 100644
 --- a/lumen/wayland/lde_wayland_server.cc
 +++ b/lumen/wayland/lde_wayland_server.cc
 @@ -30,6 +30,7 @@
