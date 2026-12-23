@@ -1,13 +1,12 @@
 #!/bin/bash
 # Bootstrap the latest Project Lumen source for KibaOS Arch CI.
 #
-# The build follows the Lumen branch (main by default) at its current HEAD.
-# There is no Lumen pin file: each run resolves the branch and builds that
-# commit. KIBAOS_LUMEN_REVISION names one commit for a single run, which is
-# how a test or a bisect builds an exact tree.
+# The build always follows Lumen main at its current HEAD. There is no Lumen
+# pin file and no branch or revision override: each run resolves main and
+# builds that commit.
 #
 # Git:
-#   Resolves the branch HEAD and checks that commit out.
+#   Resolves main HEAD and checks that commit out.
 #
 # ci/resolve-deps.py:
 #   Resolves DEPS git dependencies (and cipd, if available) and runs
@@ -30,7 +29,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DEPOT_TOOLS="${KIBAOS_DEPOT_TOOLS:-}"
 
 LUMEN_REPO="${KIBAOS_LUMEN_REPOSITORY:-https://github.com/KibaLabsLLC/Lumen.git}"
-LUMEN_BRANCH="${KIBAOS_LUMEN_BRANCH:-main}"
+LUMEN_BRANCH="main"
 
 TARGET="${KIBAOS_BOOTSTRAP_TARGET:-/mnt/build/kibaos-work/lumen-bootstrap}"
 SRC_DIR="${TARGET}/src"
@@ -53,8 +52,7 @@ Usage: ci/bootstrap-chromium-src.sh [options]
 
 Bootstraps the latest Project Lumen source for KibaOS CI.
 
-Git resolves the configured branch HEAD (main by default) and checks that
-commit out. KIBAOS_LUMEN_REVISION builds one exact commit for a single run.
+Git always resolves Lumen main HEAD and checks that commit out.
 ci/resolve-deps.py processes Lumen's DEPS file and executes build hooks.
 
 Options:
@@ -71,9 +69,6 @@ Options:
 Environment:
   KIBAOS_DEPOT_TOOLS=/path/to/depot_tools   (optional; for cipd/vpython3)
   KIBAOS_LUMEN_REPOSITORY=https://github.com/KibaLabsLLC/Lumen.git
-  KIBAOS_LUMEN_BRANCH=main
-  KIBAOS_LUMEN_REVISION=<sha>   (optional: build this commit instead of the
-                                 branch HEAD)
   KIBAOS_BOOTSTRAP_TARGET=/mnt/build/kibaos-work/lumen-bootstrap
   KIBAOS_BOOTSTRAP_JOBS=8
   KIBAOS_LEAN_SYNC=1
@@ -88,8 +83,7 @@ KIBAOS_SYSTEM_TOOLS:
       downloads (ci/system-tools.sh); the clang toolchain stays Chromium's.
   0 = Download and use Chromium's toolchains.
 
-The revision is the HEAD of KIBAOS_LUMEN_BRANCH (main by default).
-KIBAOS_LUMEN_REVISION overrides it for one run. A Chromium revision is never
+The revision is always the HEAD of Lumen main. A Chromium revision is never
 fetched here: Lumen deletes chrome/ and the rest of the browser tree, so there
 is no Chromium pin and the tree carries its own version.
 
@@ -176,15 +170,7 @@ RESOLVER="${SCRIPT_DIR}/resolve-deps.py"
   exit 2
 }
 
-# The revision the build asks for. The branch HEAD is the default; the
-# override is for a person testing one commit.
-REQUESTED_REVISION="${KIBAOS_LUMEN_REVISION:-}"
-if [[ -n "${REQUESTED_REVISION}" && ! "${REQUESTED_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "Error: KIBAOS_LUMEN_REVISION is not a 40 character git revision: ${REQUESTED_REVISION}" >&2
-  exit 2
-fi
-
-# Resolve the latest commit on the Lumen branch.
+# Resolve the latest commit on Lumen main.
 resolve_lumen_revision() {
   local revision
 
@@ -194,7 +180,7 @@ resolve_lumen_revision() {
   )"
 
   [[ "${revision}" =~ ^[0-9a-fA-F]{40}$ ]] || {
-    echo "Could not resolve Lumen branch: ${LUMEN_BRANCH}" >&2
+    echo "Could not resolve Lumen main" >&2
     return 1
   }
 
@@ -217,11 +203,7 @@ fetch_lumen_revision() {
 
   echo "Error: ${LUMEN_REPO} does not serve ${revision}." >&2
   echo "  fetch: git fetch --depth=1 origin ${revision}" >&2
-  if [[ -n "${REQUESTED_REVISION}" ]]; then
-    echo "KIBAOS_LUMEN_REVISION holds that value. Set it to a commit ${LUMEN_BRANCH} carries, or unset it to follow ${LUMEN_BRANCH}." >&2
-  else
-    echo "${LUMEN_BRANCH} resolved to that commit." >&2
-  fi
+  echo "main resolved to that commit." >&2
 
   return 1
 }
@@ -265,7 +247,7 @@ fi
 
 echo "Project Lumen bootstrap plan:"
 echo "  repository:  ${LUMEN_REPO}"
-echo "  branch:      ${LUMEN_BRANCH}"
+echo "  branch:      main"
 echo "  resolver:    ${RESOLVER}"
 echo "  target:      ${TARGET}"
 echo "  source:      ${SRC_DIR}"
@@ -276,18 +258,10 @@ if [[ "${SYSTEM_TOOLS}" == "1" ]]; then
 else
   echo "  tools:       Chromium's downloaded toolchains"
 fi
-if [[ -n "${REQUESTED_REVISION}" ]]; then
-  echo "  revision:    ${REQUESTED_REVISION} (KIBAOS_LUMEN_REVISION)"
-else
-  echo "  revision:    latest ${LUMEN_BRANCH} HEAD"
-fi
+echo "  revision:    latest main HEAD"
 echo
 echo "  steps:"
-if [[ -n "${REQUESTED_REVISION}" ]]; then
-  echo "    1. Use the revision in KIBAOS_LUMEN_REVISION"
-else
-  echo "    1. Resolve the latest ${LUMEN_BRANCH} commit using Git"
-fi
+echo "    1. Resolve the latest main commit using Git"
 echo "    2. Fetch and check out Lumen"
 echo "    3. Resolve DEPS and fetch dependencies (resolve-deps.py)"
 if [[ "${skip_hooks}" == "1" ]]; then
@@ -322,18 +296,12 @@ export GIT_LFS_SKIP_SMUDGE=1
 
 mkdir -p "${TARGET}"
 
-# The commit to build: KIBAOS_LUMEN_REVISION when set, else the branch HEAD.
-if [[ -n "${REQUESTED_REVISION}" ]]; then
-  REVISION="${REQUESTED_REVISION}"
+# The commit to build is always the current Lumen main HEAD.
+echo "==> Resolving latest Project Lumen main commit"
 
-  echo "==> Lumen commit from KIBAOS_LUMEN_REVISION: ${REVISION}"
-else
-  echo "==> Resolving latest Project Lumen ${LUMEN_BRANCH} commit"
+REVISION="$(resolve_lumen_revision)"
 
-  REVISION="$(resolve_lumen_revision)"
-
-  echo "==> Latest Lumen commit: ${REVISION}"
-fi
+echo "==> Latest Lumen commit: ${REVISION}"
 
 # A restored checkout at this revision that finished its dependency sync is
 # the tree the last run compiled. Fetching it, forcing it over the checkout

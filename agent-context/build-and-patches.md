@@ -7,12 +7,11 @@
 1. **Arch build root** — `ci/bootstrap-arch-root.sh` creates a pacman-native
    build environment from `pins/arch.snapshot`.
 2. **depot_tools + Lumen bootstrap**: `ci/bootstrap-chromium-src.sh` resolves
-   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`) `main` HEAD
-   (`KIBAOS_LUMEN_BRANCH`), checks that commit out, resolves its `DEPS` with
-   `ci/resolve-deps.py` and verifies the patch series will apply. There is no
-   Lumen pin file: each run builds the commit main points at when the run
-   starts, and `KIBAOS_LUMEN_REVISION` builds one exact commit for a single
-   run. A checkout already at that commit that finished its `DEPS` sync is
+   `KibaLabsLLC/Lumen` (`KIBAOS_LUMEN_REPOSITORY`) `main` HEAD, checks that
+   commit out, resolves its `DEPS` with `ci/resolve-deps.py` and verifies the
+   patch series will apply. There is no Lumen pin file and no branch or
+   revision override: each run builds the commit main points at when the run
+   starts. A checkout already at that commit that finished its `DEPS` sync is
    reused rather than fetched and synced again, so the warm tree stays the
    tree the last run compiled. A series that no longer applies to a new main
    commit fails the check until it is refreshed (`ci/verify-patch-series.sh`,
@@ -137,11 +136,10 @@ Linux.
 - `arch.snapshot`: the Arch package set for the build root and ISO.
 - `kibaos-release.gpg`: release signing key.
 
-There is no Lumen pin. `ci/bootstrap-chromium-src.sh` follows Lumen `main`
-HEAD, so each build compiles the tree main points at when the run starts;
-`KIBAOS_LUMEN_REVISION` builds one exact commit for a single run. A build from
-a branch is not reproducible: the tree, and the patches that apply to it, can
-move between two runs.
+There is no Lumen pin. `ci/bootstrap-chromium-src.sh` always follows Lumen
+`main` HEAD, so each build compiles the tree main points at when the run
+starts. A build from a branch is not reproducible: the tree, and the patches
+that apply to it, can move between two runs.
 
 There is no Chromium pin either. `chromium.sha`, `chromium.version` and
 `chromium.provenance` used to sit here and named a Chromium revision with the

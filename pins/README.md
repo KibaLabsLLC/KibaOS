@@ -4,13 +4,12 @@ Every input a build fetches, in a file of its own, so that nothing has to parse
 a sentence to find a revision, and compared where a comparison is possible so
 that two of them cannot drift apart quietly.
 
-There is no Lumen pin here any more. `ci/bootstrap-chromium-src.sh` resolves
-Lumen `main` HEAD and checks that commit out, so each build compiles the tree
-main points at when the run starts. `KIBAOS_LUMEN_REVISION` names one commit
-for a single run. A build with no pin is not reproducible: main, and the
-patches that apply to it, can move between two runs. `ci/verify-patch-series.sh`
-proves the series applies to the tree, and `ci/diagnose-patch-drift.sh` names
-every patch that no longer does.
+There is no Lumen pin here any more. `ci/bootstrap-chromium-src.sh` always
+resolves Lumen `main` HEAD and checks that commit out, so each build compiles
+the tree main points at when the run starts. A build with no pin is not
+reproducible: main, and the patches that apply to it, can move between two
+runs. `ci/verify-patch-series.sh` proves the series applies to the tree, and
+`ci/diagnose-patch-drift.sh` names every patch that no longer does.
 
 There is no Chromium pin here any more. `chromium.sha`, `chromium.version` and
 `chromium.provenance` used to sit beside the Lumen pin, naming a Chromium

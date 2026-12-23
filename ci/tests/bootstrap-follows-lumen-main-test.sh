@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The bootstrap builds Lumen main HEAD, and never a stale pin file.
+# The bootstrap always builds Lumen main HEAD, and never a stale pin or a
+# branch choice.
 #
-# There is no pins/lumen.sha any more: each run resolves the Lumen branch (main
-# by default) and checks that commit out. KIBAOS_LUMEN_REVISION names one exact
-# commit for a single run. This test holds the bootstrap to the branch, to the
-# override above it, and to failing when the branch cannot be resolved.
+# There is no pins/lumen.sha any more: each run resolves Lumen main and checks
+# that commit out. This test holds the bootstrap to main and to failing when
+# main cannot be resolved.
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -15,7 +15,6 @@ fail() { echo "bootstrap branch test: $*" >&2; exit 1; }
 
 # Forty hex characters each, because the bootstrap rejects anything else and a
 # fixture that is not a revision would test the rejection instead.
-OVERRIDE=0e3c3e4bb0b5b5c3b1f0f9ad6a0f5c6f1b5b0ae1
 BRANCH_HEAD=37e0c0c5ff4e1cbb2f0d50bb1e5c8f8f9f4f8d21
 GONE=1111111111111111111111111111111111111111
 
@@ -25,7 +24,7 @@ cp "$ROOT/ci/bootstrap-chromium-src.sh" "$tree/ci/"
 cp "$ROOT/ci/resolve-deps.py" "$tree/ci/"
 # The revisions the fake repository serves, one per line. GONE is not one of
 # them, which is how an unreachable commit is tried without a network.
-printf '%s\n' "$OVERRIDE" "$BRANCH_HEAD" >"$WORK/served"
+printf '%s\n' "$BRANCH_HEAD" >"$WORK/served"
 : >"$WORK/git.log"
 : >"$WORK/python.log"
 
@@ -151,51 +150,27 @@ grep -Fq "Warm checkout already at ${BRANCH_HEAD}" <<<"$out" ||
 [[ "$(grep -c -- "fetch --depth=1" "$WORK/git.log" || true)" == "$fetches" ]] ||
   fail "the warm checkout was fetched again"
 
-# The override builds one exact commit and does not ask for the branch.
+# A branch or revision override is ignored: main HEAD still decides the tree.
 : >"$WORK/git.log"
-out=$(env "${base_env[@]}" KIBAOS_LUMEN_REVISION="$OVERRIDE" \
-  bash "$script" --target "$WORK/work-override" --run 2>&1) ||
-  fail "the override was not used: ${out}"
-grep -Fxq -- "${OVERRIDE}" "$WORK/work-override/src/.git/mock-head" 2>/dev/null ||
-  fail "the override did not decide the checkout"
-if grep -Fq 'ls-remote' "$WORK/git.log"; then
-  fail "the override asked for the branch instead: $(<"$WORK/git.log")"
+out=$(env "${base_env[@]}" KIBAOS_LUMEN_REVISION="$GONE" \
+  KIBAOS_LUMEN_BRANCH=other bash "$script" --target "$WORK/work-override" --run 2>&1) ||
+  fail "a run with overrides failed: ${out}"
+grep -Fxq -- "${BRANCH_HEAD}" "$WORK/work-override/src/.git/mock-head" 2>/dev/null ||
+  fail "an override changed the checkout: $(<"$WORK/work-override/src/.git/mock-head")"
+grep -Fq -- "ls-remote https://example.invalid/Lumen.git refs/heads/main" "$WORK/git.log" ||
+  fail "main was not the branch that was resolved: $(<"$WORK/git.log")"
+if grep -Fq -- "fetch --depth=1 origin ${GONE}" "$WORK/git.log"; then
+  fail "a revision override was fetched: $(<"$WORK/git.log")"
 fi
 
-# An override that is not a revision stops before anything is fetched, and
-# says what is wrong with it. Exiting 1 here would read as a network failure.
-: >"$WORK/git.log"
-status=0
-out=$(env "${base_env[@]}" KIBAOS_LUMEN_REVISION=not-a-revision \
-  bash "$script" --target "$WORK/work-invalid" --run 2>&1) || status=$?
-[[ "$status" -eq 2 ]] ||
-  fail "a malformed override exited ${status}, not 2: ${out}"
-grep -Fq 'not a 40 character git revision' <<<"$out" ||
-  fail "a malformed override failed without saying what is wrong: ${out}"
-[[ ! -s "$WORK/git.log" ]] ||
-  fail "a malformed override was fetched anyway: $(<"$WORK/git.log")"
-
-# An override the repository does not serve fails, and names the fetch.
-: >"$WORK/git.log"
-if out=$(env "${base_env[@]}" KIBAOS_LUMEN_REVISION="$GONE" \
-  bash "$script" --target "$WORK/work-gone" --run 2>&1); then
-  fail "an unreachable override was replaced by another tree: ${out}"
-fi
-grep -Fq -- "${GONE}" <<<"$out" ||
-  fail "the failure does not name the revision: ${out}"
-grep -Fq -- "fetch --depth=1 origin ${GONE}" <<<"$out" ||
-  fail "the failure does not name the fetch: ${out}"
-[[ ! -r "$WORK/work-gone/src/.git/mock-head" ]] ||
-  fail "something was checked out after the override failed to arrive"
-
-# A branch that cannot be resolved fails before anything is checked out.
+# A main that cannot be resolved fails before anything is checked out.
 : >"$WORK/git.log"
 if out=$(env "${base_env[@]}" MOCK_GIT_BRANCH_HEAD="$GONE" \
   bash "$script" --target "$WORK/work-unresolved" --run 2>&1); then
-  fail "an unresolvable branch was accepted: ${out}"
+  fail "an unresolvable main was accepted: ${out}"
 fi
-grep -Fq 'Could not resolve Lumen branch: main' <<<"$out" ||
-  fail "the failure does not say the branch could not be resolved: ${out}"
+grep -Fq 'Could not resolve Lumen main' <<<"$out" ||
+  fail "the failure does not say main could not be resolved: ${out}"
 [[ ! -r "$WORK/work-unresolved/src/.git/mock-head" ]] ||
   fail "something was checked out after the branch failed to resolve"
 

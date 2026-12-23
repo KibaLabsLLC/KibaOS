@@ -84,10 +84,10 @@ That last line is the one to read carefully. `M skipped` is not a warning in
 CI, it is part of a green result, and a skipped patch is a patch whose
 behavior is not in the tree.
 
-`KIBAOS_LUMEN_BRANCH` changes the branch to follow (default `main`).
-`KIBAOS_LUMEN_REVISION` builds one exact commit for a single run. A build
-that follows `main` is not reproducible: the branch, and the patches that
-apply to it, can move between two runs.
+The bootstrap always follows Lumen `main`. There is no environment variable to
+name another branch or commit. A build that follows `main` is not
+reproducible: the branch, and the patches that apply to it, can move between
+two runs.
 
 ### 2. The patch worklist
 

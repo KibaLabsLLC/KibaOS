@@ -183,7 +183,8 @@ publishes to `KibaLabsLLC/KibaOS`).
 ## How KibaOS Builds It
 
 - `build-kibaos.sh` bootstraps the Lumen source via
-  `ci/bootstrap-chromium-src.sh` (`KIBAOS_LUMEN_REPOSITORY`, `KIBAOS_LUMEN_BRANCH`),
+  `ci/bootstrap-chromium-src.sh` (`KIBAOS_LUMEN_REPOSITORY`; it always follows
+  Lumen `main`),
   resolves its `DEPS` with `ci/resolve-deps.py`, then builds the
   `chromiumos-ash` Arch package from the result.
 - `patches/SERIES` is applied on top of the Lumen tree. The `0162`–`0172`
