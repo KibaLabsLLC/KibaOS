@@ -24,10 +24,8 @@ Every page name from the flow works, plus the state names (`welcome`,
 `review`, `gate`, `progress`, `done`, `failure`, `stopped`, `planned`), plus
 `all`. Nothing here is imported by the installer; it is a tool that uses it.
 
-The installer picks a wallpaper at random, which is right in front of a person
-and wrong in a render somebody is comparing against another render. Pin one
-with `KIBAOS_WALLPAPER=place-vestrahorn`, or take them out of the picture with
-`KIBAOS_WALLPAPER=none`.
+The installer draws its own ground and uses no photograph behind the pages,
+so every render has the same backdrop.
 
 Two more environment notes, both learned by watching this crash rather than by
 reading anything. `GTK_IM_MODULE=gtk-im-context-simple`, because the ibus

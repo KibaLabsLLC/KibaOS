@@ -40,11 +40,11 @@
     },
     {
       "path": "installer/lib/kibaos_gui/flow.py",
-      "sha256": "280ddfc525dde42d902728475fcd6ca04a75eefe219dfbade3e02410f43a456b"
+      "sha256": "a6efaa82930a247a4cf8ea2f842812998d1035fa318558fdf487c573057d22e6"
     },
     {
       "path": "installer/lib/kibaos_gui/app.py",
-      "sha256": "8e801350ac3bf8452282aefd929fcc5dedb4c8664570d6c1fa77a4b1e6d517c1"
+      "sha256": "e3fc1440822687b073e7dc748e9b969eca95d84974e78805bb5123694740e531"
     },
     {
       "path": "installer/lib/kibaos_gui/a11y.py",

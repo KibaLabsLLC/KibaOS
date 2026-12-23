@@ -412,20 +412,6 @@ WELCOME_TITLE = "Welcome to KibaOS"
 WELCOME_BODY = "Fast. Simple. Ready when you are."
 WELCOME_ASSURANCE = "Nothing is written to any disk until you confirm."
 
-#: What the credit line in the corner offers. Said as an invitation rather
-#: than as an instruction, because nothing depends on anybody taking it up.
-WALLPAPER_HINT = "Show a different photograph"
-#: What the caption itself does now. The picture changes from inside the card
-#: rather than from the caption, so the caption opens and no longer swaps.
-WALLPAPER_CARD_HINT = "Read about this photograph"
-
-#: The card that appears when the caption is pointed at or focused.
-WALLPAPER_CARD_ELSEWHERE = "there"
-WALLPAPER_CARD_HERE = "here"
-#: Said instead of a time when the picture is not of anywhere, so there is no
-#: clock to read. Nothing is invented to fill the space.
-WALLPAPER_CARD_NOWHERE = "Not anywhere in particular."
-
 #: Said when the two secret fields disagree, and said on leaving the second
 #: one rather than on pressing Continue.
 #:

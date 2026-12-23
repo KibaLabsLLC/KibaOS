@@ -769,7 +769,7 @@ def run(window: InstallerWindow) -> None:
     run_done_screen(window)
     run_disk_bars(window)
     run_disk_wear(window)
-    run_wallpaper(window)
+    run_plain_ground(window)
     # Last, because it turns the text scale up and puts it back. Anything
     # measured after it would be measured through that restore.
     run_text_scale(window)
@@ -1074,43 +1074,24 @@ def run_disk_wear(window: InstallerWindow) -> None:
           f"a drive at four percent was called out: {healthy!r}")
 
 
-def run_wallpaper(window: InstallerWindow) -> None:
-    """The photograph, and the two places it is not allowed to be.
+def run_plain_ground(window: InstallerWindow) -> None:
+    """The installer draws its own ground and shows no background photograph.
 
-    High contrast and the black ground are decisions about what the ground is
-    for. A wallpaper is a taste. The rule is that the taste never wins, and it
-    is a rule that is easy to write and easy to leave half applied: the class
-    comes off the window and the caption stays, or the caption goes and the
-    drawing area carries on painting a mountain underneath it.
+    The install asks for a desktop wallpaper, but the installer window itself
+    must not put a photograph behind its pages: no photo layer, no caption,
+    and no grounded class that lets a photograph move the sheet.
     """
-    from kibaos_gui import brand  # noqa: PLC0415 - only needed here
+    check("wallpaper" not in window.widgets,
+          "the window still carries a wallpaper layer")
+    check("caption" not in window.widgets,
+          "the window still carries a photo caption")
+    check(not hasattr(window, "wallpaper"),
+          "the window still picks a wallpaper")
+    check(not window.has_css_class("kibaos-grounded"),
+          "the window is marked as standing on a photograph")
+    check(window.widgets.get("aurora") is not None,
+          "the window has no aurora ground")
 
-    available = brand.wallpapers()
-    if not available:
-        print("installer GUI runtime test: no wallpapers staged, skipping those",
-              file=sys.stderr)
-        return
-
-    window.wallpaper = available[0]
-    window._update_ground()
-    pump()
-
-    caption = window.widgets.get("caption")
-    check(caption is not None, "there is no caption")
-    if caption is None:
-        return
-
-    check(window.wallpaper_shown is not None, "a wallpaper was set and is not shown")
-    check(window.has_css_class("kibaos-grounded"),
-          "the window is showing a photograph and is not marked as grounded, "
-          "so the sheet under every page is transparent")
-    check(caption.get_visible(), "the caption is hidden with a photograph behind it")
-    equal(caption.get_label(), available[0]["title"],
-          "the caption names the wrong picture")
-
-    # Every page stands on exactly one sheet. Not "at least one": two nested
-    # sheets is two opaque grounds with a border between them, which looks
-    # like a rendering fault rather than a design.
     stack = window.stack
     child = stack.get_first_child()
     pages = 0
@@ -1122,60 +1103,6 @@ def run_wallpaper(window: InstallerWindow) -> None:
         pages += 1
         child = child.get_next_sibling()
     check(pages >= 8, f"only {pages} pages were checked for a sheet")
-
-    if len(available) > 1:
-        first = window.wallpaper["file"]
-        window.next_wallpaper()
-        pump()
-        check(window.wallpaper["file"] != first,
-              "asking for a different photograph gave back the same one")
-        equal(caption.get_label(), window.wallpaper["title"],
-              "the caption did not follow the picture")
-
-    # The card over the caption is a card. A photograph asks for its own size,
-    # and the card once opened as wide as the screen because of it.
-    window._show_wallpaper_card()
-    pump()
-    card = window.widgets.get("card")
-    check(card is not None, "there is no wallpaper card")
-    if card is not None:
-        width = card.get_child().measure(Gtk.Orientation.HORIZONTAL, -1)[1]
-        check(width <= 360, f"the wallpaper card asks to be {width} pixels wide")
-        card.popdown()
-        pump()
-
-    # -- the two places it must not appear ---------------------------------
-    #
-    # Driven through the real switch rather than by setting the flag, because
-    # the flag is not the mechanism: `_obey_access` reloads the stylesheet and
-    # the stylesheet reload is what notices.
-    window._obey_access("contrast", "high")
-    pump()
-    check(window.wallpaper_shown is None,
-          "high contrast is on and a photograph is still behind the window")
-    check(not window.has_css_class("kibaos-grounded"),
-          "high contrast is on and the pages are still on a sheet")
-    check(not caption.get_visible(),
-          "high contrast is on and the caption is still offering another photograph")
-    window._obey_access("contrast", "normal")
-    pump()
-    check(window.wallpaper_shown is not None,
-          "the photograph did not come back when high contrast went off")
-
-    # The black scheme. The fourth scheme button sets `oled` and then asks
-    # libadwaita for the dark scheme, and it is the resulting sheet reload
-    # that gets here, so this sets both and reloads.
-    was_dark = window.dark
-    window.oled = True
-    window.dark = True
-    window._load_stylesheet()
-    pump()
-    check(window.wallpaper_shown is None,
-          "the black ground is on and a photograph is lighting every pixel of it")
-    window.oled = False
-    window.dark = was_dark
-    window._load_stylesheet()
-    pump()
 
 
 def main() -> int:
