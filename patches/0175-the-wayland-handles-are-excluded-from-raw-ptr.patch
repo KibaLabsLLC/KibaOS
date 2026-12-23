@@ -117,18 +117,18 @@ index 50a06017..ed773c68 100644
    uint32_t drag_target_actions_ = kDndActionNone;
    uint32_t drag_target_preferred_action_ = kDndActionNone;
 diff --git a/lumen/wayland/lde_wayland_server.cc b/lumen/wayland/lde_wayland_server.cc
-index 3d291d8b..9f83185a 100644
+index 65eeea74..88f42b8b 100644
 --- a/lumen/wayland/lde_wayland_server.cc
 +++ b/lumen/wayland/lde_wayland_server.cc
-@@ -30,6 +30,7 @@
- #include "base/functional/bind.h"
+@@ -31,6 +31,7 @@
+ #include "base/functional/callback_helpers.h"
  #include "base/location.h"
  #include "base/logging.h"
 +#include "base/memory/raw_ptr_exclusion.h"
  #include "base/memory/scoped_refptr.h"
  #include "base/task/sequenced_task_runner.h"
  #include "base/time/time.h"
-@@ -372,7 +373,7 @@ class LdeWaylandServer::Server {
+@@ -373,7 +374,7 @@ class LdeWaylandServer::Server {
                    double px,
                    double py);
  
@@ -137,7 +137,7 @@ index 3d291d8b..9f83185a 100644
    std::string socket_name_;
    // Every output this server publishes and composes. The desktop is the
    // bounding box of their rectangles; outputs never overlap.
-@@ -390,7 +391,7 @@ class LdeWaylandServer::Server {
+@@ -391,7 +392,7 @@ class LdeWaylandServer::Server {
    // window_mutex_; the eventfd wakes the server loop to run the commands.
    std::mutex window_mutex_;
    int window_command_fd_ = -1;
@@ -146,7 +146,7 @@ index 3d291d8b..9f83185a 100644
    std::vector<WindowCommand> pending_window_commands_;
    LdeWaylandServer::WindowListCallback window_list_callback_;
  
-@@ -403,9 +404,9 @@ class LdeWaylandServer::Server {
+@@ -404,9 +405,9 @@ class LdeWaylandServer::Server {
    // The wl_surface a client handed to start_drag as its drag icon. It has the
    // drag-icon role and its committed picture is drawn at the pointer; it is
    // never mapped or composed as a window.
@@ -159,7 +159,7 @@ index 3d291d8b..9f83185a 100644
    bool shutting_down_ = false;
    uint64_t next_map_order_ = 0;
    int next_cascade_step_ = 0;
-@@ -413,8 +414,8 @@ class LdeWaylandServer::Server {
+@@ -414,8 +415,8 @@ class LdeWaylandServer::Server {
    // The full-output background surface of each output (LDE's own desktop when
    // the session is self-hosted), the client that owns them, and the popup that
    // holds the pointer grab.
@@ -170,7 +170,7 @@ index 3d291d8b..9f83185a 100644
    uint32_t popup_grab_id_ = 0;
  
    // The wl_output resources every client bound, so enter/leave events can be
-@@ -434,9 +435,9 @@ class LdeWaylandServer::Server {
+@@ -435,9 +436,9 @@ class LdeWaylandServer::Server {
    gfx::Size grab_start_size_;
    uint32_t last_pointer_press_serial_ = 0;
  
@@ -183,7 +183,7 @@ index 3d291d8b..9f83185a 100644
  
    // Client-set pointer cursor. With |cursor_set_| false the server draws its
    // built-in arrow. With true and |cursor_hidden_| true (set_cursor(NULL) or a
-@@ -445,8 +446,8 @@ class LdeWaylandServer::Server {
+@@ -446,8 +447,8 @@ class LdeWaylandServer::Server {
    // built-in arrow until the cursor surface commits a usable image.
    bool cursor_set_ = false;
    bool cursor_hidden_ = false;
@@ -194,7 +194,7 @@ index 3d291d8b..9f83185a 100644
    int32_t cursor_hotspot_x_ = 0;
    int32_t cursor_hotspot_y_ = 0;
    int32_t cursor_scale_ = 1;
-@@ -460,8 +461,8 @@ class LdeWaylandServer::Server {
+@@ -461,8 +462,8 @@ class LdeWaylandServer::Server {
    // the frame event even after the last up cleared the focus (or when a report
    // lifts all contacts on one client and starts on another). A client without
    // a bound wl_touch resource gets a left pointer click instead.
@@ -205,7 +205,7 @@ index 3d291d8b..9f83185a 100644
    std::set<int32_t> touch_ids_;
    bool touch_pointer_emulation_ = false;
    int32_t touch_pointer_contact_ = -1;
-@@ -472,11 +473,11 @@ class LdeWaylandServer::Server {
+@@ -473,11 +474,11 @@ class LdeWaylandServer::Server {
    std::map<int32_t, int> touch_contact_devices_;
  
    std::string keymap_text_;
@@ -220,7 +220,7 @@ index 3d291d8b..9f83185a 100644
    std::set<uint32_t> pressed_keys_;
    // Keys the compositor took as shortcuts: their release is consumed too, so
    // the client never sees a release without a press.
-@@ -490,14 +491,14 @@ using Server = LdeWaylandServer::Server;
+@@ -491,14 +492,14 @@ using Server = LdeWaylandServer::Server;
  // One output of the server: its desktop rectangle, mode details and the
  // wl_output global published for it. Owned by Server::outputs_.
  struct LdeOutput {
@@ -237,7 +237,7 @@ index 3d291d8b..9f83185a 100644
    // True when this output needs a new frame composed and presented.
    bool dirty = true;
  };
-@@ -505,26 +506,26 @@ struct LdeOutput {
+@@ -506,26 +507,26 @@ struct LdeOutput {
  // One client's binding of a wl_output global. Owned by
  // Server::output_bindings_ until the client destroys the resource.
  struct OutputBinding {
@@ -276,7 +276,7 @@ index 3d291d8b..9f83185a 100644
  
    // A picture attached since the last commit, copied at attach time so no
    // buffer resource is kept alive between requests.
-@@ -603,7 +604,7 @@ struct Surface {
+@@ -604,7 +605,7 @@ struct Surface {
    // compositor draws decorations for this toplevel (in DRM mode, unless the
    // client asked for client-side decorations); |xdg_decoration| is the
    // client's zxdg_toplevel_decoration_v1 object, when it made one.
@@ -285,7 +285,7 @@ index 3d291d8b..9f83185a 100644
    bool server_side_decorated = false;
    // The initial xdg_toplevel configure is sent after the client's first
    // xdg_surface commit, as xdg-shell requires.
-@@ -615,7 +616,7 @@ struct Surface {
+@@ -616,7 +617,7 @@ struct Surface {
    // Output resources this surface was told it entered, for leave events.
    struct EnteredOutput {
      uint32_t output_index = 0;
@@ -294,7 +294,7 @@ index 3d291d8b..9f83185a 100644
    };
    std::vector<EnteredOutput> entered_outputs;
    uint64_t map_order = 0;
-@@ -624,32 +625,32 @@ struct Surface {
+@@ -625,32 +626,32 @@ struct Surface {
  // The xdg_surface object. It only remembers the surface id, so it stays valid
  // when the client destroys the wl_surface first.
  struct XdgSurface {
@@ -335,7 +335,7 @@ index 3d291d8b..9f83185a 100644
    int32_t x = 0;
    int32_t y = 0;
    bool sync = true;
-@@ -658,10 +659,10 @@ struct Subsurface {
+@@ -659,10 +660,10 @@ struct Subsurface {
  // An xdg_popup: a menu, tooltip or other transient surface placed relative to
  // its parent surface's window.
  struct XdgPopup {
