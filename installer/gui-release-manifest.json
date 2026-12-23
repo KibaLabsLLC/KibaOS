@@ -44,7 +44,7 @@
     },
     {
       "path": "installer/lib/kibaos_gui/app.py",
-      "sha256": "e3fc1440822687b073e7dc748e9b969eca95d84974e78805bb5123694740e531"
+      "sha256": "53c196932e68d14c12d45a51ce58c1230d8190189e591439c62a9890f639148d"
     },
     {
       "path": "installer/lib/kibaos_gui/a11y.py",
@@ -80,23 +80,23 @@
     },
     {
       "path": "installer/lib/kibaos_gui/theme-dark-hc.css",
-      "sha256": "5b31a5c0cff8224022bb13737f769dd45ab1d47098ae196f032494982d6f6675"
+      "sha256": "8a106787ed305ec6062819da3a80f0a67944dc8ce7407e3b39b126bfe829d961"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-dark.css",
-      "sha256": "0f5f0422aefa98f4871d14dfb4eba3fb4362a2c6e379e9ac39bfafef8a98aa1b"
+      "sha256": "32643a998f3df9c442f4cdaad3d053f19abe8106ddd79bdbeff167d899a44a98"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-hc.css",
-      "sha256": "11a6b2704b7d29d3cb27c5d894b379e83fbe36c75545bebeee30f779b049f04a"
+      "sha256": "678047afdb903286e251d21b5cec3065d2c53242fc03d863704ba0f440d3cab1"
     },
     {
       "path": "installer/lib/kibaos_gui/theme-oled.css",
-      "sha256": "d69bd153ce56e6c2a403256924776a767e259790a457ab9f37a9c6358b852143"
+      "sha256": "e32aa6a78390022a09e6d08259adfb66b98c0b96f174b69b6ba7956e597f6be8"
     },
     {
       "path": "installer/lib/kibaos_gui/theme.css",
-      "sha256": "0fda35d651848a0861103eeea9e6fa1d0e4bafe86d1ef40e758cf32a0a3775c4"
+      "sha256": "0d04241c62d315cc6d2753a385de53d0f167fd4ac4068032c954d87020649da9"
     },
     {
       "path": "installer/lib/kibaos-account.sh",

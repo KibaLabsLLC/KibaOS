@@ -50,9 +50,9 @@ WINDOW_TITLE = "KibaOS Installer"
 #: account of what happened; this is a view of it and keeps no tally.
 PROGRESS_INTERVAL_MS = 400
 
-#: Aurora frame interval. Slow on purpose: this is atmosphere behind text
+#: Motion frame interval. Slow on purpose: this is a highlight behind text
 #: someone is reading, not an animation anyone should watch.
-AURORA_INTERVAL_MS = 90
+MOTION_INTERVAL_MS = 90
 
 #: The welcome panel's artwork. Optional: when the tree does not carry the
 #: file the welcome screen draws the brand's own navy ground and mark instead
@@ -323,58 +323,6 @@ def reveal(widget: Gtk.Widget) -> None:
 # --------------------------------------------------------------------------
 # Brand chrome
 # --------------------------------------------------------------------------
-
-
-class Aurora(Gtk.DrawingArea):
-    """The backdrop. The mark's ring, opened out to fill the window."""
-
-    #: How long a bloom lasts, in frames of the aurora's own clock. The clock
-    #: runs at about eleven a second, so this is a little under four seconds:
-    #: long enough to be sure it was on purpose, short enough that somebody
-    #: who set it off by accident is not stuck watching it.
-    BLOOM_FRAMES = 42
-
-    def __init__(self, window: "InstallerWindow") -> None:
-        super().__init__()
-        self.window = window
-        self.phase = 0.0
-        #: Frames of bloom left to draw. Zero almost always.
-        self.bloom = 0
-        self.set_draw_func(self._draw)
-        self.set_can_target(False)
-        # Decoration. It says nothing the words do not, and a reader working
-        # through a page does not want a canvas announced to it.
-        A.decorative(self)
-
-    def start_bloom(self) -> None:
-        """Turn the light up, once, and let it come back down on its own."""
-        self.bloom = self.BLOOM_FRAMES
-
-    def _draw(self, _area, cr, width: int, height: int) -> None:
-        # Black exists so an OLED panel can leave its pixels unlit, and a
-        # painted gradient lights every one of them. The window under this
-        # layer is already the scheme's own surface, so there is nothing to
-        # draw once the light is gone.
-        if self.window.oled and self.window.dark:
-            return
-        strength = 1.0
-        if self.bloom:
-            # In and out on a curve rather than on and off, so it reads as
-            # light rising rather than as a value having been changed.
-            through = 1.0 - abs(self.bloom / self.BLOOM_FRAMES * 2 - 1)
-            strength *= 1.0 + 0.5 * through * through
-        brand.draw_aurora(
-            cr, width, height, self.window.dark, self.phase,
-            ground=True, strength=strength)
-
-    def advance(self) -> bool:
-        # Faster while it blooms, because a wave that brightens without
-        # speeding up looks like a brightness control rather than weather.
-        self.phase += 0.036 if self.bloom else 0.012
-        if self.bloom:
-            self.bloom -= 1
-        self.queue_draw()
-        return GLib.SOURCE_CONTINUE
 
 
 class Swoop(Gtk.DrawingArea):
@@ -759,7 +707,6 @@ class InstallerWindow(Adw.ApplicationWindow):
         self._frame_last = 0
         self._picker_handler = 0
         self._status_source = 0
-        self._aurora_source = 0
         #: The mark animation plays once. Coming back to the welcome screen
         #: and leaving it again is not a new arrival.
         self._swooped = False
@@ -910,15 +857,10 @@ class InstallerWindow(Adw.ApplicationWindow):
 
         backdrop = Gtk.Overlay()
         self.toast_overlay.set_child(backdrop)
-        # Two layers, bottom first: the brand's own ground and light, then
-        # the interface.
-        aurora = Aurora(self)
-        self.widgets["aurora"] = aurora
-        backdrop.set_child(aurora)
-
+        # No drawn backdrop: the interface sits on the window's own ground.
         frame = column(0)
         self.widgets["frame"] = frame
-        backdrop.add_overlay(frame)
+        backdrop.set_child(frame)
 
         swoop = Swoop(self)
         self.widgets["swoop"] = swoop
@@ -1581,32 +1523,31 @@ class InstallerWindow(Adw.ApplicationWindow):
         if swoop is not None:
             swoop.set_visible(False)
 
-    def start_aurora(self) -> None:
-        if self._aurora_source or not self.animate:
+    def start_motion(self) -> None:
+        if self._motion_source or not self.animate:
             return
-        self._aurora_source = GLib.timeout_add(AURORA_INTERVAL_MS, self._tick)
+        self._motion_source = GLib.timeout_add(MOTION_INTERVAL_MS, self._tick)
 
     def _tick(self) -> bool:
         """One clock for everything that drifts.
 
-        The aurora and the ribbon's highlight both move slowly and forever, and
-        giving each its own timer would mean two wakeups a frame on a machine
-        that is busy installing an operating system.
+        The ribbon's highlight moves slowly and forever, and giving it its own
+        timer would be a second wakeup a frame on a machine that is busy
+        installing an operating system.
         """
-        self.widgets["aurora"].advance()
         ribbon = self.widgets.get("progress.bar")
         if ribbon is not None and ribbon.get_mapped():
-            ribbon.phase += PROGRESS_SHEEN_PER_SECOND * AURORA_INTERVAL_MS / 1000
+            ribbon.phase += PROGRESS_SHEEN_PER_SECOND * MOTION_INTERVAL_MS / 1000
             ribbon.queue_draw()
         ring = self.widgets.get("progress.ring")
         if ring is not None and ring.get_mapped():
             ring.advance()
         return GLib.SOURCE_CONTINUE
 
-    def stop_aurora(self) -> None:
-        if self._aurora_source:
-            GLib.source_remove(self._aurora_source)
-            self._aurora_source = 0
+    def stop_motion(self) -> None:
+        if self._motion_source:
+            GLib.source_remove(self._motion_source)
+            self._motion_source = 0
 
     # -- pages -------------------------------------------------------------
 
@@ -4046,13 +3987,6 @@ class InstallerWindow(Adw.ApplicationWindow):
             self._konami += 1
             if self._konami >= len(self.KONAMI):
                 self._konami = 0
-                aurora = self.widgets.get("aurora")
-                # Reduce motion turns it off, the same as everything else here
-                # that moves. An easter egg is not a reason to break the one
-                # setting somebody chose for a medical reason.
-                if aurora is not None and self.animate:
-                    aurora.start_bloom()
-                    self.start_aurora()
                 return True
         elif name is not None and name == self.KONAMI[0]:
             # A wrong key restarts at one rather than at nothing, or the
@@ -4224,15 +4158,20 @@ class InstallerWindow(Adw.ApplicationWindow):
             self.forward_button.add_css_class("suggested-action")
             self.forward_button.set_sensitive(not self.forward_blocked)
 
-        # The aurora runs on the pages that are about the product and stops on
-        # the ones that are about a decision. Atmosphere behind a disk list is
-        # atmosphere in the way.
+        # The welcome screen is plain white, the ground the mascot artwork
+        # was made for, so the artwork renders without a box around it.
+        if state == F.WELCOME:
+            self.add_css_class("kibaos-white")
+        else:
+            self.remove_css_class("kibaos-white")
+        # The motion clock runs on the pages that are about the product and
+        # stops on the ones that are about a decision.
         if state in (F.WELCOME, F.DONE, F.STOPPED, F.CANCELLED, F.PLANNED) or (
                 state == "pages"
                 and self.flow.current_page in ("readiness", "network")):
-            self.start_aurora()
+            self.start_motion()
         else:
-            self.stop_aurora()
+            self.stop_motion()
         GLib.idle_add(self._focus_first)
 
     def _refresh_page(self, page: F.Page) -> None:

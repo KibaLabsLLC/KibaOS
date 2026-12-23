@@ -1299,6 +1299,19 @@ window.kibaos {
   background: @m3_surface;
 }
 
+/* The welcome screen is plain white, the ground the mascot artwork was made
+   for, so the artwork blends into the page instead of sitting in a box. The
+   ink is fixed to the light scheme so the page reads the same in every
+   scheme. */
+window.kibaos.kibaos-white {
+  background: #ffffff;
+  color: #191c20;
+}
+
+.kibaos-white .dim-label {
+  color: #414753;
+}
+
 /* Regular-weight headings. The Material scale is set in 700, which reads as
    a poster at installer sizes; Flex sets its headings in the same face at
    the same size and one weight down, and that is most of the difference. */

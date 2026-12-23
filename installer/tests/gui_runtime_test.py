@@ -627,60 +627,22 @@ def run(window: InstallerWindow) -> None:
               "the word did something on a page that is not the welcome page")
     window.flow.state = F.PROGRESS
 
-    # -- the other sequence ------------------------------------------------
+    # -- the white welcome ground -------------------------------------------
     #
-    # Ten keypresses on the welcome page, none of which does anything there,
-    # which is why that is the page it lives on. It turns the light up for
-    # about four seconds and changes nothing else.
-    aurora = window.widgets["aurora"]
-
-    def konami(window, keys):
-        named = {"up": Gdk.KEY_Up, "down": Gdk.KEY_Down, "left": Gdk.KEY_Left,
-                 "right": Gdk.KEY_Right}
-        for key in keys:
-            window._on_secret_key(None, named.get(key) or ord(key), 0, 0)
-
+    # No page draws a background of its own. The welcome screen is plain
+    # white, the ground the mascot artwork was cut for, so the artwork blends
+    # into the page and renders properly.
     window.flow.state = F.WELCOME
-    window._konami = 0
-    aurora.bloom = 0
-    # Motion is GTK's preference rather than the window's, which is the point
-    # of it: the window reads the accessibility setting instead of keeping an
-    # opinion of its own. So the setting is what a test moves.
-    settings = Gtk.Settings.get_default()
-    settings.set_property("gtk-enable-animations", True)
-    konami(window, window.KONAMI)
-    check(aurora.bloom > 0, "the sequence on the welcome page did nothing")
-
-    # Twice in a row, because a counter that resets to nothing rather than to
-    # one cannot see the same sequence entered again.
-    aurora.bloom = 0
-    konami(window, window.KONAMI)
-    check(aurora.bloom > 0, "the sequence worked once and not twice")
-
-    # A wrong key in the middle is a wrong sequence, and the light stays put.
-    aurora.bloom = 0
-    window._konami = 0
-    konami(window, ("up", "up", "down", "left", "right", "left", "right",
-                    "b", "a"))
-    check(aurora.bloom == 0, "a sequence with a wrong key in it still fired")
-
-    # And it comes back down on its own rather than staying up.
-    aurora.bloom = 0
-    konami(window, window.KONAMI)
-    for _ in range(Aurora_frames := aurora.BLOOM_FRAMES + 2):
-        aurora.advance()
-    check(aurora.bloom == 0,
-          f"the light was still up {Aurora_frames} frames later")
-
-    # Reduce motion turns it off, the same as everything else that moves.
-    aurora.bloom = 0
-    window._konami = 0
-    settings.set_property("gtk-enable-animations", False)
-    check(not window.animate, "turning animations off did not reach the window")
-    konami(window, window.KONAMI)
-    check(aurora.bloom == 0, "the sequence fired with motion turned off")
-    settings.set_property("gtk-enable-animations", True)
+    window.refresh()
+    pump(1)
+    window.add_css_class("kibaos-white")
+    check(window.has_css_class("kibaos-white"),
+          "the welcome screen is not marked as the white ground")
     window.flow.state = F.PROGRESS
+    window.refresh()
+    pump(1)
+    check(not window.has_css_class("kibaos-white"),
+          "a page after the welcome screen kept the white ground")
 
     # -- appearance, behind one menu ---------------------------------------
     #
@@ -1089,8 +1051,8 @@ def run_plain_ground(window: InstallerWindow) -> None:
           "the window still picks a wallpaper")
     check(not window.has_css_class("kibaos-grounded"),
           "the window is marked as standing on a photograph")
-    check(window.widgets.get("aurora") is not None,
-          "the window has no aurora ground")
+    check("aurora" not in window.widgets,
+          "the window still draws a background")
 
     stack = window.stack
     child = stack.get_first_child()
