@@ -307,9 +307,10 @@ verify_repository_dir() {
 }
 
 cmd_publish_repo() {
-  local local_repo version=
+  local local_repo version= verify_with_pin=
   need gh; need gpg; need curl
   if [[ ${1:-} == --repo ]]; then
+    verify_with_pin=1
     # A signed repository a build produced: promote it without the staged
     # release (and the published ISO release) the manual path waits for.
     local_repo=${2:?--repo needs a repository directory}
@@ -396,7 +397,11 @@ cmd_publish_repo() {
   fetch_url "https://github.com/${GH_REPO}/releases/download/${REPO_TAG}/${REPO_NAME}.db.sig" \
     "$check/${REPO_NAME}.db.sig"
   cmp -s "$check/${REPO_NAME}.db" "$local_repo/${REPO_NAME}.db" || die 'the hosted database is not the staged one'
-  verify_signature "$check/${REPO_NAME}.db.sig" "$check/${REPO_NAME}.db" "$fingerprint"
+  if [[ -n $verify_with_pin ]]; then
+    verify_public "$check/${REPO_NAME}.db.sig" "$check/${REPO_NAME}.db"
+  else
+    verify_signature "$check/${REPO_NAME}.db.sig" "$check/${REPO_NAME}.db" "$fingerprint"
+  fi
   rm -rf -- "$hosted" "$check"
   if [[ -n $version ]]; then
     say "the hosted repository serves the ${version} database, signed by the release key"
