@@ -1325,7 +1325,6 @@ PROFILEDEF
     # initramfs pieces ...
     cat >"$arch_pkgs" <<'MINIMALPKGS'
 base
-linux
 linux-firmware
 amd-ucode
 intel-ucode
@@ -1395,11 +1394,6 @@ HOOKS=(base udev kms plymouth keyboard keymap modconf memdisk archiso block file
 COMPRESSION="gzip"
 INITRAMFS
 
-    cat >"${ISO_AIROOTFS}/etc/mkinitcpio.conf.d/installed.conf" <<'INSTALLED_HOOKS'
-HOOKS=(base udev plymouth autodetect modconf kms keyboard keymap block filesystems fsck)
-COMPRESSION="gzip"
-INSTALLED_HOOKS
-
     cat >"${ISO_AIROOTFS}/etc/mkinitcpio.d/linux.preset" <<'PRESET'
 PRESETS=('archiso')
 ALL_kver='/boot/vmlinuz-linux'
@@ -1420,12 +1414,12 @@ terminal_output gfxterm
 search --no-floppy --set=root --label %ARCHISO_LABEL%
 
 menuentry "KibaOS" --class kibaos {
-    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% cow_spacesize=4G quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 plymouth.use-simpledrm=1
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% cow_spacesize=4G quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 plymouth.use-simpledrm=1 selinux=0 drm.panic_screen=qr_code
     initrd /%INSTALL_DIR%/boot/intel-ucode.img /%INSTALL_DIR%/boot/amd-ucode.img /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
 }
 
 menuentry "KibaOS (safe mode)" --class kibaos {
-    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% cow_spacesize=4G systemd.unit=multi-user.target systemd.log_level=info
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% cow_spacesize=4G systemd.unit=multi-user.target systemd.log_level=info selinux=0 drm.panic_screen=qr_code
     initrd /%INSTALL_DIR%/boot/intel-ucode.img /%INSTALL_DIR%/boot/amd-ucode.img /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
 }
 

@@ -46,6 +46,15 @@ SOURCE_PACKAGES=(
   kibaosfs
   kibaos
   kibaos-full
+  kibaos-kernel
+  libsepol
+  libselinux
+  libsemanage
+  policycoreutils
+  checkpolicy
+  semodule-utils
+  selinux-refpolicy-arch
+  kibaos-selinux
 )
 
 die() {

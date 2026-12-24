@@ -1,6 +1,6 @@
 capacity_error	installer staging capacity is too small for the pinned package set. Set KIBAOS_INSTALL_WORK_DIR to a disk with more free space.
 installer_error	--apps must be none or a list of helium, vscode, waydroid and devtools
-installer_error	--auto-snapshots must be yes or no
+installer_error	--auto-snapshots must be auto, yes or no
 installer_error	--braille must be yes or no
 installer_error	--contrast must be normal or high
 installer_error	--cursor-size must be 24, 32 or 48
@@ -63,7 +63,11 @@ installer_error	post-install verification failed: fstab is empty
 installer_error	post-install verification failed: installed root account is not locked
 installer_error	post-install verification failed: placeholder repository URL remains
 installer_error	post-install verification failed: required services are not enabled
+installer_error	post-install verification failed: systemd boot assessment is missing
+installer_error	post-install verification failed: systemd-bsod is missing from the initramfs
+installer_error	post-install verification failed: systemd-bsod is missing from the installed system
 installer_error	post-install verification failed: the rollback boot entry is missing
+installer_error	post-install verification failed: the second A/B root snapshot is missing
 installer_error	post-install verification failed: the swap file is missing
 installer_error	post-install verification failed: the swap file is not in fstab
 installer_error	post-install verification failed: the systemd-boot entry is missing

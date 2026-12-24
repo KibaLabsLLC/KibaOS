@@ -6,7 +6,7 @@
 # package files, not from here.
 
 base
-linux
+kibaos-kernel
 linux-firmware
 
 # The Wi-Fi in the 2011 MacBook Air, which is the machine this image has to
@@ -73,6 +73,7 @@ sbsigntools
 
 # The network, which the installer needs to fetch anything.
 networkmanager
+nftables
 iwd
 wireless-regdb
 curl

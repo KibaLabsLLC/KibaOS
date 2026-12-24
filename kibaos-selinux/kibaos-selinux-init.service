@@ -1,0 +1,15 @@
+[Unit]
+Description=Load KibaOS SELinux policy, relabel files and enforce policy
+DefaultDependencies=no
+After=initrd.target local-fs.target
+Wants=local-fs.target
+Before=basic.target
+ConditionPathExists=/sys/fs/selinux
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kibaos-selinux-init
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

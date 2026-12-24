@@ -154,18 +154,10 @@ esac
 # Whether the medium carries the desktop as well as the installer.
 #
 # The desktop is the one an install puts on a disk, running from the medium, so
-# trying KibaOS does not mean installing it first. It is on for an installer
-# medium and off for the product image that ships today, and
-# KIBAOS_LIVE_DESKTOP decides either way, so a build without the room for it
-# gets exactly the image it got before.
-LIVE_DESKTOP=${KIBAOS_LIVE_DESKTOP:-}
-if [[ -z $LIVE_DESKTOP ]]; then
-  if [[ $IMAGE_MODE == installer ]]; then
-    LIVE_DESKTOP=1
-  else
-    LIVE_DESKTOP=0
-  fi
-fi
+# trying KibaOS does not mean installing it first. It is on by default for both
+# image modes; KIBAOS_LIVE_DESKTOP=0 builds a text-only medium when space or a
+# minimal image is needed.
+LIVE_DESKTOP=${KIBAOS_LIVE_DESKTOP:-1}
 [[ $LIVE_DESKTOP == 0 || $LIVE_DESKTOP == 1 ]] || {
   echo 'build-iso: KIBAOS_LIVE_DESKTOP must be 0 or 1' >&2
   exit 2
@@ -257,12 +249,10 @@ fi
 # from this directory at build time, and pacman reads the index, not the files
 # beside it. The package files and the lock are checked further down, so a
 # missing index is named here where it is still a repository problem.
-if (( LIVE_DESKTOP )); then
-  if ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db" >/dev/null &&
-    ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db.tar.*" >/dev/null; then
-    echo "build-iso: $KIBAOS_REPO_DIR has no $REPO_NAME database, so the live desktop cannot be installed from it; ci/build-release-candidate.sh writes the database with the repository" >&2
-    exit 1
-  fi
+if ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db" >/dev/null &&
+  ! compgen -G "${KIBAOS_REPO_DIR%/}/$REPO_NAME.db.tar.*" >/dev/null; then
+  echo "build-iso: $KIBAOS_REPO_DIR has no $REPO_NAME database, so the image package list cannot be installed from it; ci/build-release-candidate.sh writes the database with the repository" >&2
+  exit 1
 fi
 
 rm -rf -- "$STAGE" "$BUILD_WORK"
@@ -278,10 +268,9 @@ cp -a "$ROOT/archiso/." "$STAGE/"
 # is held - a first entry called "KibaOS" on this medium is how somebody ends
 # up using it as a live desktop and losing the work when the USB is removed.
 #
-# The default entry itself is not rewritten: loader.conf already names the
-# graphical installer, and the mode test asserts that, so a live profile that
-# started booting something else first fails the test loudly instead of the
-# installer image quietly following it.
+# The product profile names the live desktop. Installer mode and text-only
+# builds explicitly select the graphical installer below, so the two media do
+# not silently share a default entry.
 #
 # These are written in the staged copy rather than in the profile in the tree,
 # which is what keeps `live` the image that ships today: a build that does not
@@ -307,6 +296,12 @@ if [[ $IMAGE_MODE == installer ]]; then
     echo 'build-iso: could not name the installer medium' >&2
     exit 1
   }
+fi
+if [[ $IMAGE_MODE == installer ]] || (( ! LIVE_DESKTOP )); then
+  sed -i \
+    -e 's/^default .*/default 01-kibaos-gui.conf/' \
+    -e 's/^timeout .*/timeout 10/' \
+    "$STAGE/efiboot/loader/loader.conf"
 fi
 # mkarchiso names the file it writes <iso_name>-<iso_version>-<arch>.iso, from
 # the profile it is given, so the name is read out of the staged profile rather
@@ -540,14 +535,20 @@ helium-browser-bin
 # pipewire-jack directly makes the provider choice unambiguous and silent.
 pipewire-jack
 LIVEDESKTOP
-  # Two servers for one repository. Whether pacman resolves a file:// URL on
-  # the build host or inside the root it is installing into is the one thing
-  # about this that only a real build answers, and a repository that names both
-  # needs no rebuild to find out: the second is where the staged directory sits
-  # in the image, and it is only reached when the first does not resolve.
-  printf '\n[kibaos-core]\nSigLevel = Never\nServer = file://%s\nServer = file:///opt/kibaos/repo\n' \
-    "$STAGE/airootfs/opt/kibaos/repo" >>"$STAGE/pacman.conf"
 fi
+
+cat >>"$STAGE/packages.x86_64" <<'HARDENINGPACKAGES'
+libsepol
+libselinux
+libsemanage
+policycoreutils
+checkpolicy
+semodule-utils
+selinux-refpolicy-arch
+kibaos-selinux
+HARDENINGPACKAGES
+printf '\n[kibaos-core]\nSigLevel = Never\nServer = file://%s\nServer = file:///opt/kibaos/repo\n' \
+  "$STAGE/airootfs/opt/kibaos/repo" >>"$STAGE/pacman.conf"
 
 if [[ $ALLOW_UNSIGNED == 1 ]]; then
   # Keep the exception visible in the image instead of inheriting a silent
@@ -686,7 +687,7 @@ check_snapshot_packages() {
   done
   if (( ${#missing[@]} )); then
     echo "build-iso: the Arch snapshot $KIBAOS_ARCH_SNAPSHOT does not carry: ${missing[*]}" >&2
-    echo "build-iso: remove those names from installer/archiso/packages.x86_64, or move pins/arch.snapshot to a date that publishes them" >&2
+    echo "build-iso: remove those names from the profile or hardening package list, or move pins/arch.snapshot to a date that publishes them" >&2
   else
     echo 'build-iso: the pinned snapshot could not resolve the package list' >&2
   fi

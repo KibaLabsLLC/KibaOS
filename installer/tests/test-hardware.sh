@@ -69,8 +69,8 @@ done
 has "$(detect laptop1)" 'summary=Microsoft Surface Laptop' || fail 'the Surface Laptop is not recognised'
 
 out=$(detect macbook)
-has "$out" 'packages=broadcom-wl-dkms linux-headers' ||
-  fail "MacBook with a BCM4360: the driver, or the headers it is built against, is missing: $out"
+has "$out" 'packages=broadcom-wl-dkms' ||
+  fail "MacBook with a BCM4360: the driver built for the KibaOS kernel is missing: $out"
 
 # A 2011 Air: nothing to install, because the open driver and its firmware are
 # already on every install, and fan control, which is the one thing an Intel Mac
@@ -121,7 +121,7 @@ grep -q '^note=.*speakers and microphone.*chrultrabook' <<<"$out" ||
   fail "Chromebook: nobody is told the sound may need a per-model fix: $out"
 
 out=$(detect dell)
-has "$out" 'packages=broadcom-wl-dkms linux-headers' || fail "a PC with a BCM4352 needs the driver too: $out"
+has "$out" 'packages=broadcom-wl-dkms' || fail "a PC with a BCM4352 needs the driver too: $out"
 
 out=$(detect plain)
 has "$out" 'packages=' || fail "a plain laptop got extras: $out"

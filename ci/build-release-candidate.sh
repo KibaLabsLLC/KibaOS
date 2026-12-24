@@ -115,6 +115,15 @@ rsync -a --delete --exclude pkg --exclude src --exclude __pycache__ \
   "${REPO_ROOT}/kibaos" \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaosfs" \
+  "${REPO_ROOT}/kibaos-kernel" \
+  "${REPO_ROOT}/libsepol" \
+  "${REPO_ROOT}/libselinux" \
+  "${REPO_ROOT}/libsemanage" \
+  "${REPO_ROOT}/policycoreutils" \
+  "${REPO_ROOT}/checkpolicy" \
+  "${REPO_ROOT}/semodule-utils" \
+  "${REPO_ROOT}/selinux-refpolicy-arch" \
+  "${REPO_ROOT}/kibaos-selinux" \
   "${REPO_ROOT}/chromiumos-ash" \
   "${REPO_ROOT}/ci" \
   "${REPO_ROOT}/installer" \
@@ -123,6 +132,10 @@ install -m 644 "${chrome_package}" "${arch_input}/"
 install -m 644 "${kibaosfs_package}" "${arch_input}/"
 chown -R "${arch_build_uid}:${arch_build_gid}" \
   "${arch_source}" "${arch_input}" "${arch_output}"
+
+"${SCRIPT_DIR}/run-in-arch-root.sh" /usr/bin/bash -lc \
+  'cd /build/kibaos && KIBAOS_BUILD_USER=aurabuild ci/build-hardening-packages.sh'
+
 rm -rf "${arch_output}/kibaos" "${arch_output}/kibaos.previous"
 
 # Strip anything signing-related from the environment that reaches the package

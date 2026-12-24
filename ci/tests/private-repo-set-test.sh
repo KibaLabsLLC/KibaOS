@@ -70,9 +70,8 @@ else
   problem "ci/build-private-repo.sh --print-packages failed: $(cat "$temporary/err")"
 fi
 
-# 2. What the release path builds, plus what it copies in already built. It
-#    names its own package list and the two prebuilt packages, and the union
-#    is what it hands to the ISO.
+# 2. What the release path builds, plus what it copies in already built. The
+#    union of its build list and prebuilt list is what it hands to the ISO.
 release="$ROOT/ci/build-release-repo.sh"
 [[ -r $release ]] || problem 'ci/build-release-repo.sh is missing'
 if [[ -r $release ]]; then
@@ -81,11 +80,10 @@ if [[ -r $release ]]; then
   [[ -s $temporary/release ]] ||
     problem 'ci/build-release-repo.sh no longer sets KIBAOS_PACKAGES in one line this test can read'
 
-  # The prebuilt names are the ones it copies into the staging directory.
-  while IFS= read -r name; do
-    printf '%s\n' "${name}" >>"$temporary/release"
-  done < <(sed -n 's/.*cp -a "${\(CHROMIUMOS_ASH_PACKAGE\|KIBAOSFS_PACKAGE\)}".*/\1/p' "$release" |
-    sed -e 's/CHROMIUMOS_ASH_PACKAGE/chromiumos-ash/' -e 's/KIBAOSFS_PACKAGE/kibaosfs/')
+  sed -n 's/^export KIBAOS_PREBUILT_PACKAGES="\(.*\)"$/\1/p' "$release" |
+    tr ' ' '\n' | sed '/^$/d' >>"$temporary/release"
+  [[ -s $temporary/release ]] ||
+    problem 'ci/build-release-repo.sh no longer sets KIBAOS_PREBUILT_PACKAGES in one line this test can read'
 
   sort -u "$temporary/release" -o "$temporary/release"
   compare_sets "$temporary/expected" "$temporary/release" \
@@ -103,6 +101,8 @@ fi
 # 3. The builder verifies what it produced, rather than trusting the list it
 #    started from: the 17-of-18 repository has to be refused by it, not only
 #    by the ISO.
+grep -Fq 'BUILD_PACKAGES' "$ROOT/ci/build-private-repo.sh" ||
+  problem 'ci/build-private-repo.sh does not include prebuilt packages in its build loop'
 grep -Fq 'verify_repo_set' "$ROOT/ci/build-private-repo.sh" ||
   problem 'ci/build-private-repo.sh does not verify the repository against installer/expected-packages.txt'
 grep -Fq 'installer/expected-packages.txt' "$ROOT/ci/build-private-repo.sh" ||

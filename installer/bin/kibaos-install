@@ -139,7 +139,7 @@ FEATURE_PROFILE=auto
 WALLPAPER=auto
 DISPLAY_SCALE=auto
 APPS=none
-AUTO_SNAPSHOTS=no
+AUTO_SNAPSHOTS=${KIBAOS_AUTO_SNAPSHOTS:-auto}
 #: The consent record the installer's privacy page produced, when it asked.
 #: Empty means nobody was asked, which the telemetry module reads as no
 #: consent. It is deliberately not a default answer: an unattended install
@@ -160,7 +160,7 @@ BASE_PACKAGES=(
   # Every install has Flatpak, so an app that is not in the KibaOS repository
   # is still one command away. Flatpak with no remote is a program with
   # nothing to install, which is why Flathub is added on every install too.
-  flatpak
+  flatpak nftables
 )
 
 ROOT_PART=
@@ -312,8 +312,16 @@ scrub_live_identity() {
 
   # The stock hook set the base package ships. The LUKS and hibernation
   # branches further down rewrite this line exactly as they do on a fresh install.
-  sed -i -E 's|^HOOKS=.*|HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)|' \
+  sed -i -E 's|^HOOKS=.*|HOOKS=(base systemd autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)|' \
     "$MOUNTPOINT/etc/mkinitcpio.conf"
+  install -d -m 0755 "$MOUNTPOINT/etc/mkinitcpio.d"
+  printf '%s\n' \
+    "PRESETS=('default')" \
+    'default_image="/boot/initramfs-linux.img"' \
+    'default_options=""' \
+    'default_kver="/boot/vmlinuz-linux"' \
+    >"$MOUNTPOINT/etc/mkinitcpio.d/linux.preset"
+  chmod 0644 "$MOUNTPOINT/etc/mkinitcpio.d/linux.preset"
 
   # The private keys of the live image are not copied, so the keyring is built
   # fresh in the target. The KibaOS repository key is added by the steps below.
@@ -357,8 +365,8 @@ Storage and identity:
   --hardware-support MODE      auto (default): drivers this machine needs, such as
                                broadcom-wl-dkms, and a virtual machine's guest
                                tools; off: stock packages only
-  --auto-snapshots yes|no      Btrfs only: a recovery snapshot before every
-                               package change (default no)
+  --auto-snapshots auto|yes|no Btrfs A/B snapshot before every
+                               package change (default auto)
 
 The desktop:
   --feature-profile NAME       auto (default), standard, plus, advanced_plus or
@@ -1349,7 +1357,14 @@ case $FEATURE_PROFILE in
   *) die '--feature-profile must be auto, standard, plus, advanced_plus or advanced_plus_ai' ;;
 esac
 case $DISPLAY_SCALE in auto|100|125|150|175|200) ;; *) die '--display-scale must be auto, 100, 125, 150, 175 or 200' ;; esac
-case $AUTO_SNAPSHOTS in yes|no) ;; *) die '--auto-snapshots must be yes or no' ;; esac
+case $AUTO_SNAPSHOTS in auto|yes|no) ;; *) die '--auto-snapshots must be auto, yes or no' ;; esac
+if [[ $AUTO_SNAPSHOTS == auto ]]; then
+  if [[ $FILESYSTEM == btrfs ]]; then
+    AUTO_SNAPSHOTS=yes
+  else
+    AUTO_SNAPSHOTS=no
+  fi
+fi
 # A name and nothing more: it becomes part of a path below, so no slash, no
 # dot and nothing a shell would read. Whether the installed system has it is
 # checked once that system exists.
@@ -2369,20 +2384,24 @@ fi
 if (( ${#HW_SERVICES[@]} > 0 )); then
   run arch-chroot "$MOUNTPOINT" systemctl enable "${HW_SERVICES[@]}"
 fi
-# A snapshot before every package change, through the same tool and the same
-# retention as one taken by hand, with the rollback entry moved to it. Not
-# AbortOnFail: an update that cannot be snapshotted is still an update somebody
-# asked for, and the snapshot's own error says why there is none.
+# A/B updates: the pre-transaction hook creates the known-good B snapshot and
+# selects it, so an unsuccessful update leaves a bootable fallback. The
+# post-transaction hook marks the updated A entry with three boot attempts;
+# systemd-boot falls back to B if A does not complete, and systemd-bless-boot
+# retires the counter only after the no-failures check succeeds.
 if [[ $AUTO_SNAPSHOTS == yes ]]; then
   write_target_file /etc/pacman.d/hooks/00-kibaos-snapshot.hook 0644 \
-    "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n[Action]\nDescription = Taking a recovery snapshot before the package change...\nWhen = PreTransaction\nExec = /usr/local/sbin/kibaos-recovery snapshot --label before-update --set-rollback\n"
-  log 'snapshots: one before every package change, the last three kept'
+    "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n[Action]\nDescription = Taking the known-good A/B snapshot before the package change...\nWhen = PreTransaction\nAbortOnFail = Yes\nExec = /usr/local/sbin/kibaos-recovery ab-prepare --label before-update\n"
+  write_target_file /etc/pacman.d/hooks/01-kibaos-ab-commit.hook 0644 \
+    "[Trigger]\nOperation = Install\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n[Action]\nDescription = Boot-testing the updated KibaOS A root...\nWhen = PostTransaction\nExec = /usr/local/sbin/kibaos-recovery ab-commit\n"
+  log 'A/B: one known-good snapshot before every package change, with automatic fallback'
 fi
 run arch-chroot "$MOUNTPOINT" passwd --lock root
 
+write_target_file /etc/nftables.conf 0644 '#!/usr/sbin/nft -f\nflush ruleset\ntable inet kibaos_filter {\n  chain input {\n    type filter hook input priority filter; policy drop;\n    ct state established,related accept\n    iif lo accept\n    ip protocol icmp accept\n    ip6 nexthdr ipv6-icmp accept\n    udp dport 68 accept\n    udp dport 546 accept\n    tcp dport 22 accept\n  }\n  chain forward {\n    type filter hook forward priority filter; policy drop;\n  }\n  chain output {\n    type filter hook output priority filter; policy accept;\n  }\n}\n'
 run arch-chroot "$MOUNTPOINT" systemctl enable \
   NetworkManager.service shill-nm-adapter.service bluetooth.service systemd-timesyncd.service \
-  seatd.service kibaos-powerd.service kibaos-host-bridge.service kibaos-greetd.service
+  seatd.service kibaos-powerd.service kibaos-host-bridge.service kibaos-greetd.service nftables.service kibaos-selinux-init.service systemd-boot-check-no-failures.service
 run arch-chroot "$MOUNTPOINT" systemctl set-default graphical.target
 
 # The graphical login screen, on a new install. kibaos-greeter ships its
@@ -2586,7 +2605,13 @@ if [[ -n $MICROCODE_IMAGE ]]; then
   rollback_entry+="initrd /kibaos-rollback/factory/${MICROCODE_IMAGE}\n"
 fi
 ROOT_FLAGS=
-[[ $FILESYSTEM != btrfs ]] || ROOT_FLAGS=' rootflags=subvol=@'
+AB_NORMAL_OPTIONS=
+AB_ROLLBACK_OPTIONS=
+if [[ $FILESYSTEM == btrfs ]]; then
+  ROOT_FLAGS=' rootflags=subvol=@'
+  AB_NORMAL_OPTIONS=' kibaos.slot=a'
+  AB_ROLLBACK_OPTIONS=' kibaos.slot=b'
+fi
 # What this machine needs on the kernel command line, from the same detection
 # that chose the drivers to install: hardware that needs an option to work is
 # the same hardware that needs a package. Empty on every machine that needs
@@ -2597,9 +2622,10 @@ HW_OPTIONS=
 # whether the installed system finds its root, unlocks its disk and resumes
 # from hibernation, and until now the only way to see it was to boot the
 # result and read it off the running system.
-log "boot options: ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}"
-normal_entry+="initrd /initramfs-linux.img\noptions ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}\n"
-rollback_entry+="initrd /kibaos-rollback/factory/initramfs-linux.img\noptions ${ROOT_OPTIONS}${HW_OPTIONS} rootflags=subvol=@snapshots/0/snapshot systemd.unit=multi-user.target\n"
+ROOT_OPTIONS="$ROOT_OPTIONS selinux=1 drm.panic_screen=qr_code"
+log "boot options: ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS}${AB_NORMAL_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}"
+normal_entry+="initrd /initramfs-linux.img\noptions ${ROOT_OPTIONS}${ROOT_FLAGS}${HW_OPTIONS}${AB_NORMAL_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}\n"
+rollback_entry+="initrd /kibaos-rollback/factory/initramfs-linux.img\noptions ${ROOT_OPTIONS}${HW_OPTIONS} rootflags=subvol=@snapshots/ab-factory/snapshot${AB_ROLLBACK_OPTIONS} systemd.unit=multi-user.target\n"
 write_target_file /boot/loader/entries/kibaos.conf 0644 "$normal_entry"
 BOOT_ARTIFACTS=(vmlinuz-linux initramfs-linux.img)
 [[ -z $MICROCODE_IMAGE ]] || BOOT_ARTIFACTS=(vmlinuz-linux "$MICROCODE_IMAGE" initramfs-linux.img)
@@ -2652,9 +2678,13 @@ else
   ROOT_SUBVOLUME=none
   FACTORY_SNAPSHOT=none
 fi
-write_target_file /etc/kibaos-install/manifest 0644 "installer_version=1\ninstalled_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\nrootfs_source=live-squashfs\nrepo_name=${REPO_NAME}\nrepo_url=${REPO_URL}\nrepo_fingerprint=${REPO_FINGERPRINT:-unsigned}\nencrypted=${LUKS}\nfilesystem=${FILESYSTEM}\nlayout=${LAYOUT}\nswap_policy=${SWAP_POLICY}\nhibernation=${HIBERNATION}\nsecure_boot=${SECURE_BOOT_SIGN}\nsecure_boot_enrollment=$([[ $SECURE_BOOT_SETUP_MODE == 1 ]] && printf 'pending' || printf 'pre-enrolled-or-disabled')\nroot_uuid=${ROOT_UUID}\nroot_subvolume=${ROOT_SUBVOLUME}\nfactory_snapshot=${FACTORY_SNAPSHOT}\n"
+write_target_file /etc/kibaos-install/manifest 0644 "installer_version=1\ninstalled_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\nrootfs_source=live-squashfs\nrepo_name=${REPO_NAME}\nrepo_url=${REPO_URL}\nrepo_fingerprint=${REPO_FINGERPRINT:-unsigned}\nencrypted=${LUKS}\nfilesystem=${FILESYSTEM}\nlayout=${LAYOUT}\nswap_policy=${SWAP_POLICY}\nhibernation=${HIBERNATION}\nsecure_boot=${SECURE_BOOT_SIGN}\nsecure_boot_enrollment=$([[ $SECURE_BOOT_SETUP_MODE == 1 ]] && printf 'pending' || printf 'pre-enrolled-or-disabled')\nroot_uuid=${ROOT_UUID}\nroot_subvolume=${ROOT_SUBVOLUME}\nfactory_snapshot=${FACTORY_SNAPSHOT}\nab_snapshot=$([[ $FILESYSTEM == btrfs ]] && printf '%s' '@snapshots/ab-factory/snapshot' || printf '%s' none)\n"
 if [[ $FILESYSTEM == btrfs ]]; then
   run btrfs subvolume snapshot -r "$MOUNTPOINT" "$MOUNTPOINT/.snapshots/0/snapshot"
+  # The second A/B slot starts as a writable snapshot of the completed install.
+  # Later updates snapshot whichever slot is running into the other slot.
+  run install -d -m 0750 "$MOUNTPOINT/.snapshots/ab-factory"
+  run btrfs subvolume snapshot "$MOUNTPOINT" "$MOUNTPOINT/.snapshots/ab-factory/snapshot"
 fi
 run sync
 kibaos_journal_ok snapshot
@@ -2673,6 +2703,8 @@ else
   if [[ $FILESYSTEM == btrfs ]]; then
     [[ -r $MOUNTPOINT/boot/loader/entries/kibaos-rollback.conf ]] || \
       die 'post-install verification failed: the rollback boot entry is missing'
+    [[ -d $MOUNTPOINT/.snapshots/ab-factory/snapshot ]] || \
+      die 'post-install verification failed: the second A/B root snapshot is missing'
     for artifact in "${BOOT_ARTIFACTS[@]}"; do
       [[ -r $MOUNTPOINT/boot/kibaos-rollback/factory/$artifact ]] || \
         die "post-install verification failed: rollback boot artifact is missing: $artifact"
@@ -2691,8 +2723,14 @@ else
   fi
   arch-chroot "$MOUNTPOINT" pacman -Q kibaos chromiumos-ash >/dev/null || \
     die 'post-install verification failed: expected KibaOS packages are not installed'
-  arch-chroot "$MOUNTPOINT" systemctl is-enabled NetworkManager.service shill-nm-adapter.service seatd.service kibaos-greetd.service >/dev/null || \
+  arch-chroot "$MOUNTPOINT" systemctl is-enabled NetworkManager.service shill-nm-adapter.service seatd.service kibaos-greetd.service nftables.service kibaos-selinux-init.service systemd-boot-check-no-failures.service >/dev/null || \
     die 'post-install verification failed: required services are not enabled'
+  [[ -r $MOUNTPOINT/usr/lib/systemd/system/systemd-bless-boot.service && -x $MOUNTPOINT/usr/lib/systemd/system-generators/systemd-bless-boot-generator ]] || \
+    die 'post-install verification failed: systemd boot assessment is missing'
+  [[ -r $MOUNTPOINT/usr/lib/systemd/system/systemd-bsod.service ]] || \
+    die 'post-install verification failed: systemd-bsod is missing from the installed system'
+  arch-chroot "$MOUNTPOINT" lsinitcpio /boot/initramfs-linux.img | grep -Fq 'systemd-bsod' || \
+    die 'post-install verification failed: systemd-bsod is missing from the initramfs'
   root_state=$(arch-chroot "$MOUNTPOINT" passwd -S root | awk '{print $2}')
   [[ $root_state == L* ]] || die 'post-install verification failed: installed root account is not locked'
   ! grep -Rqs 'repo\\.kibaos\\.invalid' "$MOUNTPOINT/etc" || \

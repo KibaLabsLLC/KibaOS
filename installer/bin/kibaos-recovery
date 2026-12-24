@@ -20,6 +20,9 @@ Commands:
            [--set-rollback] Also point the rollback boot entry at the snapshot
   boot-normal               Select the normal entry for the next boot
   boot-rollback             Select the configured rollback entry for next boot
+  ab-prepare                Snapshot the known-good B root and select it if an
+                            update cannot be completed
+  ab-commit                 Boot-test the updated A root, with B as fallback
   default-normal --confirm SET-DEFAULT:kibaos.conf
   default-rollback --confirm SET-DEFAULT:kibaos-rollback.conf
   refresh-bootloader        Reinstall systemd-boot files without EFI variable writes
@@ -57,9 +60,102 @@ done
 ROOT=$(readlink -f -- "$ROOT")
 ENTRY_DIR=$ROOT/boot/loader/entries
 SNAPSHOT_DIR=$ROOT/.snapshots
+SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
 
 require_root() {
   (( EUID == 0 )) || { echo 'kibaos-recovery: this operation requires root' >&2; exit 1; }
+}
+
+current_slot() {
+  if [[ -n ${KIBAOS_RECOVERY_CURRENT_SLOT:-} ]]; then
+    printf '%s\n' "$KIBAOS_RECOVERY_CURRENT_SLOT"
+    return
+  fi
+  if [[ $ROOT == / && -r /proc/cmdline ]] &&
+      grep -Eq '(^|[[:space:]])kibaos\.slot=b([[:space:]]|$)' /proc/cmdline; then
+    printf '%s\n' b
+  else
+    printf '%s\n' a
+  fi
+}
+
+ab_prepare() {
+  require_root
+  local label=${LABEL:-before-update} destination slot fallback_entry
+  [[ $label =~ ^[A-Za-z0-9._-]{1,48}$ ]] || {
+    echo 'kibaos-recovery: --label must be 1 to 48 letters, digits, dots, underscores or hyphens' >&2
+    exit 2
+  }
+  slot=$(current_slot)
+  case $slot in
+    a) fallback_entry=kibaos-rollback.conf ;;
+    b) fallback_entry=kibaos.conf ;;
+    *) echo "kibaos-recovery: invalid A/B slot: $slot" >&2; exit 2 ;;
+  esac
+  destination=$(KIBAOS_RECOVERY_AB=1 KIBAOS_RECOVERY_CURRENT_SLOT="$slot" \
+    "$SCRIPT_PATH" snapshot --root "$ROOT" --label "$label" --set-rollback)
+  printf '%s\n' "$destination"
+  # Until ab-commit selects the updated entry, the next boot uses the other
+  # known-good slot. A failed package transaction therefore cannot strand the
+  # machine on a half-updated root.
+  bootctl --root="$ROOT" --esp-path=/boot set-default "$fallback_entry"
+}
+
+ab_commit() {
+  require_root
+  local slot current_entry fallback_entry counted_entry temporary current_backup
+  slot=$(current_slot)
+  case $slot in
+    a)
+      current_entry=kibaos.conf
+      fallback_entry=kibaos-rollback.conf
+      counted_entry=kibaos+3.conf
+      ;;
+    b)
+      current_entry=kibaos-rollback.conf
+      fallback_entry=kibaos.conf
+      counted_entry=kibaos-rollback+3.conf
+      ;;
+    *) echo "kibaos-recovery: invalid A/B slot: $slot" >&2; exit 2 ;;
+  esac
+  [[ -r $ENTRY_DIR/$current_entry && -r $ENTRY_DIR/$fallback_entry ]] || {
+    echo 'kibaos-recovery: A/B boot entries are missing' >&2
+    exit 1
+  }
+  temporary=$(mktemp "$ENTRY_DIR/.kibaos-update.XXXXXX")
+  if ! awk '
+    /^title[[:space:]]/ { print "title KibaOS boot test"; next }
+    { print }
+  ' "$ENTRY_DIR/$current_entry" >"$temporary"; then
+    rm -f -- "$temporary"
+    return 1
+  fi
+  chmod 0644 "$temporary"
+  # The uncounted copy of the updated root must not remain as another good
+  # entry: if the counted boot fails, only the other slot is a valid fallback.
+  find "$ENTRY_DIR" -maxdepth 1 -type f \
+    \( -name 'kibaos+*.conf' -o -name 'kibaos-rollback+*.conf' -o -name 'kibaos-update+*.conf' \) -delete
+  rm -f -- "$ENTRY_DIR/kibaos-update.conf"
+  current_backup=$(mktemp "$ENTRY_DIR/.kibaos-current.XXXXXX")
+  rm -f -- "$current_backup"
+  if ! mv -- "$ENTRY_DIR/$current_entry" "$current_backup"; then
+    rm -f -- "$temporary"
+    return 1
+  fi
+  if ! mv -f -- "$temporary" "$ENTRY_DIR/$counted_entry"; then
+    mv -- "$current_backup" "$ENTRY_DIR/$current_entry"
+    rm -f -- "$temporary"
+    return 1
+  fi
+  # systemd-boot decrements this counter on each failed attempt and tries the
+  # other slot when this one is bad. systemd-bless-boot removes the counter
+  # only after boot-complete.target and the no-failures check succeed.
+  if ! bootctl --root="$ROOT" --esp-path=/boot set-default "$counted_entry"; then
+    rm -f -- "$ENTRY_DIR/$counted_entry"
+    mv -- "$current_backup" "$ENTRY_DIR/$current_entry"
+    return 1
+  fi
+  rm -f -- "$current_backup"
 }
 
 case "$COMMAND" in
@@ -73,14 +169,54 @@ case "$COMMAND" in
     printf '%s\n' '--- snapshots ---'
     btrfs subvolume list -s "$ROOT" 2>&1 || true
     ;;
+  ab-prepare)
+    ab_prepare
+    ;;
+  ab-commit)
+    ab_commit
+    ;;
   snapshot)
     require_root
     [[ $LABEL =~ ^[A-Za-z0-9._-]{1,48}$ ]] || { echo 'kibaos-recovery: --label must be 1 to 48 letters, digits, dots, underscores or hyphens' >&2; exit 2; }
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    destination=$SNAPSHOT_DIR/manual-${stamp}-${LABEL}/snapshot
-    [[ ! -e $destination ]] || { echo "kibaos-recovery: snapshot exists: $destination" >&2; exit 1; }
+    snapshot_prefix=manual
+    snapshot_readonly=(-r)
     normal_entry=$ENTRY_DIR/kibaos.conf
     rollback_entry=$ENTRY_DIR/kibaos-rollback.conf
+    fallback_slot=
+    if [[ ${KIBAOS_RECOVERY_AB:-0} == 1 ]]; then
+      snapshot_prefix=ab
+      snapshot_readonly=()
+      if [[ ${KIBAOS_RECOVERY_CURRENT_SLOT:-a} == b ]]; then
+        normal_entry=$ENTRY_DIR/kibaos-rollback.conf
+        rollback_entry=$ENTRY_DIR/kibaos.conf
+        fallback_slot=a
+      else
+        fallback_slot=b
+      fi
+    elif grep -q 'kibaos.slot=a' "$normal_entry" 2>/dev/null; then
+      fallback_slot=b
+    elif grep -q 'kibaos.slot=b' "$normal_entry" 2>/dev/null; then
+      fallback_slot=a
+    fi
+    destination=$SNAPSHOT_DIR/${snapshot_prefix}-${stamp}-${LABEL}/snapshot
+    [[ ! -e $destination ]] || { echo "kibaos-recovery: snapshot exists: $destination" >&2; exit 1; }
+    current_subvolume=
+    if [[ $ROOT == / && -r /proc/cmdline ]]; then
+      current_subvolume=$(sed -n 's/.*rootflags=subvol=\([^[:space:]]*\).*/\1/p' /proc/cmdline | head -n 1)
+    elif [[ -r $normal_entry ]]; then
+      current_subvolume=$(awk '
+        /^options[[:space:]]/ {
+          for (i = 1; i <= NF; i++) {
+            if ($i ~ /^rootflags=subvol=/) {
+              sub(/^rootflags=subvol=/, "", $i)
+              print $i
+              exit
+            }
+          }
+        }
+      ' "$normal_entry")
+    fi
     artifact_paths=()
     if (( SET_ROLLBACK )); then
       [[ -r $normal_entry ]] || { echo "kibaos-recovery: missing entry: $normal_entry" >&2; exit 1; }
@@ -110,7 +246,7 @@ case "$COMMAND" in
       }
     fi
     install -d -m 0750 "$(dirname "$destination")"
-    btrfs subvolume snapshot -r "$ROOT" "$destination"
+    btrfs subvolume snapshot "${snapshot_readonly[@]}" "$ROOT" "$destination"
     snapshot_created=1
     rollback_boot_dir=
     rollback_tmp=
@@ -144,7 +280,7 @@ case "$COMMAND" in
         install -m 0644 "$ROOT/boot$artifact" "$rollback_boot_dir/$(basename "$artifact")"
       done
       rollback_tmp=$(mktemp "${rollback_entry}.tmp.XXXXXX")
-      if ! awk -v subvolume="$snapshot_subvolume" -v label="$LABEL" -v boot_id="$snapshot_name" '
+      if ! awk -v subvolume="$snapshot_subvolume" -v label="$LABEL" -v boot_id="$snapshot_name" -v fallback_slot="$fallback_slot" '
         /^title[[:space:]]/ {
           print "title KibaOS rollback (" label ")"
           next
@@ -164,6 +300,12 @@ case "$COMMAND" in
           sub(/[[:space:]]+$/, "", line)
           if (!sub(/rootflags=subvol=[^[:space:]]+/, "rootflags=subvol=" subvolume, line))
             exit 42
+          if (fallback_slot != "") {
+            if (line ~ /kibaos.slot=[ab]/)
+              sub(/kibaos.slot=[ab]/, "kibaos.slot=" fallback_slot, line)
+            else
+              line = line " kibaos.slot=" fallback_slot
+          }
           print line
           next
         }
@@ -175,12 +317,14 @@ case "$COMMAND" in
       fi
       chmod 0644 "$rollback_tmp"
       mv -f "$rollback_tmp" "$rollback_entry"
-      find "$ROOT/boot/kibaos-rollback" -mindepth 1 -maxdepth 1 -type d \
-        ! -name "$snapshot_name" ! -name factory -exec sh -c '
-          find "$1" -depth -type f -delete
-          find "$1" -depth -type l -delete
-          find "$1" -depth -type d -empty -delete
-        ' _ {} \;
+      if [[ ${KIBAOS_RECOVERY_AB:-0} != 1 ]]; then
+        find "$ROOT/boot/kibaos-rollback" -mindepth 1 -maxdepth 1 -type d \
+          ! -name "$snapshot_name" ! -name factory -exec sh -c '
+            find "$1" -depth -type f -delete
+            find "$1" -depth -type l -delete
+            find "$1" -depth -type d -empty -delete
+          ' _ {} \;
+      fi
     fi
     snapshot_created=0
     trap - EXIT
@@ -201,6 +345,32 @@ case "$COMMAND" in
       fi
       manual_snapshots=("${manual_snapshots[@]:1}")
     done
+    if [[ ${KIBAOS_RECOVERY_AB:-0} == 1 && -n $current_subvolume ]]; then
+      # Keep the running snapshot and the newly selected fallback. Older A/B
+      # snapshots are CoW snapshots, but retaining every package transaction
+      # would eventually consume the root filesystem.
+      mapfile -t ab_snapshots < <(
+        find "$SNAPSHOT_DIR" -mindepth 2 -maxdepth 2 -type d -name snapshot \
+          -path "$SNAPSHOT_DIR/ab-*/snapshot" -printf '%h\n' | LC_ALL=C sort
+      )
+      new_snapshot_parent=$(dirname "$destination")
+      for oldest in "${ab_snapshots[@]}"; do
+        [[ $oldest == "$new_snapshot_parent" ]] && continue
+        oldest_subvolume=@snapshots/$(basename "$oldest")/snapshot
+        [[ $oldest_subvolume == "$current_subvolume" ]] && continue
+        if btrfs subvolume delete -- "$oldest/snapshot" >/dev/null 2>&1; then
+          rmdir -- "$oldest" 2>/dev/null || true
+          old_artifacts=$ROOT/boot/kibaos-rollback/$(basename "$oldest")
+          if [[ -d $old_artifacts && $old_artifacts != "$rollback_boot_dir" ]]; then
+            find "$old_artifacts" -depth -type f -delete 2>/dev/null || true
+            find "$old_artifacts" -depth -type l -delete 2>/dev/null || true
+            find "$old_artifacts" -depth -type d -empty -delete 2>/dev/null || true
+          fi
+        else
+          printf '%s\n' "kibaos-recovery: could not prune old A/B snapshot: $oldest" >&2
+        fi
+      done
+    fi
     printf '%s\n' "$destination"
     ;;
   boot-normal|boot-rollback)

@@ -568,7 +568,7 @@ grep -q '^root:' "$TMP/scrub-target/etc/passwd" ||
   fail 'the scrub removed the account the install asked for'
 grep -Fxq keep "$TMP/scrub-target/etc/ssh/sshd_config" ||
   fail "the scrub removed a file that is not only the medium's"
-grep -Eq '^HOOKS=\(base udev autodetect' "$TMP/scrub-target/etc/mkinitcpio.conf" ||
+grep -Eq '^HOOKS=\(base systemd autodetect' "$TMP/scrub-target/etc/mkinitcpio.conf" ||
   fail 'the copied system still has the live hook set'
 
 # The particular one that reaches a screen after the reboot: the medium's

@@ -16,3 +16,12 @@ kibaosfs
 chromiumos-ash
 shill-nm-adapter
 helium-browser-bin
+kibaos-kernel
+libsepol
+libselinux
+libsemanage
+policycoreutils
+checkpolicy
+semodule-utils
+selinux-refpolicy-arch
+kibaos-selinux

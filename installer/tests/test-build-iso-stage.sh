@@ -167,7 +167,7 @@ if env \
   echo 'a live desktop staged from a repository with no database' >&2
   exit 1
 fi
-grep -Fq 'has no kibaos-core database, so the live desktop cannot be installed' \
+grep -Fq 'has no kibaos-core database, so the image package list cannot be installed' \
   "$TMP/live_no_database.out"
 mv "$TMP/kibaos-core.db.tar.gz.removed" "$TMP/repo/kibaos-core.db.tar.gz"
 
@@ -270,6 +270,7 @@ env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
   KIBAOS_REPO_DIR="$TMP/repo" \
   KIBAOS_ALLOW_UNSIGNED=1 \
+  KIBAOS_LIVE_DESKTOP=0 \
   KIBAOS_INSTALLER_WORK_ROOT="$TMP/work_text_only" \
   "$ROOT/installer/build-iso.sh" --stage-only >"$TMP/text-only.out"
 text_profile=$TMP/work_text_only/profile
@@ -389,14 +390,14 @@ grep -Fq 'pci=nomsi' "$entries/09-kibaos-desktop-mac.conf" || {
   echo 'test-build-iso-stage: the older Mac desktop boots without its interrupt workaround' >&2
   exit 1
 }
-# And the desktop is not in a medium that did not ask for it: this build did
-# not, so its staging carries no desktop package and no unit enabled for it.
-[[ ! -e $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]] || {
-  echo 'test-build-iso-stage: a plain build enables the live desktop' >&2
+# The default product image is the live desktop, with its session enabled and
+# the desktop packages staged beside the installer.
+[[ -L $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]] || {
+  echo 'test-build-iso-stage: the default product image does not enable the live desktop' >&2
   exit 1
 }
-! grep -Fxq 'chromiumos-ash' "$TMP/work/profile/packages.x86_64" || {
-  echo 'test-build-iso-stage: a plain build carries the live desktop packages' >&2
+grep -Fxq 'chromiumos-ash' "$TMP/work/profile/packages.x86_64" || {
+  echo 'test-build-iso-stage: the default product image does not carry the live desktop packages' >&2
   exit 1
 }
 # The serial entry, and the pair of conditions that keep it from fighting the
@@ -469,8 +470,8 @@ default_entry=$(awk '$1 == "default" {print $2; exit}' \
   echo "test-build-iso-stage: the default boot entry $default_entry does not exist" >&2
   exit 1
 }
-grep -Fq 'kibaos.installer=gui' "$entries/$default_entry" || {
-  echo 'test-build-iso-stage: the default boot entry does not start the graphical installer' >&2
+grep -Fq 'kibaos.installer=desktop' "$entries/$default_entry" || {
+  echo 'test-build-iso-stage: the default boot entry does not start the live desktop' >&2
   exit 1
 }
 
@@ -521,12 +522,12 @@ for entry in "$entries"/*.conf; do
   }
 done
 grep -Fxq 'editor no' "$ROOT/installer/archiso/efiboot/loader/loader.conf"
-# The menu must be visible. With no timeout the menu is hidden and the live
-# desktop entry is reachable only by holding a key at the right moment.
+# The product image goes straight to the desktop without showing a menu or
+# waiting for a key. Installer images override this to the graphical installer.
 timeout_value=$(awk '$1 == "timeout" {print $2; exit}' \
   "$ROOT/installer/archiso/efiboot/loader/loader.conf")
-[[ $timeout_value =~ ^[1-9][0-9]*$ ]] || {
-  echo 'the boot menu is hidden, so the live desktop option cannot be seen' >&2
+[[ $timeout_value == 0 ]] || {
+  echo 'the product image does not boot directly into the live desktop' >&2
   exit 1
 }
 grep -Fxq 'secure-boot-enroll force' "$ROOT/installer/archiso/efiboot/loader/loader.conf"

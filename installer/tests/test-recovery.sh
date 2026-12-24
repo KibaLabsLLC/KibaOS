@@ -27,13 +27,20 @@ cp "$TMP/root/boot/loader/entries/kibaos.conf" "$TMP/normal-entry"
 cat >"$TMP/bin/btrfs" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $1 == subvolume && $2 == snapshot && $3 == -r ]]; then
-  mkdir -p "$5"
+if [[ $1 == subvolume && $2 == snapshot ]]; then
+  if [[ $3 == -r ]]; then
+    source_root=$4
+    destination=$5
+  else
+    source_root=$3
+    destination=$4
+  fi
+  mkdir -p "$destination"
   # The fixture models the one piece of state that matters to this test: a
-  # pre-update marker is captured in the read-only snapshot. It deliberately
-  # does not pretend to clone a real Btrfs tree.
-  if [[ -r "$4/upgrade-state" ]]; then
-    cp -- "$4/upgrade-state" "$5/upgrade-state"
+  # pre-update marker is captured in the snapshot. It deliberately does not
+  # pretend to clone a real Btrfs tree.
+  if [[ -r "$source_root/upgrade-state" ]]; then
+    cp -- "$source_root/upgrade-state" "$destination/upgrade-state"
   fi
 elif [[ $1 == subvolume && $2 == delete && $3 == -- ]]; then
   rm -rf -- "$4"
@@ -243,5 +250,47 @@ PATH="$TMP/bin:$PATH" \
     --label unlock-screen --set-rollback >/dev/null
 grep -Eq '^options rd.luks.name=test=kibaos-root root=/dev/mapper/kibaos-root rw rootflags=subvol=@snapshots/manual-[0-9]{8}T[0-9]{6}Z-unlock-screen/snapshot plymouth.use-legacy-input$' \
   "$TMP/root/boot/loader/entries/kibaos-rollback.conf"
+
+# A/B package updates select the known-good snapshot before the transaction and
+# a boot-counted updated entry afterwards. The fixture checks the bootloader
+# commands and entry contents; it does not claim to perform a real Btrfs boot.
+cp "$TMP/normal-entry" "$TMP/root/boot/loader/entries/kibaos.conf"
+: >"$TMP/bootctl.log"
+PATH="$TMP/bin:$PATH" KIBAOS_TEST_BOOTCTL_LOG="$TMP/bootctl.log" \
+  "$ROOT/installer/bin/kibaos-recovery" ab-prepare --root "$TMP/root" \
+    --label ab-prepare >/dev/null
+grep -Fq 'set-default kibaos-rollback.conf' "$TMP/bootctl.log"
+[[ -r $TMP/root/boot/loader/entries/kibaos-rollback.conf ]]
+PATH="$TMP/bin:$PATH" KIBAOS_TEST_BOOTCTL_LOG="$TMP/bootctl.log" \
+  "$ROOT/installer/bin/kibaos-recovery" ab-commit --root "$TMP/root"
+grep -Fq 'set-default kibaos+3.conf' "$TMP/bootctl.log"
+grep -Fxq 'title KibaOS boot test' \
+  "$TMP/root/boot/loader/entries/kibaos+3.conf"
+grep -Fq 'rootflags=subvol=@' \
+  "$TMP/root/boot/loader/entries/kibaos+3.conf"
+# A later update replaces the old counter entry rather than accumulating boot
+# entries which could make the fallback ambiguous. Model the successful bless
+# first, which restores the uncounted A entry name.
+cp "$TMP/root/boot/loader/entries/kibaos+3.conf" \
+  "$TMP/root/boot/loader/entries/kibaos.conf"
+PATH="$TMP/bin:$PATH" KIBAOS_TEST_BOOTCTL_LOG="$TMP/bootctl.log" \
+  "$ROOT/installer/bin/kibaos-recovery" ab-commit --root "$TMP/root"
+[[ $(find "$TMP/root/boot/loader/entries" -maxdepth 1 -name 'kibaos+*.conf' | wc -l) -eq 1 ]]
+
+# The same transition works after the fallback B slot has booted: B becomes
+# the update target and A becomes the known-good fallback.
+: >"$TMP/bootctl.log"
+PATH="$TMP/bin:$PATH" KIBAOS_TEST_BOOTCTL_LOG="$TMP/bootctl.log" \
+  KIBAOS_RECOVERY_CURRENT_SLOT=b \
+  "$ROOT/installer/bin/kibaos-recovery" ab-prepare --root "$TMP/root" \
+    --label ab-from-b >/dev/null
+grep -Fq 'set-default kibaos.conf' "$TMP/bootctl.log"
+grep -Fq 'kibaos.slot=a' "$TMP/root/boot/loader/entries/kibaos.conf"
+PATH="$TMP/bin:$PATH" KIBAOS_TEST_BOOTCTL_LOG="$TMP/bootctl.log" \
+  KIBAOS_RECOVERY_CURRENT_SLOT=b \
+  "$ROOT/installer/bin/kibaos-recovery" ab-commit --root "$TMP/root"
+grep -Fq 'set-default kibaos-rollback+3.conf' "$TMP/bootctl.log"
+[[ -r $TMP/root/boot/loader/entries/kibaos-rollback+3.conf ]]
+[[ ! -e $TMP/root/boot/loader/entries/kibaos-rollback.conf ]]
 
 echo 'recovery rollback test: PASS'
