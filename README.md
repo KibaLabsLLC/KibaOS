@@ -51,14 +51,6 @@ apps you need, and a look that stays the same everywhere.
 
 Developed and maintained by [Kiba Labs, LLC](https://kibaos.com).
 
-## The desktop
-
-<p align="center">
-  <img width="1000" alt="The KibaOS desktop" src="https://raw.githubusercontent.com/KibaLabsLLC/KibaOS/main/assets/screenshots/desktop.png">
-</p>
-
-A clean, familiar desktop that is easy to find your way around.
-
 ## What is included
 
 - **KibaDE** — a simple, easy-to-use desktop.
