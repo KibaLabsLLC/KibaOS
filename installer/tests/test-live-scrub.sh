@@ -112,7 +112,7 @@ grep -q '^root:' "$TMP/target/etc/passwd" ||
   fail 'the scrub removed the account the install asked for'
 [[ -r $TMP/target/etc/ssh/sshd_config ]] ||
   fail "the scrub removed a file that is not only the medium's"
-grep -Fq 'HOOKS=(base udev autodetect' "$TMP/target/etc/mkinitcpio.conf" ||
+grep -Fq 'HOOKS=(base systemd autodetect' "$TMP/target/etc/mkinitcpio.conf" ||
   fail 'the scrub left the live hook set in the copied system'
 
 echo 'live scrub test: PASS (the copied system keeps no live account, no live session files and no installer route into root, and keeps everything else)'

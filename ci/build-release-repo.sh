@@ -84,6 +84,11 @@ fi
   echo "Missing prebuilt kibaosfs package: ${KIBAOSFS_PACKAGE}" >&2
   exit 2
 }
+HARDENING_PACKAGE_DIR=${KIBAOS_HARDENING_PACKAGE_DIR:-/build/kibaos-input/hardening}
+[[ -d $HARDENING_PACKAGE_DIR ]] || {
+  echo "Missing hardening package directory: $HARDENING_PACKAGE_DIR" >&2
+  exit 2
+}
 
 staging="${target_repo}.staging.$$"
 previous="${target_repo}.previous"
@@ -104,6 +109,8 @@ trap cleanup EXIT
 mkdir -p "${staging}"
 cp -a "${CHROMIUMOS_ASH_PACKAGE}" "${staging}/"
 cp -a "${KIBAOSFS_PACKAGE}" "${staging}/"
+find "$HARDENING_PACKAGE_DIR" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' \
+  -exec cp -a {} "$staging/" \;
 
 makepkg_config="${staging}/makepkg.conf"
 sed -E 's/(^OPTIONS=.*[( ])debug([ )])+/\1!debug\2/' \
@@ -117,6 +124,7 @@ export REPO_DIR="${staging}"
 export REPO_NAME
 export KIBAOS_PACKAGES="kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-kai kibaos-android kibaos-atlas helium-browser-bin kibaos-webapp-shortcuts kibad kibaos kibaos-full"
 export KIBAOS_NODEPS_PACKAGES="${KIBAOS_PACKAGES}"
+export KIBAOS_PREBUILT_PACKAGES="chromiumos-ash kibaosfs kibaos-kernel libsepol libselinux libsemanage policycoreutils checkpolicy semodule-utils selinux-refpolicy-arch kibaos-selinux"
 export MAKEPKG_FLAGS="${MAKEPKG_FLAGS:---force --noconfirm --clean --config ${makepkg_config}}"
 if [[ -n "${GPGKEY:-}" ]]; then
   : "${KIBAOS_REPO_KEYRING:?Set KIBAOS_REPO_KEYRING to an exported public repository key}"

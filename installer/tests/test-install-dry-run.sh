@@ -263,7 +263,7 @@ grep -Fq -- '/boot/kibaos-rollback/factory/initramfs-linux.img' "$TMP/encrypted.
 grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole plymouth block sd-encrypt filesystems fsck' "$TMP/encrypted.out"
 grep -Fq -- 'boot screen: the kibaos splash' "$TMP/encrypted.out"
 grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted.out"
-grep -Fq -- 'rd.luks.options=tries=0 root=/dev/mapper/kibaos-root rw rootflags=subvol=@ quiet splash' "$TMP/encrypted.out"
+grep -Fq -- 'rd.luks.options=tries=0 root=/dev/mapper/kibaos-root rw selinux=1 drm.panic_screen=qr_code rootflags=subvol=@ kibaos.slot=a quiet splash' "$TMP/encrypted.out"
 grep -Fq -- 'keyboard: KEYMAP=us with XKBLAYOUT=us XKBMODEL=pc105+inet XKBOPTIONS=terminate:ctrl_alt_bksp' "$TMP/encrypted.out"
 refute grep -Fq -- 'use-legacy-input' "$TMP/encrypted.out"
 refute grep -Fq -- 'plymouth' "$TMP/plain.out"
@@ -310,7 +310,14 @@ refute grep -Fq -- 'mkswapfile' "$TMP/plain.out"
 refute grep -Fq -- 'zram' "$TMP/plain.out"
 grep -Fq -- 'mkfs.btrfs' "$TMP/plain.out"
 grep -Fq -- 'btrfs subvolume create' "$TMP/plain.out"
-grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw rootflags=subvol=@ quiet' "$TMP/plain.out"
+grep -Fq -- '.snapshots/ab-factory/snapshot' "$TMP/plain.out"
+grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw selinux=1 drm.panic_screen=qr_code rootflags=subvol=@ kibaos.slot=a quiet' "$TMP/plain.out"
+grep -Fq -- '01-kibaos-ab-commit.hook' "$TMP/plain.out"
+grep -Fq -- 'systemd-boot-check-no-failures.service' "$TMP/plain.out"
+grep -Fq -- 'ab-prepare --label before-update' "$ROOT/installer/bin/kibaos-install"
+grep -Fq -- 'ab-commit' "$ROOT/installer/bin/kibaos-install"
+grep -Fq -- 'AbortOnFail = Yes' "$ROOT/installer/bin/kibaos-install"
+grep -Fq -- 'lsinitcpio /boot/initramfs-linux.img' "$ROOT/installer/bin/kibaos-install"
 
 plan() {
   local name=$1
@@ -447,7 +454,7 @@ grep -Fq -- 'mkfs.ext4' "$TMP/ext4.out"
 refute grep -Fq -- 'btrfs subvolume create' "$TMP/ext4.out"
 refute grep -Fq -- 'kibaos-rollback.conf' "$TMP/ext4.out"
 refute grep -Fq -- 'rootflags=subvol=@' "$TMP/ext4.out"
-grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw quiet' "$TMP/ext4.out"
+grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw selinux=1 drm.panic_screen=qr_code quiet' "$TMP/ext4.out"
 grep -Fq -- 'no factory snapshot and no rollback boot entry' "$TMP/ext4.out"
 
 # xfs, on a machine that can make one. The build host frequently cannot, and
@@ -513,10 +520,10 @@ if ! KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${commo
 fi
 grep -Fq -- 'hardware: Mac (MacBookPro11,1)' "$TMP/macbook.out"
 # The plan names the driver in the note the user reads, and the package set
-# carries the headers it is built against. Both are what make the Wi-Fi work
-# on the image this install copies.
+# carries the driver built for the KibaOS kernel. The kernel package supplies
+# its own matching headers, so a separate linux-headers package is unnecessary.
 grep -Fq -- 'installing broadcom-wl-dkms' "$TMP/macbook.out"
-grep -Fq -- 'HW_PACKAGES+=(broadcom-wl-dkms linux-headers)' "$ROOT/installer/lib/kibaos-hardware.sh"
+grep -Fq -- 'HW_PACKAGES+=(broadcom-wl-dkms)' "$ROOT/installer/lib/kibaos-hardware.sh"
 KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${common[@]}" \
   --hardware-support off >"$TMP/macbook-off.out" 2>&1
 refute grep -Fq -- 'broadcom-wl' "$TMP/macbook-off.out"
@@ -573,9 +580,14 @@ grep -Fq -- '/home/audit/.config/kibaos/display.conf' "$TMP/desktop.out"
 grep -Fq -- 'display size: 125%' "$TMP/desktop.out"
 grep -Fq -- 'systemctl enable waydroid-container.service' "$TMP/desktop.out"
 grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/desktop.out"
-for absent in KIBAOS_FEATURE_PROFILE= display.conf waydroid 00-kibaos-snapshot.hook 'apps:'; do
+for absent in KIBAOS_FEATURE_PROFILE= display.conf waydroid 'apps:'; do
   refute grep -Fq -- "$absent" "$TMP/plain.out"
 done
+# Btrfs takes automatic recovery snapshots by default; other filesystems do
+# not. An explicit no still disables the hook.
+grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/plain.out"
+plan no_snapshots --auto-snapshots no
+refute grep -Fq -- '00-kibaos-snapshot.hook' "$TMP/no_snapshots.out"
 # The scale is written the way the desktop's Settings writes it.
 grep -Fq -- 'scale=$_scale' "$ROOT/installer/bin/kibaos-install"
 for percent in 100:1 125:1.25 150:1.5 175:1.75 200:2; do
@@ -607,7 +619,7 @@ refuses '--display-scale must be' --display-scale 130
 refuses '--apps must be none or a list' --apps helium,steam
 refuses '--apps must be none or a list' --apps 'helium;reboot'
 refuses '--apps must be none or a list' --apps ,
-refuses '--auto-snapshots must be yes or no' --auto-snapshots maybe
+refuses '--auto-snapshots must be auto, yes or no' --auto-snapshots maybe
 refuses 'automatic snapshots need btrfs' --filesystem ext4 --auto-snapshots yes
 
 refuses '--filesystem must be btrfs, ext4 or xfs' --filesystem zfs

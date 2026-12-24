@@ -20,6 +20,7 @@ while IFS= read -r name; do
   bsdtar -cf "$TMP/repo/${name}-1.0-1-any.pkg.tar.zst" \
     -C "$TMP/package" .PKGINFO
 done <"$ROOT/installer/expected-packages.txt"
+printf '%s\n' 'local repository database' >"$TMP/repo/kibaos-core.db.tar.gz"
 
 stage() {
   local output=$1
@@ -30,6 +31,9 @@ stage() {
     KIBAOS_INSTALLER_WORK_ROOT="$output" \
     SOURCE_DATE_EPOCH=1783814400 \
     "$ROOT/installer/build-iso.sh" --stage-only >/dev/null
+  # The build-time file:// server necessarily contains the temporary staging
+  # directory. Normalize only that fixture path before comparing profiles.
+  sed -i "s|$output|$TMP/stage|g" "$output/profile/pacman.conf"
 }
 
 manifest() {

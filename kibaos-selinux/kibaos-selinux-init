@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -u
+
+log() {
+  printf 'kibaos-selinux: %s\n' "$*" >&2
+}
+
+[[ -d /sys/fs/selinux ]] || exit 0
+
+relabel=0
+if ! semodule -s refpolicy-arch -l >/dev/null 2>&1; then
+  log 'loading the refpolicy-arch policy store'
+  if ! semodule -s refpolicy-arch -i /usr/share/selinux/refpolicy-arch/*.pp; then
+    log 'policy loading failed; leaving SELinux permissive'
+    setenforce 0 >/dev/null 2>&1 || true
+    exit 1
+  fi
+  relabel=1
+fi
+
+if (( relabel )) || [[ ! -e /var/lib/selinux/.kibaos-relabelled ]]; then
+  if ! fixfiles -F -r /; then
+    log 'filesystem relabeling failed; leaving SELinux permissive'
+    setenforce 0 >/dev/null 2>&1 || true
+    exit 1
+  fi
+  touch /var/lib/selinux/.kibaos-relabelled 2>/dev/null || \
+    log 'could not record the relabel stamp; relabeling will run again next boot'
+fi
+
+if ! setenforce 1 || [[ $(getenforce) != Enforcing ]]; then
+  log 'could not enable enforcing mode; leaving SELinux permissive'
+  setenforce 0 >/dev/null 2>&1 || true
+  exit 1
+fi
+
+log 'SELinux policy loaded and enforcing mode enabled'

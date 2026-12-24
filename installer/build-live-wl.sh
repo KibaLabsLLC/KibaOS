@@ -5,10 +5,11 @@
 #
 # Installed systems get broadcom-wl-dkms, which builds wl against their own
 # kernel. The installer has no compiler and no kernel headers, and most Intel
-# Macs had no Wi-Fi on it. So wl is built here, once, against linux-headers
-# from the same Arch snapshot the image installs its kernel from, and only the
+# Macs had no Wi-Fi on it. So wl is built here, once, against the matching
+# headers in the KibaOS kernel package, and only the
 # module goes on the image: about 2 MB. STAGE is the staged archiso profile,
-# its pacman.conf already pointing at the snapshot. WORK is scratch space.
+# its pacman.conf already pointing at the snapshot and its KibaOS repository.
+# WORK is scratch space.
 #
 # Run as root, like mkarchiso, with gcc and make on the builder.
 set -Eeuo pipefail
@@ -39,38 +40,34 @@ for command in pacman bsdtar make gcc zstd modinfo strip pahole; do
   command -v "$command" >/dev/null ||
     fail "$command is required to build the image's Wi-Fi driver; it comes from the $(tool_package "$command") package"
 done
-grep -qx linux "$STAGE/packages.x86_64" || fail 'the image does not use the linux kernel package'
+grep -qx kibaos-kernel "$STAGE/packages.x86_64" || fail 'the image does not use the KibaOS kernel package'
 [[ $WORK == /* && $WORK != / ]] || fail 'WORK must be an absolute path other than /'
 
 rm -rf -- "${WORK:?}"
 install -d "$WORK/db" "$WORK/cache" "$WORK/headers" "$WORK/wl"
 
-# The headers and the driver source from the image's own snapshot, the one
-# its kernel comes from. --nodeps twice: only these files, not what they need
-# to run.
+# The driver source comes from the image's own snapshot; the headers come
+# from the staged KibaOS kernel package. --nodeps twice: only these files,
+# not what they need to run.
 pacman --config "$STAGE/pacman.conf" --dbpath "$WORK/db" --cachedir "$WORK/cache" \
   --noconfirm -Sy >/dev/null
 pacman --config "$STAGE/pacman.conf" --dbpath "$WORK/db" --cachedir "$WORK/cache" \
-  --noconfirm --nodeps --nodeps -Sw linux-headers broadcom-wl-dkms >/dev/null
+  --noconfirm --nodeps --nodeps -Sw broadcom-wl-dkms >/dev/null
 
 one() {
   local found=("$WORK"/cache/"$1"-[0-9]*.pkg.tar.zst)
   [[ ${#found[@]} -eq 1 && -f ${found[0]} ]] || fail "expected one $1 package, found ${#found[@]}"
   printf '%s' "${found[0]}"
 }
-headers_pkg=$(one linux-headers)
+headers_pkg=$(find "$STAGE/airootfs/opt/kibaos/repo" -maxdepth 1 -type f \
+  -name 'kibaos-kernel-[0-9]*.pkg.tar.*' ! -name '*.sig' -print -quit)
+[[ -n $headers_pkg && -f $headers_pkg ]] || fail 'the staged repository has no KibaOS kernel headers'
 wl_pkg=$(one broadcom-wl-dkms)
 
 pkgver() { bsdtar -xOf "$1" .PKGINFO | awk -F' = ' '$1 == "pkgver" {print $2}'; }
-# The kernel the image installs, as the same snapshot's database has it.
-linux_ver=$(pacman --config "$STAGE/pacman.conf" --dbpath "$WORK/db" --nodeps --nodeps -Sp \
-  --print-format '%v' linux)
-[[ $linux_ver == "$(pkgver "$headers_pkg")-"* || $linux_ver == "$(pkgver "$headers_pkg")" ]] ||
-  fail "linux $linux_ver and linux-headers $(pkgver "$headers_pkg") differ"
-
-# The module directory name, from the headers package itself.
+# The module directory name, from the matching KibaOS headers package.
 kver=$(bsdtar -tf "$headers_pkg" | sed -n -E 's|^usr/lib/modules/([^/]+)/build/Makefile$|\1|p')
-[[ -n $kver && $kver != */* ]] || fail 'no kernel build directory in linux-headers'
+[[ -n $kver && $kver != */* ]] || fail 'no kernel build directory in kibaos-kernel'
 
 bsdtar -xf "$headers_pkg" -C "$WORK/headers" "usr/lib/modules/$kver/build"
 bsdtar -xf "$wl_pkg" -C "$WORK/wl"

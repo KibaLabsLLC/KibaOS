@@ -2,7 +2,7 @@
 
 pkgname=kibaos-full
 pkgver=160.0.8157.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Complete KibaDE desktop environment meta package with local AI"
 arch=('any')
 url="https://kibaos.com"
@@ -28,5 +28,8 @@ depends=(
     'shill-nm-adapter'
     'helium-browser-bin'
     'kibad'
+    'kibaos-kernel'
+    'kibaos-selinux'
+    'nftables'
     'bluez'
 )

@@ -1,0 +1,112 @@
+pkgbase=kibaos-kernel
+pkgname=kibaos-kernel
+pkgver=7.2.6.arch2
+pkgrel=1
+pkgdesc='KibaOS Linux kernel, modules and matching headers'
+arch=('x86_64')
+url='https://github.com/KibaLabsLLC/KibaOS'
+license=('GPL-2.0-only')
+makedepends=(
+  bc binutils cpio gettext glibc libelf libgcc openssl pahole perl python
+  rust rust-bindgen rust-src tar xxhash xz zlib zstd
+)
+depends=('coreutils' 'kmod' 'mkinitcpio')
+optdepends=(
+  'linux-firmware: firmware images needed for some devices'
+  'wireless-regdb: to set the correct wireless channels of your country'
+)
+options=('!debug' '!strip')
+_srcname=linux-${pkgver%.*}
+_srctag=v${pkgver%.*}-${pkgver##*.}
+source=(
+  "https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/${_srcname}.tar.xz"
+  "https://github.com/archlinux/linux/releases/download/${_srctag}/linux-${_srctag}.patch.zst"
+  'config.x86_64'
+  'linux.preset'
+  'linux.hook'
+)
+sha256sums=(
+  '039aef84f2b0994aeda3f4fcfc3d02ec9d7a9bbb9020ea264c43f446c860f606'
+  '366b1efc1a4fa6e39713ae89e006d99b9f790682358b8bc84c784754a9d70b94'
+  '1f3e8749a93069a2e4d5a20a14884724a99471388b5ffc0d1b5dbdff35ee1f6d'
+  'e3b75ad14daa64902c7418588941ac36dae7a42e50d40bcb3a049d71ef57f86f'
+  '6703cf4d583e033a154527bc470267a402dde160cec36b2f167e15592e235222'
+)
+provides=(
+  'linux' 'linux-headers' 'LINUX-HEADERS'
+  'KSMBD-MODULE' 'NTSYNC-MODULE' 'VIRTUALBOX-GUEST-MODULES' 'WIREGUARD-MODULE'
+)
+conflicts=('linux' 'linux-headers')
+replaces=(
+  'linux' 'linux-headers' 'virtualbox-guest-modules-arch' 'wireguard-arch'
+)
+backup=('etc/mkinitcpio.d/linux.preset')
+
+export KBUILD_BUILD_HOST=kibaos
+export KBUILD_BUILD_USER=$pkgbase
+export KBUILD_BUILD_TIMESTAMP="$(date -Ru${SOURCE_DATE_EPOCH:+d @$SOURCE_DATE_EPOCH})"
+
+prepare() {
+  cd "$_srcname"
+  printf -- '-%s\n' "$pkgrel" > localversion.10-pkgrel
+  printf '%s\n' '-kibaos' > localversion.20-pkgname
+  for src in "${source[@]}"; do
+    src="${src%%::*}"
+    src="${src##*/}"
+    src="${src%.zst}"
+    [[ $src = *.patch ]] || continue
+    patch -Np1 < "../$src"
+  done
+  cp ../config.x86_64 .config
+  make olddefconfig
+  make -s kernelrelease > version
+}
+
+build() {
+  cd "$_srcname"
+  make all
+  if [[ $(scripts/config -s CONFIG_DEBUG_INFO_BTF) == y ]]; then
+    make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
+  fi
+}
+
+package() {
+  cd "$_srcname"
+  local kver
+  kver=$(<version)
+  local modulesdir="$pkgdir/usr/lib/modules/$kver"
+  local builddir="$modulesdir/build"
+  local karch=x86
+
+  install -Dm644 "$(make -s image_name)" "$pkgdir/boot/vmlinuz-linux"
+  install -Dm644 "$(make -s image_name)" "$modulesdir/vmlinuz"
+  echo linux | install -Dm644 /dev/stdin "$modulesdir/pkgbase"
+  ZSTD_CLEVEL=19 make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 \
+    DEPMOD=/doesnt/exist modules_install
+  rm -f "$modulesdir/build" "$modulesdir/source"
+
+  install -Dt "$builddir" -m644 .config Makefile Module.symvers System.map \
+    localversion.* version vmlinux
+  install -Dt "$builddir/kernel" -m644 kernel/Makefile
+  install -Dt "$builddir/arch/$karch" -m644 "arch/$karch/Makefile"
+  cp -t "$builddir" -a scripts
+  cp -t "$builddir" -a include
+  cp -t "$builddir/arch/$karch" -a "arch/$karch/include"
+  install -Dt "$builddir/arch/$karch/kernel" -m644 "arch/$karch/kernel/asm-offsets.s"
+  find . -name 'Kconfig*' -exec install -Dm644 {} "$builddir/{}" \;
+  if [[ $(scripts/config -s CONFIG_HAVE_STACK_VALIDATION) == y ]]; then
+    install -Dt "$builddir/tools/objtool" -m755 tools/objtool/objtool
+  fi
+  if [[ $(scripts/config -s CONFIG_DEBUG_INFO_BTF_MODULES) == y ]]; then
+    install -Dt "$builddir/tools/bpf/resolve_btfids" -m755 tools/bpf/resolve_btfids/resolve_btfids
+  fi
+  if [[ $(scripts/config -s CONFIG_RUST) == y ]]; then
+    install -Dt "$builddir/rust" -m644 rust/*.rmeta
+    install -Dt "$builddir/rust" -m755 rust/*.so
+  fi
+  install -Dm644 "${srcdir}/linux.preset" "${pkgdir}/etc/mkinitcpio.d/linux.preset"
+  install -Dm644 "${srcdir}/linux.hook" "${pkgdir}/usr/share/libalpm/hooks/90-kibaos-kernel.hook"
+  mkdir -p "$pkgdir/usr/src"
+  ln -sfn "/usr/lib/modules/$kver/build" "$pkgdir/usr/src/linux"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

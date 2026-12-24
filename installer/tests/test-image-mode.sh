@@ -38,13 +38,20 @@ printf '%s\n' 'local repository database' >"$TMP/repo/kibaos-core.db.tar.gz"
 stage() { # work root, then any extra environment for the build
   local work=$1
   shift
-  env \
+  if ! env \
     KIBAOS_ARCH_SNAPSHOT=2026/07/12 \
     KIBAOS_REPO_DIR="$TMP/repo" \
     KIBAOS_ALLOW_UNSIGNED=1 \
     KIBAOS_INSTALLER_WORK_ROOT="$work" \
     "$@" \
-    "$ROOT/installer/build-iso.sh" --stage-only
+    "$ROOT/installer/build-iso.sh" --stage-only; then
+    return 1
+  fi
+  # The repository URL contains the staging directory. Normalize that fixture
+  # path before comparing two independently staged profiles.
+  if [[ -f $work/profile/pacman.conf ]]; then
+    sed -i "s|$work|$TMP/work|g" "$work/profile/pacman.conf"
+  fi
 }
 
 # A mode nothing builds stops the build before it stages anything, with the
@@ -138,61 +145,42 @@ for entry_path in "$ROOT"/installer/archiso/efiboot/loader/entries/*.conf; do
   }
 done
 
-# The desktop, which an installer medium carries and the product image does
-# not. Its package files are already on the medium, so the mode adds the
-# package list, the repository stanza mkarchiso installs them from and the
-# unit enabled at boot; the desktop's own boot entries are in both stagings,
-# because a menu that hides an entry is a menu that has to be read to find out
-# why, and the session itself says what the image is missing.
-if grep -Fxq 'chromiumos-ash' "$live_profile/packages.x86_64"; then
-  echo 'the live image carries the desktop' >&2
-  exit 1
-fi
-if grep -Fq '[kibaos-core]' "$live_profile/pacman.conf"; then
-  echo 'the live image points mkarchiso at the KibaOS repository' >&2
-  exit 1
-fi
-if [[ -e $live_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]]; then
-  echo 'the live image enables the live desktop' >&2
-  exit 1
-fi
-grep -Fxq 'chromiumos-ash' "$installer_profile/packages.x86_64"
-grep -Fq '[kibaos-core]' "$installer_profile/pacman.conf"
-[[ -L $installer_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]] || {
-  echo 'the installer image carries the desktop and never starts it' >&2
-  exit 1
-}
+# Both image modes carry the desktop by default. The product image starts it
+# directly; the installer image keeps the graphical installer as its default
+# but still offers the desktop from its boot menu.
+for profile in "$live_profile" "$installer_profile"; do
+  grep -Fxq 'chromiumos-ash' "$profile/packages.x86_64"
+  grep -Fq '[kibaos-core]' "$profile/pacman.conf"
+  [[ -L $profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]] || {
+    echo 'an image mode carries the desktop and never starts it' >&2
+    exit 1
+  }
+done
 
-# The mode is those files and nothing else. An installer medium that also
-# lost its text installer, its speech entry, its safe-graphics entry or its
-# recovery shell is a machine with no way back from a failing install.
-#
-# loader.conf is not written at all: it already names the graphical entry, and
-# the assertion above is what keeps that true, so it is equal in the two
-# stagings and is not in this list. The enabled unit is here because only the
-# medium that carries the desktop enables it.
+# The mode changes the medium's identity and its default boot entry, not the
+# desktop payload or the recovery entries.
 changed=$(diff -rq --no-dereference -- "$live_profile" "$installer_profile" |
   sed -e "s|^Files $live_profile/||" -e 's| and .*||' \
     -e "s|^Only in $installer_profile/||" -e 's|: |/|' |
   LC_ALL=C sort || true)
-expected=$'airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service\nefiboot/loader/entries/01-kibaos-gui.conf\npackages.x86_64\npacman.conf\nprofiledef.sh'
+expected=$'efiboot/loader/entries/01-kibaos-gui.conf\nefiboot/loader/loader.conf\nprofiledef.sh'
 [[ $changed == "$expected" ]] || {
   echo "the installer mode changed more than the files that name it:" >&2
   printf '%s\n' "$changed" >&2
   exit 1
 }
 
-# And the escape hatch: the desktop is the largest thing this medium can
-# carry, so a build without the room for it has to be able to say no and get
-# the installer it would have got before. The same staging with the desktop
-# turned off is the live staging, package list, repository stanza and enabled
-# unit included.
+# The escape hatch builds the same payload without the desktop in either mode.
+stage "$TMP/work_live_no_desktop" KIBAOS_IMAGE_MODE=live KIBAOS_LIVE_DESKTOP=0 \
+  >/dev/null
 stage "$TMP/work_no_desktop" KIBAOS_IMAGE_MODE=installer KIBAOS_LIVE_DESKTOP=0 \
   >/dev/null
+live_no_desktop_profile=$TMP/work_live_no_desktop/profile
 no_desktop_profile=$TMP/work_no_desktop/profile
-diff -q "$live_profile/packages.x86_64" "$no_desktop_profile/packages.x86_64"
-diff -q "$live_profile/pacman.conf" "$no_desktop_profile/pacman.conf"
+diff -q "$live_no_desktop_profile/packages.x86_64" "$no_desktop_profile/packages.x86_64"
+diff -q "$live_no_desktop_profile/pacman.conf" "$no_desktop_profile/pacman.conf"
 [[ ! -e $no_desktop_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]]
+[[ ! -e $live_no_desktop_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]]
 
 # The file mkarchiso writes, from the profile it is given, and the file the
 # build looks for afterwards. The build reads the second name out of the staged

@@ -1,0 +1,21 @@
+pkgbase = checkpolicy
+	pkgdesc = SELinux policy compiler
+	pkgver = 3.11
+	pkgrel = 1
+	url = https://github.com/SELinuxProject/selinux
+	arch = i686
+	arch = x86_64
+	arch = aarch64
+	groups = selinux
+	license = GPL2
+	makedepends = libsepol>=3.8
+	provides = selinux-usr-checkpolicy=3.11-1
+	conflicts = selinux-usr-checkpolicy
+	source = https://github.com/SELinuxProject/selinux/releases/download/3.11/checkpolicy-3.11.tar.gz
+	source = https://github.com/SELinuxProject/selinux/releases/download/3.11/checkpolicy-3.11.tar.gz.asc
+	validpgpkeys = 63191CE94183098689CAB8DB7EF137EC935B0EAF
+	validpgpkeys = 68D21823342A13683AEB3E4EFB4C685B5DC1C13E
+	sha256sums = 9b81bfceef7fa9d02f9872e56a786f343dc58ef4b5713dce0d5c416e5b84cefa
+	sha256sums = SKIP
+
+pkgname = checkpolicy

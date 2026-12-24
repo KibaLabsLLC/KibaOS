@@ -300,9 +300,9 @@ _q apps \
 _q auto_snapshots \
   label 'Take a snapshot before every update?' \
   short 'Update snapshots' \
-  help 'Btrfs only. A copy of the system is kept from just before each change to its packages, the last three of them, and the startup menu can go back to the newest.' \
+  help 'Btrfs only. Keep a known-good snapshot before package changes and boot-test the updated system with automatic fallback.' \
   type bool \
-  default no \
+  default yes \
   validator kibaos_valid_yes_no \
   error 'Answer yes or no.' \
   advanced yes \

@@ -56,8 +56,8 @@ Developed and maintained by [Kiba Labs, LLC](https://kibaos.com).
 - **KibaDE** — a simple, easy-to-use desktop.
 - **Everyday apps** — the tools you need, ready to go the moment you turn it on.
 - **One design** — the same look and feel throughout.
-- **A way back** — the desktop can save a copy of the system before an update.
-  If the update causes a problem, start from that copy again.
+- **A way back** - Btrfs installations keep two bootable system snapshots.
+  If an update causes a problem, KibaOS can fall back to the previous one.
 
 ## What you need
 
@@ -132,7 +132,8 @@ that line before you answer.
   **Alongside** keeps what is already there and uses free space only. It never
   shrinks an existing part of the disk to make room.
 - **Keep the default disk format if you want a way back.** The default, Btrfs,
-  can save a copy of the whole system. The other choices, ext4 and xfs, cannot.
+  provides two bootable snapshot slots and automatic fallback. The other choices,
+  ext4 and xfs, do not provide snapshot rollback.
 - **Protect the whole disk if you travel.** This covers the whole system, not
   one folder. If you forget the long password, the files cannot be recovered.
 - **Choose Hibernate only if you want it.** A file for sleep can be added later,
@@ -144,10 +145,10 @@ that line before you answer.
 
 - **The first start is slower.** The system sets itself up once. Later starts
   are faster.
-- **The startup menu has a way back.** If an update goes wrong, start the
-  system from the saved copy. It changes nothing on the way, so you can undo it.
-- **Save a copy before updates.** In the installer, choose to keep a copy of the
-  system from just before each change. The last three are kept.
+- **The boot system has a way back.** If an updated system does not start
+  correctly, systemd-boot can try the previous snapshot automatically.
+- **Updates keep a fallback.** Btrfs keeps a known-good snapshot before package
+  changes. Manual recovery snapshots are also available from the recovery tool.
 - **Pick a wallpaper and the colours follow.** **Automatic** picks one that
   changes with the time of day.
 - **Let the screen size work itself out.** **Automatic** sets the size of things

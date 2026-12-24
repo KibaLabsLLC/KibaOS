@@ -33,6 +33,7 @@ while IFS= read -r name; do
   gpg --batch --quiet --homedir "$TMP/gnupg" --passphrase '' \
     --local-user "$fingerprint" --detach-sign --output "$package.sig" "$package"
 done <"$ROOT/installer/expected-packages.txt"
+printf '%s\n' 'local repository database' >"$TMP/repo/kibaos-core.db.tar.gz"
 
 env \
   KIBAOS_ARCH_SNAPSHOT=2026/07/12 \

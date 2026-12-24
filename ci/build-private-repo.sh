@@ -26,16 +26,23 @@ DEFAULT_PACKAGES=(
   "kibaos"
   "kibaos-full"
 )
-# Two of those are not built from this tree by the loop below: chromiumos-ash
-# needs a Chromium tree and kibaosfs a Cargo workspace, and each has its own
-# script that produces a package before this one runs. They are copied into
-# REPO_DIR rather than built, and they are still part of the set the ISO
-# requires. This list is the difference between "not built here" and "missing
-# from the repository", which was the same thing to every caller until an ISO
-# build failed on it: 18 packages are expected and the repository had 17.
+# These packages are copied into REPO_DIR rather than built by the loop below.
+# chromiumos-ash needs a Chromium tree and kibaosfs a Cargo workspace; the
+# kernel and SELinux packages are built by ci/build-hardening-packages.sh.
+# They are still part of the set the ISO requires, so the build loop below uses
+# the union of the normal and prebuilt lists instead of silently omitting them.
 DEFAULT_PREBUILT_PACKAGES=(
   "chromiumos-ash"
   "kibaosfs"
+  "kibaos-kernel"
+  "libsepol"
+  "libselinux"
+  "libsemanage"
+  "policycoreutils"
+  "checkpolicy"
+  "semodule-utils"
+  "selinux-refpolicy-arch"
+  "kibaos-selinux"
 )
 DEFAULT_NODEPS_PACKAGES=(
   "kibaos-account-helper"
@@ -240,7 +247,14 @@ fi
 
 mkdir -p "${REPO_DIR}"
 
-for pkgdir in "${PACKAGES[@]}"; do
+BUILD_PACKAGES=()
+declare -A build_seen=()
+for pkgdir in "${PACKAGES[@]}" "${PREBUILT_PACKAGES[@]}"; do
+  [[ -n ${build_seen[$pkgdir]:-} ]] && continue
+  build_seen[$pkgdir]=1
+  BUILD_PACKAGES+=("$pkgdir")
+done
+for pkgdir in "${BUILD_PACKAGES[@]}"; do
   # A package whose sources are not in this tree arrives built: copying it in
   # is the step, and a missing one is named here rather than discovered by the
   # ISO hours later as "the repository names do not match the release set".

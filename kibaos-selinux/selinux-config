@@ -1,0 +1,3 @@
+SELINUX=enforcing
+SELINUXTYPE=refpolicy-arch
+SETLOCALDEFS=0
