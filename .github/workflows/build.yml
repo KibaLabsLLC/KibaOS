@@ -601,18 +601,19 @@ jobs:
           # build's own key, made inside the container, and the one every
           # package signature in that repository was made with.
           #
-          # A container that stopped before the package step left neither the
-          # repository nor this key. The rerun above writes both, and
-          # build-iso.sh finds the key beside the repository on its own, so
-          # they are passed only when they are already here and checked after
-          # the container has finished. Checking before it would fail every
-          # rerun before it started.
+          # Only passed when the build container finished on its own. When it
+          # ended with a code, the rerun above runs build-kibaos.sh again, and
+          # that run makes a new ephemeral key and writes it over
+          # .build/kibaos-release.gpg; a fingerprint read from the old file
+          # would not match the key the image is staged with. On that path the
+          # two variables stay unset and build-iso.sh reads the key beside the
+          # repository itself, after the rerun has written it.
           if ! command -v gpg >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -q --no-install-recommends gnupg
           fi
           repo_env=()
-          if [ -s "$keyring" ]; then
+          if [ "$code" = 0 ] && [ -s "$keyring" ]; then
             # || true, because an unreadable key is the case the message below
             # is for, and set -e would stop on the pipeline first.
             fingerprint=$(gpg --batch --with-colons --show-keys "$keyring" 2>/dev/null |
