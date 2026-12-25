@@ -133,7 +133,7 @@ def main() -> int:
             if picture_path:
                 picture = Gtk.Picture.new_for_filename(picture_path)
                 picture.set_content_fit(Gtk.ContentFit.CONTAIN)
-                picture.set_content_height(190)
+                picture.set_size_request(-1, 190)
                 picture.set_can_shrink(True)
                 introduction.add(picture)
             page.add(introduction)

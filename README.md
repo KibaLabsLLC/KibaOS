@@ -121,6 +121,8 @@ UEFI firmware does not handle this shortcut. If the firmware boot menu is still
 visible, choose **KibaOS internet recovery** instead. The same entry is in the
 KibaOS boot menu when the shortcut is missed.
 
+[Headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png).
+
 Recovery can connect to Wi-Fi, reinstall the `chromiumos-ash` desktop package,
 check and repair an unmounted Btrfs, ext4, or XFS filesystem, and back up or
 restore the systemd-boot record. Choose the installation explicitly and confirm
