@@ -245,8 +245,11 @@ grep -Fq 'kibaos.installer=recovery' "$TMP/work/profile/efiboot/loader/entries/1
 grep -Fxq 'wifi.powersave=2' "$TMP/work/profile/airootfs/etc/NetworkManager/conf.d/90-kibaos-wifi.conf"
 grep -Fxq DisableDownloadTimeout "$ROOT/installer/archiso/pacman.conf"
 grep -Fq 'XferCommand = /usr/bin/curl ' "$ROOT/installer/archiso/pacman.conf"
-grep -Fq '--retry 5' "$ROOT/installer/archiso/pacman.conf"
+grep -Fq -- '--retry 5' "$ROOT/installer/archiso/pacman.conf"
+grep -Fq -- '--retry-connrefused' "$ROOT/installer/archiso/pacman.conf"
 grep -Fq 'XferCommand = /usr/bin/curl ' \
+  "$ROOT/installer/archiso/airootfs/etc/pacman.conf"
+grep -Fq -- '--retry-connrefused' \
   "$ROOT/installer/archiso/airootfs/etc/pacman.conf"
 grep -Fq 'MAX_ISO_BYTES=${KIBAOS_MAX_ISO_BYTES:-4294967296}' "$ROOT/installer/build-iso.sh"
 grep -Fq 'iso_bytes=' "$ROOT/installer/build-iso.sh"
