@@ -35,6 +35,7 @@
 - [Try it before you install it](#try-it-before-you-install-it)
 - [Get KibaOS](#get-kibaos)
 - [Install KibaOS](#install-kibaos)
+  - [Internet recovery](#internet-recovery)
 - [Tips](#tips)
 - [Get help](#get-help)
 - [Support KibaOS](#support-kibaos)
@@ -111,6 +112,28 @@ that line before you answer.
 > On a Mac, the first start after the install may go back to macOS. Hold
 > **Option** again, choose **EFI Boot**, and hold **Ctrl** while you choose it to
 > make it the one the Mac starts by itself.
+
+### Internet recovery
+
+The KibaOS USB includes a graphical **Internet recovery** program. While the
+live system is starting, press **Super+R** during the first minute to open it.
+UEFI firmware does not handle this shortcut. If the firmware boot menu is still
+visible, choose **KibaOS internet recovery** instead. The same entry is in the
+KibaOS boot menu when the shortcut is missed.
+
+[Headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png).
+
+Recovery can connect to Wi-Fi, reinstall the `chromiumos-ash` desktop package,
+check and repair an unmounted Btrfs, ext4, or XFS filesystem, and back up or
+restore the systemd-boot record. Choose the installation explicitly and confirm
+every action. Back up to a persistent USB drive or another disk, not a folder in
+the live system's memory. A boot-record backup contains the bootloader files,
+not raw firmware NVRAM variables. Restore is limited to the same disk, and the
+kernel files named by the saved entries must still be present.
+
+Encrypted disks and disks that are currently mounted are not offered for repair.
+Unlock or unmount them before starting recovery. Graphical recovery is included
+in graphical images; text-only images do not carry the GTK recovery program.
 
 ## Tips
 

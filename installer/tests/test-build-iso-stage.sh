@@ -224,6 +224,15 @@ for package in gtk4 libadwaita python-gobject cage python-cairo ttf-jetbrains-mo
 done
 [[ -r $TMP/work/profile/airootfs/etc/kibaos-installer/gui-release-manifest.json ]]
 [[ -r $TMP/work/profile/airootfs/etc/kibaos-installer/gui-enabled ]]
+[[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-recovery-gui ]]
+[[ -r $TMP/work/profile/airootfs/usr/local/lib/kibaos/kibaos_recovery.py ]]
+[[ -r $TMP/work/profile/airootfs/usr/local/share/kibaos/kibaos-recovery-mascot.png ]]
+[[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-recovery-start ]]
+[[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-recovery-hotkey ]]
+[[ -r $TMP/work/profile/airootfs/etc/systemd/system/kibaos-internet-recovery.service ]]
+[[ -r $TMP/work/profile/airootfs/etc/systemd/system/kibaos-recovery-hotkey.service ]]
+[[ -L $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
+grep -Fq 'kibaos.installer=recovery' "$TMP/work/profile/efiboot/loader/entries/10-kibaos-recovery.conf"
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-installer-tui ]]
 [[ ! -e $TMP/work/profile/airootfs/usr/local/sbin/kibaos-installer ]]
 [[ -r $TMP/work/profile/airootfs/usr/local/lib/kibaos/kibaos-staging.sh ]]
@@ -281,6 +290,12 @@ text_profile=$TMP/work_text_only/profile
 [[ -r $text_profile/airootfs/usr/local/lib/kibaos/kibaos-keyboard.sh ]]
 [[ ! -e $text_profile/airootfs/usr/local/sbin/kibaos-installer-gui ]]
 [[ ! -e $text_profile/airootfs/usr/local/sbin/kibaos-installer-gui-bridge ]]
+[[ ! -e $text_profile/airootfs/usr/local/sbin/kibaos-recovery-gui ]]
+[[ ! -e $text_profile/airootfs/usr/local/lib/kibaos/kibaos_recovery.py ]]
+[[ ! -e $text_profile/airootfs/usr/local/share/kibaos/kibaos-recovery-mascot.png ]]
+[[ -x $text_profile/airootfs/usr/local/sbin/kibaos-recovery-start ]]
+[[ -x $text_profile/airootfs/usr/local/sbin/kibaos-recovery-hotkey ]]
+[[ -L $text_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
 [[ ! -e $text_profile/airootfs/etc/kibaos-installer/gui-enabled ]]
 [[ ! -e $text_profile/airootfs/etc/kibaos-installer/gui-release-manifest.json ]]
 for package in cage gtk4 libadwaita python-cairo python-gobject ttf-jetbrains-mono; do
@@ -290,6 +305,9 @@ for package in cage gtk4 libadwaita python-cairo python-gobject ttf-jetbrains-mo
   }
 done
 ! grep -Fq '/usr/local/sbin/kibaos-installer-gui' "$text_profile/profiledef.sh"
+! grep -Fq '/usr/local/sbin/kibaos-recovery-gui' "$text_profile/profiledef.sh"
+! grep -Fq '/usr/local/lib/kibaos/kibaos_recovery.py' "$text_profile/profiledef.sh"
+! grep -Fq '/usr/local/share/kibaos/kibaos-recovery-mascot.png' "$text_profile/profiledef.sh"
 ! grep -Fq '/usr/local/lib/kibaos/kibaos_gui/' "$text_profile/profiledef.sh"
 
 # The two packages the speech boot entry is made of. Same argument as xfsprogs

@@ -1,6 +1,6 @@
 pkgname=kibaos-selinux
 pkgver=1.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc='KibaOS SELinux policy loading, relabeling and firewall defaults'
 arch=('any')
 url='https://github.com/KibaLabsLLC/KibaOS'
@@ -15,12 +15,14 @@ source=(
   'nftables.conf'
   'kibaos-selinux-init'
   'kibaos-selinux-init.service'
+  'LICENSE'
 )
 sha256sums=(
   '8baed11fd41572c0e01ef732f2aec72a51f5b16ef3f0fa0c428dc5330a0b8b34'
   'f052b8d09e95164fc33ebbb748e046dff4aa5acf2fd406505c8d890572d1001b'
   'ea6179f08d45b9db0e7440cd82bad7320b1060f0be4d31545c259050e78b188b'
   '5ece9bd3124119b95337c2965e54e43fdb07e2dbe2c03b11a1259163b1197e1d'
+  '4f14d9b40bd74b0717c8e46ace5e0955a6bc8660b1ca599ca29faa89268df21f'
 )
 
 package() {
@@ -28,5 +30,5 @@ package() {
   install -Dm644 "${srcdir}/nftables.conf" "${pkgdir}/etc/nftables.conf"
   install -Dm755 "${srcdir}/kibaos-selinux-init" "${pkgdir}/usr/bin/kibaos-selinux-init"
   install -Dm644 "${srcdir}/kibaos-selinux-init.service" "${pkgdir}/usr/lib/systemd/system/kibaos-selinux-init.service"
-  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

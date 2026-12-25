@@ -25,6 +25,7 @@ test-gui-theme.sh	1
 test-gui-widgets.sh	0
 test-hardware-qualify-args.sh	0
 test-image-mode.sh	2
+test-internet-recovery.sh	0
 test-mac-boot-media.sh	12
 test-install-dry-run.sh	5
 test-installer-failure.sh	0

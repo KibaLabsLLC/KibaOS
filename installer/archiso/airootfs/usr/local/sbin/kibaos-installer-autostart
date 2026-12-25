@@ -21,6 +21,7 @@ set -Eeuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 CMDLINE_FILE=${KIBAOS_CMDLINE_FILE:-/proc/cmdline}
 START=${KIBAOS_INSTALLER_START:-kibaos-installer-start}
+RECOVERY_START=${KIBAOS_RECOVERY_START:-kibaos-recovery-start}
 STAMP=${KIBAOS_AUTOSTART_STAMP:-/run/kibaos-installer-autostart}
 ANSWERS_DEVICE=${KIBAOS_ANSWERS_DEVICE:-}
 ANSWERS_FILE=${KIBAOS_ANSWERS_FILE:-/run/kibaos-installer-answers}
@@ -108,6 +109,9 @@ case $request in
     "$START" --graphical --safe-graphics "${COMMON[@]}"
     ;;
   text)   "$START" --text "${COMMON[@]}" ;;
+  recovery)
+    "$RECOVERY_START"
+    ;;
   speech)
     # The menu started a talking installer. Recording it makes the menu's
     # choice an answer like any other, so the installed system talks after the

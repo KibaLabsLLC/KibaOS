@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import threading
+
+SELF_DIR = os.path.dirname(os.path.realpath(__file__))
+for _lib in ("/usr/local/lib/kibaos", os.path.join(SELF_DIR, "..", "lib")):
+    _lib = os.path.normpath(_lib)
+    if _lib not in sys.path:
+        sys.path.insert(0, _lib)
+
+from kibaos_gui import stage as S
+
+
+def report_decline(reason: str) -> int:
+    print(f"kibaos-recovery-gui: {reason}", file=sys.stderr)
+    S.report(S.DECLINED)
+    return 1
+
+
+def toolkit_available() -> tuple[bool, str]:
+    try:
+        import gi
+    except ImportError:
+        return False, "the graphical toolkit is not installed on this image"
+    try:
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("Adw", "1")
+        gi.require_version("Gdk", "4.0")
+        from gi.repository import Adw, Gdk, Gtk
+    except (ImportError, ValueError) as exc:
+        return False, f"the graphical toolkit is not usable here: {exc}"
+    return True, ""
+
+
+def asset_path(name: str) -> str | None:
+    directories = [
+        os.environ.get("KIBAOS_ASSET_DIR", ""),
+        "/usr/local/share/kibaos",
+        os.path.join(SELF_DIR, "..", "assets"),
+    ]
+    for directory in directories:
+        if directory:
+            path = os.path.join(directory, name)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="kibaos-recovery-gui")
+    parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    ok, reason = toolkit_available()
+    if args.self_check:
+        print(f"toolkit: {'ok' if ok else reason}")
+        print("recovery: backend ready")
+        return 0 if ok else 1
+    if not ok:
+        return report_decline(reason)
+    if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
+        return report_decline("no display is running for KibaOS recovery")
+
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+
+    from kibaos_recovery import RecoveryBackend, RecoveryError
+
+    class RecoveryWindow(Adw.ApplicationWindow):
+        def __init__(self, application: Adw.Application):
+            super().__init__(application=application)
+            self.backend = RecoveryBackend()
+            self.targets = []
+            self.busy = False
+            self._chooser = None
+            self.set_title("KibaOS internet recovery")
+            self.set_default_size(920, 760)
+            self.add_css_class("kibaos")
+            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+            self._load_theme()
+            self._build()
+            self.connect("close-request", self._on_close)
+            self.refresh_targets()
+            self.refresh_network()
+
+        def _load_theme(self) -> None:
+            display = Gdk.Display.get_default()
+            if display is None:
+                return
+            candidates = [
+                os.environ.get("KIBAOS_THEME_CSS", ""),
+                "/usr/local/lib/kibaos/kibaos_gui/theme.css",
+                os.path.join(SELF_DIR, "..", "lib", "kibaos_gui", "theme.css"),
+            ]
+            for candidate in candidates:
+                if candidate and os.path.isfile(candidate):
+                    provider = Gtk.CssProvider()
+                    try:
+                        provider.load_from_path(candidate)
+                        Gtk.StyleContext.add_provider_for_display(
+                            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+                        )
+                    except GLib.Error:
+                        pass
+                    return
+
+        def _build(self) -> None:
+            toolbar = Adw.ToolbarView()
+            header = Adw.HeaderBar()
+            header.set_title_widget(Adw.WindowTitle(
+                title="KibaOS recovery", subtitle="Internet repair"
+            ))
+            close = Gtk.Button(label="Close")
+            close.connect("clicked", lambda *_: self.close())
+            header.pack_end(close)
+            toolbar.add_top_bar(header)
+            page = Adw.PreferencesPage()
+            toolbar.set_content(page)
+            self.set_content(toolbar)
+
+            introduction = Adw.PreferencesGroup()
+            introduction.set_title("A way back")
+            introduction.set_description(
+                "Repair an installed KibaOS system without erasing your files."
+            )
+            picture_path = asset_path("kibaos-recovery-mascot.png")
+            if picture_path:
+                picture = Gtk.Picture.new_for_filename(picture_path)
+                picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+                picture.set_size_request(-1, 190)
+                picture.set_can_shrink(True)
+                introduction.add(picture)
+            page.add(introduction)
+
+            network = Adw.PreferencesGroup(
+                title="Internet",
+                description="Package repair needs a working connection."
+            )
+            self.network_row = Adw.ActionRow(title="Checking the connection")
+            self.network_row.set_subtitle("NetworkManager is being asked.")
+            network.add(self.network_row)
+            self.ssid = Adw.EntryRow(title="Wi-Fi network")
+            network.add(self.ssid)
+            self.password = Adw.PasswordEntryRow(title="Password")
+            network.add(self.password)
+            connect = Gtk.Button(label="Connect")
+            connect.add_css_class("suggested-action")
+            connect.set_valign(Gtk.Align.CENTER)
+            connect.connect("clicked", lambda *_: self.connect_wifi())
+            self.password.add_suffix(connect)
+            page.add(network)
+
+            installation = Adw.PreferencesGroup(
+                title="Installation",
+                description="Only unmounted, supported disk partitions are listed."
+            )
+            self.target_row = Adw.ActionRow(
+                title="Choose an installation",
+                subtitle="No disk is selected until you choose one here."
+            )
+            installation.add(self.target_row)
+            target_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            target_box.set_margin_top(8)
+            target_box.set_margin_bottom(8)
+            self.target_drop = Gtk.DropDown()
+            self.target_drop.set_hexpand(True)
+            target_box.append(self.target_drop)
+            refresh = Gtk.Button(label="Refresh")
+            refresh.connect("clicked", lambda *_: self.refresh_targets())
+            target_box.append(refresh)
+            installation.add(target_box)
+            page.add(installation)
+
+            actions = Adw.PreferencesGroup(
+                title="Recovery actions",
+                description="Every write asks for your confirmation."
+            )
+            self.action_buttons = {}
+            for key, title, subtitle, button in (
+                ("reinstall", "Reinstall desktop", "Reinstall the chromiumos-ash package.", "Reinstall"),
+                ("repair", "Repair filesystem", "Check and repair the selected unmounted disk.", "Repair"),
+                ("backup", "Back up boot record", "Copy bootloader files to a persistent folder.", "Back up"),
+                ("restore", "Restore boot record", "Restore a saved bootloader record.", "Restore"),
+            ):
+                row = Adw.ActionRow(title=title, subtitle=subtitle)
+                action = Gtk.Button(label=button)
+                action.set_valign(Gtk.Align.CENTER)
+                if key in {"repair", "restore"}:
+                    action.add_css_class("destructive-action")
+                action.connect("clicked", lambda _button, name=key: self.request_action(name))
+                row.add_suffix(action)
+                actions.add(row)
+                self.action_buttons[key] = action
+            page.add(actions)
+
+            status_group = Adw.PreferencesGroup(title="Status")
+            status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            status_box.set_margin_top(10)
+            status_box.set_margin_bottom(10)
+            self.spinner = Gtk.Spinner()
+            self.spinner.set_visible(False)
+            status_box.append(self.spinner)
+            self.status = Gtk.Label(label="Ready. Nothing has been changed.")
+            self.status.set_wrap(True)
+            self.status.set_xalign(0)
+            self.status.set_hexpand(True)
+            status_box.append(self.status)
+            status_group.add(status_box)
+            page.add(status_group)
+
+        def _load_targets(self) -> list:
+            try:
+                return self.backend.list_targets()
+            except RecoveryError as exc:
+                self.status.set_label(str(exc))
+                return []
+
+        def refresh_targets(self) -> None:
+            self.targets = self._load_targets()
+            model = Gtk.StringList()
+            for target in self.targets:
+                model.append(target.label)
+            self.target_drop.set_model(model)
+            if self.targets:
+                self.target_drop.set_selected(0)
+                self.target_row.set_subtitle("Select the disk to recover, then choose an action.")
+            else:
+                self.target_row.set_subtitle("No unmounted KibaOS or Arch disk partition was found.")
+            for button in self.action_buttons.values():
+                button.set_sensitive(bool(self.targets) and not self.busy)
+
+        def selected_target(self):
+            index = self.target_drop.get_selected()
+            if index >= len(self.targets):
+                self.status.set_label("Choose an installation first.")
+                return None
+            return self.targets[index]
+
+        def refresh_network(self) -> None:
+            try:
+                status = self.backend.network_status()
+            except RecoveryError as exc:
+                self.network_row.set_title("Network status is unavailable")
+                self.network_row.set_subtitle(str(exc))
+                return
+            self.network_row.set_title(status["summary"])
+            self.network_row.set_subtitle(
+                "Connected" if status["connected"] else "Connect to Wi-Fi or use a cable before reinstalling."
+            )
+
+        def connect_wifi(self) -> None:
+            ssid = self.ssid.get_text()
+            password = self.password.get_text()
+            self.status.set_label("Connecting to Wi-Fi...")
+
+            def work() -> None:
+                try:
+                    result = self.backend.connect_wifi(ssid, password)
+                    error = ""
+                except RecoveryError as exc:
+                    result = {}
+                    error = str(exc)
+                GLib.idle_add(self._network_done, result, error)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def _network_done(self, result: dict, error: str) -> bool:
+            if error:
+                self.status.set_label(error)
+            else:
+                self.network_row.set_title(result.get("summary", "Network updated"))
+                self.status.set_label("Network connection updated.")
+                self.password.set_text("")
+            return False
+
+        def _choose_folder(self, title: str, callback) -> None:
+            if self._chooser is not None:
+                return
+            try:
+                chooser = Gtk.FileChooserNative.new(
+                    title, self, Gtk.FileChooserAction.SELECT_FOLDER, "Choose", "Cancel"
+                )
+            except Exception as exc:
+                self.status.set_label(f"Could not open the folder picker: {exc}")
+                return
+            self._chooser = chooser
+            for folder in ("/run/media", "/media", "/mnt"):
+                if os.path.isdir(folder) and hasattr(chooser, "set_current_folder"):
+                    try:
+                        chooser.set_current_folder(folder)
+                        break
+                    except Exception:
+                        pass
+
+            def response(native, response_id) -> None:
+                self._chooser = None
+                if response_id == Gtk.ResponseType.ACCEPT:
+                    file = native.get_file()
+                    path = file.get_path() if file is not None else ""
+                    if path:
+                        callback(path)
+                if hasattr(native, "destroy"):
+                    native.destroy()
+                else:
+                    native.hide()
+
+            chooser.connect("response", response)
+            chooser.show()
+
+        def request_action(self, action: str) -> None:
+            if self.busy:
+                return
+            target = self.selected_target()
+            if target is None:
+                return
+            if action == "backup":
+                self._choose_folder(
+                    "Choose a persistent backup folder",
+                    lambda path: self.confirm_action(action, target, path),
+                )
+                return
+            if action == "restore":
+                self._choose_folder(
+                    "Choose a saved boot-record folder",
+                    lambda path: self.confirm_action(action, target, path),
+                )
+                return
+            self.confirm_action(action, target, "")
+
+        def confirm_action(self, action: str, target, path: str) -> None:
+            labels = {
+                "reinstall": ("Reinstall the desktop?", "Reinstall", f"REINSTALL:{target.path}"),
+                "repair": ("Repair the filesystem?", "Repair", f"REPAIR:{target.path}"),
+                "backup": ("Back up the boot record?", "Back up", f"BACKUP:{target.path}:{os.path.realpath(path)}"),
+                "restore": ("Restore the boot record?", "Restore", f"RESTORE:{target.path}:{os.path.realpath(path)}"),
+            }
+            heading, button, confirmation = labels[action]
+            bodies = {
+                "reinstall": f"This reinstalls chromiumos-ash on {target.path}. Your files are kept, but the package database is changed.",
+                "repair": f"This checks and may repair {target.path}. The disk must be unmounted. Files can be changed or lost if the disk is failing.",
+                "backup": f"This copies bootloader files from {target.path} to {path}. It does not erase the disk.",
+                "restore": f"This replaces bootloader files on {target.path} with {path}. Kernel files are not replaced.",
+            }
+            dialog = Adw.AlertDialog(heading=heading, body=bodies[action])
+            dialog.add_response("cancel", "Cancel")
+            dialog.add_response("continue", button)
+            if action in {"repair", "restore"}:
+                dialog.set_response_appearance("continue", Adw.ResponseAppearance.DESTRUCTIVE)
+            else:
+                dialog.set_response_appearance("continue", Adw.ResponseAppearance.SUGGESTED)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+            dialog.connect("response", lambda _dialog, response: self.start_action(
+                action, target, path, confirmation
+            ) if response == "continue" else None)
+            dialog.present(self)
+
+        def start_action(self, action: str, target, path: str, confirmation: str) -> None:
+            if self.busy:
+                return
+            self.busy = True
+            S.report(S.ENGAGED)
+            self.spinner.set_visible(True)
+            self.spinner.start()
+            self.status.set_label("Working. Please keep this screen open.")
+            for button in self.action_buttons.values():
+                button.set_sensitive(False)
+
+            def work() -> None:
+                try:
+                    if action == "reinstall":
+                        result = self.backend.reinstall_desktop(target.path, confirmation)
+                    elif action == "repair":
+                        result = self.backend.repair_filesystem(target.path, confirmation)
+                    elif action == "backup":
+                        result = self.backend.backup_boot_record(target.path, path, confirmation)
+                    else:
+                        result = self.backend.restore_boot_record(target.path, path, confirmation)
+                    error = ""
+                except Exception as exc:
+                    result = ""
+                    error = str(exc) or exc.__class__.__name__
+                GLib.idle_add(self._action_done, result, error)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def _action_done(self, result: str, error: str) -> bool:
+            self.busy = False
+            self.spinner.stop()
+            self.spinner.set_visible(False)
+            self.status.set_label(error or result or "Recovery action finished.")
+            for button in self.action_buttons.values():
+                button.set_sensitive(bool(self.targets))
+            self.refresh_targets()
+            self.refresh_network()
+            return False
+
+        def _on_close(self, *_args) -> bool:
+            if self.busy:
+                self.status.set_label("Wait for the recovery action to finish before closing.")
+                return True
+            S.report(S.QUIT)
+            return False
+
+    class RecoveryApplication(Adw.Application):
+        def __init__(self):
+            super().__init__(
+                application_id="com.kibaos.InternetRecovery",
+                flags=Gio.ApplicationFlags.NON_UNIQUE,
+            )
+            self.window = None
+
+        def do_activate(self) -> None:
+            if self.window is None:
+                self.window = RecoveryWindow(self)
+                self.window.connect("map", lambda *_: S.report(S.MAPPED))
+            self.window.present()
+
+    Adw.init()
+    return RecoveryApplication().run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

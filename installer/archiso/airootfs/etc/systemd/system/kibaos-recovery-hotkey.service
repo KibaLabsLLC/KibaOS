@@ -1,0 +1,19 @@
+[Unit]
+Description=Listen for Super+R during the KibaOS live boot
+After=systemd-udev-settle.service
+After=seatd.service
+Wants=systemd-udev-settle.service
+Before=kibaos-live-desktop.service kibaos-installer-autostart.service getty@tty1.service
+ConditionPathExists=/run/archiso
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/kibaos-recovery-hotkey
+Restart=no
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

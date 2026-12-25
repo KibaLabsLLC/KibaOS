@@ -231,6 +231,10 @@ if (( FULL )); then
     required_payload+=(
       usr/local/sbin/kibaos-installer-gui
       usr/local/sbin/kibaos-installer-gui-bridge
+      usr/local/sbin/kibaos-recovery-gui
+      usr/local/sbin/kibaos-recovery-start
+      usr/local/sbin/kibaos-recovery-hotkey
+      usr/local/lib/kibaos/kibaos_recovery.py
       usr/local/lib/kibaos/kibaos_gui/__init__.py
       usr/local/lib/kibaos/kibaos_gui/app.py
       usr/local/lib/kibaos/kibaos_gui/bridge.py
@@ -392,6 +396,10 @@ expected_payload = {
     "installer/bin/kibaos-installer-gui",
     "installer/bin/kibaos-installer-gui-bridge",
     "installer/bin/kibaos-installer-start",
+    "installer/bin/kibaos-recovery-gui",
+    "installer/bin/kibaos-recovery-start",
+    "installer/bin/kibaos-recovery-hotkey",
+    "installer/lib/kibaos_recovery.py",
     "installer/lib/kibaos-wifi.sh",
     "installer/lib/kibaos-keyboard.sh",
     "installer/lib/kibaos_gui/__init__.py",

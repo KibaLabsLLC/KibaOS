@@ -1,7 +1,7 @@
 pkgbase = kibaos-selinux
 	pkgdesc = KibaOS SELinux policy loading, relabeling and firewall defaults
 	pkgver = 1.0.0
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/KibaLabsLLC/KibaOS
 	arch = any
 	license = BSD-3-Clause
@@ -19,9 +19,11 @@ pkgbase = kibaos-selinux
 	source = nftables.conf
 	source = kibaos-selinux-init
 	source = kibaos-selinux-init.service
+	source = LICENSE
 	sha256sums = 8baed11fd41572c0e01ef732f2aec72a51f5b16ef3f0fa0c428dc5330a0b8b34
 	sha256sums = f052b8d09e95164fc33ebbb748e046dff4aa5acf2fd406505c8d890572d1001b
 	sha256sums = ea6179f08d45b9db0e7440cd82bad7320b1060f0be4d31545c259050e78b188b
 	sha256sums = 5ece9bd3124119b95337c2965e54e43fdb07e2dbe2c03b11a1259163b1197e1d
+	sha256sums = 4f14d9b40bd74b0717c8e46ace5e0955a6bc8660b1ca599ca29faa89268df21f
 
 pkgname = kibaos-selinux
