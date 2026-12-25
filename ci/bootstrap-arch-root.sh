@@ -175,7 +175,6 @@ rsync -a --delete --exclude __pycache__ \
   "${REPO_ROOT}/kibad" \
   "${REPO_ROOT}/shill-nm-adapter" \
   "${REPO_ROOT}/chromiumos-ash" \
-  "${REPO_ROOT}/kibaos-kernel" \
   "${REPO_ROOT}/libsepol" \
   "${REPO_ROOT}/libselinux" \
   "${REPO_ROOT}/libsemanage" \

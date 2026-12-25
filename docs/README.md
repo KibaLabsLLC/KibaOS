@@ -8,7 +8,7 @@ it.
 | Guide | For |
 | --- | --- |
 | [build-from-source.md](build-from-source.md) | Building the image on your own hardware, including a Windows host that needs a second drive |
-| [hardening.md](hardening.md) | SELinux, firewall, custom kernel, crash reporting, and A/B boot design and verification limits |
+| [hardening.md](hardening.md) | SELinux, firewall, stock kernel, crash reporting, and A/B boot design and verification limits |
 | [macbook-air-2011.md](macbook-air-2011.md) | The 11-inch MacBook Air from mid 2011, model MacBookAir4,1, Apple model A1370 |
 
 Each guide says where its facts come from, and it marks anything we have not yet

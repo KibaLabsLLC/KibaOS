@@ -204,7 +204,7 @@ kibaos_hw_detect() {
   fi
 
   if kibaos_hw_pci_has 14e4 "${KIBAOS_HW_WL_DEVICES[@]}"; then
-    HW_PACKAGES+=(broadcom-wl-dkms)
+    HW_PACKAGES+=(broadcom-wl-dkms linux-headers)
     HW_NOTES+=("this Broadcom Wi-Fi only works with Broadcom's own driver: installing broadcom-wl-dkms, built for this kernel")
   fi
 

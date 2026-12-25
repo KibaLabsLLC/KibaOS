@@ -28,13 +28,12 @@ DEFAULT_PACKAGES=(
 )
 # These packages are copied into REPO_DIR rather than built by the loop below.
 # chromiumos-ash needs a Chromium tree and kibaosfs a Cargo workspace; the
-# kernel and SELinux packages are built by ci/build-hardening-packages.sh.
+# SELinux packages are built by ci/build-hardening-packages.sh.
 # They are still part of the set the ISO requires, so the build loop below uses
 # the union of the normal and prebuilt lists instead of silently omitting them.
 DEFAULT_PREBUILT_PACKAGES=(
   "chromiumos-ash"
   "kibaosfs"
-  "kibaos-kernel"
   "libsepol"
   "libselinux"
   "libsemanage"

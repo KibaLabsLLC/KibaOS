@@ -115,7 +115,6 @@ rsync -a --delete --exclude pkg --exclude src --exclude __pycache__ \
   "${REPO_ROOT}/kibaos" \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaosfs" \
-  "${REPO_ROOT}/kibaos-kernel" \
   "${REPO_ROOT}/libsepol" \
   "${REPO_ROOT}/libselinux" \
   "${REPO_ROOT}/libsemanage" \
