@@ -520,10 +520,10 @@ if ! KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${commo
 fi
 grep -Fq -- 'hardware: Mac (MacBookPro11,1)' "$TMP/macbook.out"
 # The plan names the driver in the note the user reads, and the package set
-# carries the driver built for the KibaOS kernel. The kernel package supplies
-# its own matching headers, so a separate linux-headers package is unnecessary.
+# carries the headers it is built against. Both are what make the Wi-Fi work
+# on the image this install copies.
 grep -Fq -- 'installing broadcom-wl-dkms' "$TMP/macbook.out"
-grep -Fq -- 'HW_PACKAGES+=(broadcom-wl-dkms)' "$ROOT/installer/lib/kibaos-hardware.sh"
+grep -Fq -- 'HW_PACKAGES+=(broadcom-wl-dkms linux-headers)' "$ROOT/installer/lib/kibaos-hardware.sh"
 KIBAOS_HW_ROOT="$TMP/macbook" "$ROOT/installer/bin/kibaos-install" "${common[@]}" \
   --hardware-support off >"$TMP/macbook-off.out" 2>&1
 refute grep -Fq -- 'broadcom-wl' "$TMP/macbook-off.out"

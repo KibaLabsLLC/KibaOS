@@ -1,7 +1,7 @@
 pkgbase = kibaos-full
 	pkgdesc = Complete KibaDE desktop environment meta package with local AI
 	pkgver = 160.0.8157.0
-	pkgrel = 5
+	pkgrel = 6
 	url = https://kibaos.com
 	arch = any
 	license = GPL
@@ -22,7 +22,6 @@ pkgbase = kibaos-full
 	depends = shill-nm-adapter
 	depends = helium-browser-bin
 	depends = kibad
-	depends = kibaos-kernel
 	depends = kibaos-selinux
 	depends = nftables
 	depends = bluez

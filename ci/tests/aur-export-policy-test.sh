@@ -23,10 +23,10 @@ KIBAOS_AUR_OUTPUT="$TMP/aur" KIBAOS_AUR_REF=v9.9.9 \
   "$ROOT/ci/export-aur-bundles.sh" >"$TMP/export.out"
 
 count=$(find "$TMP/aur" -mindepth 1 -maxdepth 1 -type d | wc -l)
-[[ $count -eq 25 ]] || fail "expected 25 AUR package directories, found $count"
+[[ $count -eq 24 ]] || fail "expected 24 AUR package directories, found $count"
 # kibaos-full names kibad and kibaos-kai, so the AUR export must carry both.
 [[ -f $TMP/aur/kibad/PKGBUILD ]] || fail 'kibad was not exported'
-[[ -f $TMP/aur/kibaos-kernel/PKGBUILD ]] || fail 'the custom kernel was not exported'
+[[ ! -e $TMP/aur/kibaos-kernel ]] || fail 'the custom kernel was exported'
 [[ -f $TMP/aur/kibaos-selinux/PKGBUILD ]] || fail 'the SELinux integration was not exported'
 [[ -f $TMP/aur/kibaos-kai/audio.cpp ]] ||
   fail 'kibaos-kai sources are not in its AUR directory'

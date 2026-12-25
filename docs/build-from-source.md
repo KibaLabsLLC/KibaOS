@@ -145,8 +145,8 @@ CHROME_SRC="$KIBAOS_BOOTSTRAP_TARGET/src" \
 
 `ci/bootstrap-arch-root.sh` creates a pacman build root from
 `pins/arch.snapshot`, so the packages build against the same archive the ISO
-installs from. It runs as root. The hardening packages, including the custom
-kernel and SELinux policy stack, are built first by
+installs from. It runs as root. The hardening packages, including the SELinux
+policy stack, are built first by
 `ci/build-hardening-packages.sh` inside that root. `ci/build-private-repo.sh`
 builds the packages
 listed in it, including `chromiumos-ash`, whose `build()` compiles the Lumen

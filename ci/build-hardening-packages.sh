@@ -22,10 +22,8 @@ install -d -m0755 "$SOURCE_CACHE" "$LOG_DIR"
 install -d -o "$BUILD_USER" -g "$(id -gn "$BUILD_USER")" -m0755 "$OUTPUT_DIR"
 
 pacman -Sy --needed --noconfirm \
-  base-devel bc binutils cpio gettext glibc libelf libgcc openssl pahole perl \
-  python rust rust-bindgen rust-src tar xxhash xz zlib zstd flex bison \
-  pkgconf pcre2 audit ruby swig python-build python-pip python-setuptools git \
-  nftables
+  base-devel flex bison pkgconf pcre2 audit ruby swig python python-build \
+  python-pip python-setuptools git nftables xz zstd
 
 runuser -u "$BUILD_USER" -- gpg --batch --import "$REPO_ROOT"/ci/selinux-keys/*.asc
 
@@ -43,8 +41,6 @@ latest_package() {
     -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-
 }
 
-build_package kibaos-kernel
-
 for package_dir in \
   libsepol libselinux libsemanage policycoreutils checkpolicy semodule-utils \
   selinux-refpolicy-arch kibaos-selinux; do
@@ -54,9 +50,7 @@ for package_dir in \
     echo "missing built package for $package_dir" >&2
     exit 1
   }
-  if [[ $package_dir != kibaos-kernel ]]; then
-    pacman -U --noconfirm --needed "$package_file"
-  fi
+  pacman -U --noconfirm --needed "$package_file"
 done
 
 touch "$OUTPUT_DIR/.complete"

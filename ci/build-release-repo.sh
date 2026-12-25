@@ -124,7 +124,7 @@ export REPO_DIR="${staging}"
 export REPO_NAME
 export KIBAOS_PACKAGES="kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter kibaos-kai kibaos-android kibaos-atlas helium-browser-bin kibaos-webapp-shortcuts kibad kibaos kibaos-full"
 export KIBAOS_NODEPS_PACKAGES="${KIBAOS_PACKAGES}"
-export KIBAOS_PREBUILT_PACKAGES="chromiumos-ash kibaosfs kibaos-kernel libsepol libselinux libsemanage policycoreutils checkpolicy semodule-utils selinux-refpolicy-arch kibaos-selinux"
+export KIBAOS_PREBUILT_PACKAGES="chromiumos-ash kibaosfs libsepol libselinux libsemanage policycoreutils checkpolicy semodule-utils selinux-refpolicy-arch kibaos-selinux"
 export MAKEPKG_FLAGS="${MAKEPKG_FLAGS:---force --noconfirm --clean --config ${makepkg_config}}"
 if [[ -n "${GPGKEY:-}" ]]; then
   : "${KIBAOS_REPO_KEYRING:?Set KIBAOS_REPO_KEYRING to an exported public repository key}"
