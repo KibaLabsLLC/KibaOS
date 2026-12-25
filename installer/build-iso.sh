@@ -137,11 +137,9 @@ fi
 #
 # `live` is the product image that ships today: the desktop as it is installed,
 # with the installer in it. `installer` is the medium somebody writes to a USB
-# to install KibaOS from, and it says so about itself - in the file name, in
-# the ISO's application id, and in the title of the entry its boot menu runs -
-# instead of looking like a second copy of the installed system. A medium that
-# boots into a desktop is one somebody starts using and never installs, which is
-# the whole reason this mode exists.
+# to install KibaOS from, and it says so about itself in the file name and the
+# ISO's application id. Both modes carry the same two boot entries and start
+# the live desktop when it is included; installation starts from its shortcut.
 IMAGE_MODE=${KIBAOS_IMAGE_MODE:-live}
 case $IMAGE_MODE in
   live|installer) ;;
@@ -258,50 +256,33 @@ fi
 rm -rf -- "$STAGE" "$BUILD_WORK"
 install -d -m 0755 "$STAGE" "$OUTPUT_DIR" "$BUILD_WORK"
 cp -a "$ROOT/archiso/." "$STAGE/"
-# The installer medium names itself.
-#
-# Three things say what this image is, and an installer build sets them: the
-# profile's iso_name becomes the file name mkarchiso writes, its
-# iso_application becomes the ISO's application id, and the title of the entry
-# its menu boots becomes "KibaOS installer". The menu has no timeout, so the
-# entry loader.conf names as default is the only one that starts unless a key
-# is held - a first entry called "KibaOS" on this medium is how somebody ends
-# up using it as a live desktop and losing the work when the USB is removed.
-#
-# The product profile names the live desktop. Installer mode and text-only
-# builds explicitly select the graphical installer below, so the two media do
-# not silently share a default entry.
-#
-# These are written in the staged copy rather than in the profile in the tree,
-# which is what keeps `live` the image that ships today: a build that does not
-# ask for the installer mode stages that profile unchanged, byte for byte.
+# The installer medium names itself without changing the two-entry boot menu.
+# Both image modes share the same menu. With the desktop included, KibaOS
+# starts it by default and installation starts from the desktop shortcut.
+# Text-only builds use the available installer front end for the KibaOS entry.
 if [[ $IMAGE_MODE == installer ]]; then
-  # Said again rather than inherited, so the medium cannot start calling itself
-  # something else the day the live image's application id changes.
   sed -i \
     -e 's/^iso_name=.*/iso_name="kibaos-installer"/' \
     -e 's/^iso_application=.*/iso_application="KibaOS installer"/' \
     "$STAGE/profiledef.sh"
-  sed -i 's/^title[[:space:]][[:space:]]*KibaOS$/title   KibaOS installer/' \
-    "$STAGE/efiboot/loader/entries/01-kibaos-gui.conf"
-  # A sed that matched nothing would leave the entry titled for the other
-  # medium. The mode test checks this too; a build that quietly publishes the
-  # wrong medium costs a release.
-  grep -Fxq 'title   KibaOS installer' \
-    "$STAGE/efiboot/loader/entries/01-kibaos-gui.conf" || {
-    echo 'build-iso: could not name the graphical installer boot entry' >&2
-    exit 1
-  }
   grep -Fxq 'iso_name="kibaos-installer"' "$STAGE/profiledef.sh" || {
     echo 'build-iso: could not name the installer medium' >&2
     exit 1
   }
 fi
-if [[ $IMAGE_MODE == installer ]] || (( ! LIVE_DESKTOP )); then
-  sed -i \
-    -e 's/^default .*/default 01-kibaos-gui.conf/' \
-    -e 's/^timeout .*/timeout 10/' \
-    "$STAGE/efiboot/loader/loader.conf"
+if (( ! LIVE_DESKTOP )); then
+  if (( GUI_RELEASE )); then
+    installer_request=gui
+  else
+    installer_request=text
+  fi
+  sed -i "s/kibaos.installer=desktop/kibaos.installer=${installer_request}/" \
+    "$STAGE/efiboot/loader/entries/08-kibaos-desktop.conf"
+  grep -Fq "kibaos.installer=${installer_request}" \
+    "$STAGE/efiboot/loader/entries/08-kibaos-desktop.conf" || {
+    echo 'build-iso: could not select the text-only installer boot entry' >&2
+    exit 1
+  }
 fi
 # mkarchiso names the file it writes <iso_name>-<iso_version>-<arch>.iso, from
 # the profile it is given, so the name is read out of the staged profile rather

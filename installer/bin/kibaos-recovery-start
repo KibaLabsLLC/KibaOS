@@ -20,7 +20,7 @@ unset KIBAOS_SECURE_BOOT_KEY KIBAOS_SECURE_BOOT_CERT
 export KIBAOS_FORCE_TUI=0
 export KIBAOS_GUI_PROGRAM=kibaos-recovery-gui
 export KIBAOS_GUI_LABEL='internet recovery'
-export KIBAOS_GUI_HELP='Choose the KibaOS internet recovery boot entry to try again.'
+export KIBAOS_GUI_HELP='Choose KibaOS Recovery from the boot menu to try again.'
 export KIBAOS_GUI_CLOSED_MESSAGE='Recovery closed. Review the status before rebooting.'
 
 exec "$START" --graphical "$@"

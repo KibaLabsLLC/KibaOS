@@ -10,6 +10,12 @@ grep -Fxq 'linux' "$ROOT/installer/archiso/packages.x86_64" || fail 'the image d
 grep -Fxq 'default 08-kibaos-desktop.conf' \
   "$ROOT/installer/archiso/efiboot/loader/loader.conf" || fail 'live image does not default to the desktop'
 grep -Fxq 'timeout 0' "$ROOT/installer/archiso/efiboot/loader/loader.conf" || fail 'live image waits at a boot menu'
+grep -Fxq 'auto-firmware no' "$ROOT/installer/archiso/efiboot/loader/loader.conf" || fail 'the firmware interface is still a boot menu option'
+mapfile -t boot_entries < <(find "$ROOT/installer/archiso/efiboot/loader/entries" -maxdepth 1 -type f -name '*.conf' -printf '%f\n' | sort)
+[[ ${#boot_entries[@]} -eq 2 ]] || fail 'the USB menu does not contain exactly two entries'
+[[ ${boot_entries[0]} == 08-kibaos-desktop.conf && ${boot_entries[1]} == 10-kibaos-recovery.conf ]] || fail 'the USB menu contains an unexpected entry'
+grep -Fxq 'title   KibaOS' "$ROOT/installer/archiso/efiboot/loader/entries/08-kibaos-desktop.conf" || fail 'the live desktop entry has the wrong title'
+grep -Fxq 'title   KibaOS Recovery' "$ROOT/installer/archiso/efiboot/loader/entries/10-kibaos-recovery.conf" || fail 'the recovery entry has the wrong title'
 grep -Fq 'LIVE_DESKTOP=${KIBAOS_LIVE_DESKTOP:-1}' "$ROOT/installer/build-iso.sh" || fail 'live desktop is not the default build'
 grep -Fq 'kibaos-installer.desktop' "$ROOT/installer/archiso/profiledef.sh" || fail 'installer shortcut is not staged'
 

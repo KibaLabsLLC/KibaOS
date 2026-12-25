@@ -6,11 +6,15 @@ physical hardware.
 
 ## Live desktop and installer
 
-The product live image boots `08-kibaos-desktop.conf` with a zero timeout. The
+Both USB image modes contain exactly two boot entries: `08-kibaos-desktop.conf`
+titled **KibaOS** and `10-kibaos-recovery.conf` titled **KibaOS Recovery**.
+The live-desktop entry is the default with a zero timeout in both modes. The
 live account starts the desktop without a login prompt, and the desktop includes
-the **Install KibaOS** shortcut. The installer image still defaults to
-`01-kibaos-gui.conf` with a short menu timeout so it cannot be mistaken for a
-product image. `KIBAOS_LIVE_DESKTOP=0` builds a text-only medium.
+the **Install KibaOS** shortcut; installer mode changes the ISO identity, not
+this menu. The automatic firmware-interface entry is disabled; firmware remains
+reachable with the f key or the UEFI boot menu. `KIBAOS_LIVE_DESKTOP=0` builds a
+text-only medium and selects the available installer front end for the KibaOS
+entry.
 
 ## Kernel and crash reporting
 

@@ -67,14 +67,16 @@ Developed and maintained by [Kiba Labs, LLC](https://kibaos.com).
 | Computer | A PC with a 64-bit Intel or AMD processor |
 | Startup | UEFI, the modern way a PC starts |
 | Disk space | At least 16 GiB free |
-| Memory | At least 4 GB. On a computer with less, the live desktop shows KibaOS Recovery at boot; the graphical installer still starts from its boot entry |
+| Memory | At least 4 GB. On a computer with less, KibaOS Recovery is shown at boot and opens a shell |
 | Screen | Any monitor that works with your computer |
 
 ## Try it before you install it
 
 The KibaOS download is a live system. Start your computer from the USB drive and
 you get the full desktop, without touching your disk. Nothing is saved, and
-nothing is installed until you choose to install.
+nothing is installed until you choose to install. The boot menu contains only
+**KibaOS** (the live desktop) and **KibaOS Recovery**; KibaOS starts the desktop
+automatically, and holding a key shows the menu.
 
 > [!TIP]
 > Back up your files before you install. The installer erases the disk you pick
@@ -118,8 +120,8 @@ that line before you answer.
 The KibaOS USB includes a graphical **Internet recovery** program. While the
 live system is starting, press **Super+R** during the first minute to open it.
 UEFI firmware does not handle this shortcut. If the firmware boot menu is still
-visible, choose **KibaOS internet recovery** instead. The same entry is in the
-KibaOS boot menu when the shortcut is missed.
+visible, choose **KibaOS Recovery** instead. The same entry is in the KibaOS
+boot menu when the shortcut is missed.
 
 [Headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png).
 

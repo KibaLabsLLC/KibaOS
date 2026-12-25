@@ -2,10 +2,9 @@
 # The medium's image mode: the product image, and the installer image.
 #
 # `live` is what ships today and must stay what it is. `installer` is the
-# medium somebody writes to a USB to install KibaOS from, and it has to say so
-# about itself in three places - the file name, the ISO's application id, and
-# the title of the entry its boot menu runs - because that menu has no timeout,
-# so its default entry is the only one that starts unless a key is held.
+# medium somebody writes to a USB to install KibaOS from, and it says so in
+# the file name and ISO application id. Both modes use the same two-entry
+# menu: KibaOS starts the live desktop, and KibaOS Recovery starts recovery.
 set -Eeuo pipefail
 # These assertions are bare `diff` and `grep` under `set -e`, so a stale
 # expectation ends the run with an exit code and not one word about where.
@@ -95,26 +94,25 @@ grep -Fxq 'iso_name="kibaos"' "$ROOT/installer/archiso/profiledef.sh"
 grep -Fxq 'iso_name="kibaos"' "$live_profile/profiledef.sh"
 grep -Fxq 'iso_application="KibaOS installer"' "$live_profile/profiledef.sh"
 grep -Fxq 'title   KibaOS' \
-  "$live_profile/efiboot/loader/entries/01-kibaos-gui.conf"
+  "$live_profile/efiboot/loader/entries/08-kibaos-desktop.conf"
 diff -q "$ROOT/installer/archiso/efiboot/loader/loader.conf" \
   "$live_profile/efiboot/loader/loader.conf"
 
-# The installer image. The graphical installer is the default entry, and the
-# menu is shown for long enough to reach the live desktop, text, speech,
-# safe-graphics, shell, serial and older-Mac entries, all of which are there.
+# The installer image keeps its identity but uses the same two-entry menu and
+# live-desktop default as the product image.
 stage "$TMP/work_installer" KIBAOS_IMAGE_MODE=installer >/dev/null
 installer_profile=$TMP/work_installer/profile
 grep -Fxq 'iso_name="kibaos-installer"' "$installer_profile/profiledef.sh"
 grep -Fxq 'iso_application="KibaOS installer"' \
   "$installer_profile/profiledef.sh"
-grep -Fxq 'default 01-kibaos-gui.conf' \
+grep -Fxq 'default 08-kibaos-desktop.conf' \
   "$installer_profile/efiboot/loader/loader.conf"
-[[ -r $installer_profile/efiboot/loader/entries/01-kibaos-gui.conf ]] || {
+[[ -r $installer_profile/efiboot/loader/entries/08-kibaos-desktop.conf ]] || {
   echo 'the default boot entry of the installer image does not exist' >&2
   exit 1
 }
-grep -Fxq 'title   KibaOS installer' \
-  "$installer_profile/efiboot/loader/entries/01-kibaos-gui.conf"
+grep -Fxq 'title   KibaOS' \
+  "$installer_profile/efiboot/loader/entries/08-kibaos-desktop.conf"
 # The help screen looks for the QR matrix beside the installer libraries; a
 # staged image that leaves it out renders the address only and never the code.
 [[ -r $installer_profile/airootfs/usr/local/lib/kibaos/kibaos-qr-help ]] || {
@@ -126,17 +124,7 @@ cmp -s "$ROOT/installer/lib/kibaos-qr-help" \
   echo 'the staged help QR matrix differs from the source tree' >&2
   exit 1
 }
-for entry in gui text speech safe serial none; do
-  grep -lq "kibaos.installer=$entry" \
-    "$installer_profile"/efiboot/loader/entries/*.conf || {
-    echo "the installer image lost the $entry boot entry" >&2
-    exit 1
-  }
-done
-# Every entry file the profile carries, by name, rather than the front ends it
-# can start: a seventh entry added for one family of machines is exactly the
-# file a hand-written list loses track of, and this names the one that went
-# missing instead of only saying that something changed.
+# Both image modes carry exactly the two source entries, by name.
 for entry_path in "$ROOT"/installer/archiso/efiboot/loader/entries/*.conf; do
   entry_name=${entry_path##*/}
   [[ -r $installer_profile/efiboot/loader/entries/$entry_name ]] || {
@@ -145,9 +133,7 @@ for entry_path in "$ROOT"/installer/archiso/efiboot/loader/entries/*.conf; do
   }
 done
 
-# Both image modes carry the desktop by default. The product image starts it
-# directly; the installer image keeps the graphical installer as its default
-# but still offers the desktop from its boot menu.
+# Both image modes carry the desktop by default and start it from KibaOS.
 for profile in "$live_profile" "$installer_profile"; do
   grep -Fxq 'chromiumos-ash' "$profile/packages.x86_64"
   grep -Fq '[kibaos-core]' "$profile/pacman.conf"
@@ -157,13 +143,12 @@ for profile in "$live_profile" "$installer_profile"; do
   }
 done
 
-# The mode changes the medium's identity and its default boot entry, not the
-# desktop payload or the recovery entries.
+# The mode changes only the medium's identity, not the boot menu or payload.
 changed=$(diff -rq --no-dereference -- "$live_profile" "$installer_profile" |
   sed -e "s|^Files $live_profile/||" -e 's| and .*||' \
     -e "s|^Only in $installer_profile/||" -e 's|: |/|' |
   LC_ALL=C sort || true)
-expected=$'efiboot/loader/entries/01-kibaos-gui.conf\nefiboot/loader/loader.conf\nprofiledef.sh'
+expected=$'profiledef.sh'
 [[ $changed == "$expected" ]] || {
   echo "the installer mode changed more than the files that name it:" >&2
   printf '%s\n' "$changed" >&2
@@ -181,6 +166,13 @@ diff -q "$live_no_desktop_profile/packages.x86_64" "$no_desktop_profile/packages
 diff -q "$live_no_desktop_profile/pacman.conf" "$no_desktop_profile/pacman.conf"
 [[ ! -e $no_desktop_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]]
 [[ ! -e $live_no_desktop_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service ]]
+for profile in "$live_no_desktop_profile" "$no_desktop_profile"; do
+  grep -Fq 'kibaos.installer=text' \
+    "$profile/efiboot/loader/entries/08-kibaos-desktop.conf" || {
+    echo 'a text-only image did not fall back to the text installer' >&2
+    exit 1
+  }
+done
 
 # The file mkarchiso writes, from the profile it is given, and the file the
 # build looks for afterwards. The build reads the second name out of the staged
