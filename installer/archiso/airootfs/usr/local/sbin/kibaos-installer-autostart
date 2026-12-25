@@ -77,9 +77,8 @@ fi
 # The boot screen holds the graphics device, and a compositor cannot take it
 # while that is true. Retire it first, and wait until it has really gone.
 #
-# Ping first, because a wait for a daemon that was never started never returns,
-# and three of the six entries carry no splash on purpose. The ping is what
-# makes the wait safe rather than a deadline.
+# Ping first, because a wait for a daemon that was never started never returns.
+# The ping is what makes the wait safe rather than a deadline.
 retire_boot_screen() {
   command -v plymouth >/dev/null 2>&1 || return 0
   plymouth --ping >/dev/null 2>&1 || return 0

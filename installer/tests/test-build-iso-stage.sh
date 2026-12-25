@@ -349,14 +349,11 @@ for _access in espeakup brltty; do
   }
 done
 
-# The boot menu, which is the first screen anyone sees.
-#
-# One entry per front end, each naming itself on the kernel command line, and
-# the default one selected in loader.conf by a filename that exists. A boot
-# menu whose default points at a missing entry is a machine that boots to a
-# firmware screen, which is the one failure nobody can debug from the console.
+# The boot menu contains the live desktop and recovery choices, each naming
+# itself on the kernel command line. The default is selected by a filename
+# that exists, so a missing entry cannot strand the machine at firmware.
 entries=$ROOT/installer/archiso/efiboot/loader/entries
-for entry in gui speech text safe serial none; do
+for entry in desktop recovery; do
   grep -lq "kibaos.installer=$entry" "$entries"/*.conf || {
     echo "test-build-iso-stage: no boot entry asks for the $entry front end" >&2
     exit 1
@@ -376,36 +373,9 @@ grep -Fxq "bootmodes=('uefi.systemd-boot')" \
   echo 'test-build-iso-stage: the profile does not declare the boot mode its menu needs' >&2
   exit 1
 }
-# The older Mac, which needs one kernel parameter nobody else should carry.
-#
-# BCM43224 (14e4:4353) in the 2011 MacBook Air freezes as soon as Wi-Fi is
-# used unless message-signalled interrupts are off, and that Air has no
-# built-in Ethernet port, so this entry is the only way to install on it. The
-# parameter is on this entry and not on the default one because it changes
-# interrupt handling for the whole machine. An entry that quietly lost it would
-# look exactly like one that never had it, and the machine would freeze
-# mid-install with nothing on screen to say why.
-grep -Fq 'pci=nomsi' "$entries/07-kibaos-mac.conf" || {
-  echo 'test-build-iso-stage: the older Mac boots without its interrupt workaround' >&2
-  exit 1
-}
-grep -Fq 'kibaos.installer=gui' "$entries/07-kibaos-mac.conf" || {
-  echo 'test-build-iso-stage: the older Mac entry does not start the graphical installer' >&2
-  exit 1
-}
-# The two entries that start the desktop from the medium, and the parameter the
-# older one needs. Both are choices behind a held key: loader.conf still names
-# the graphical installer, which the default check below asserts, because an
-# installer medium that boots into a desktop by itself is a disk nobody
-# installs from.
-for _entry in 08-kibaos-desktop 09-kibaos-desktop-mac; do
-  grep -Fq 'kibaos.installer=desktop' "$entries/$_entry.conf" || {
-    echo "test-build-iso-stage: $_entry does not start the desktop" >&2
-    exit 1
-  }
-done
-grep -Fq 'pci=nomsi' "$entries/09-kibaos-desktop-mac.conf" || {
-  echo 'test-build-iso-stage: the older Mac desktop boots without its interrupt workaround' >&2
+# The KibaOS entry starts the live desktop from the medium.
+grep -Fq 'kibaos.installer=desktop' "$entries/08-kibaos-desktop.conf" || {
+  echo 'test-build-iso-stage: the KibaOS entry does not start the desktop' >&2
   exit 1
 }
 # The default product image is the live desktop, with its session enabled and
@@ -650,22 +620,11 @@ grep -Fxq 'plymouth' "$ROOT/installer/archiso/packages.x86_64" ||
 _hooks=$(grep '^HOOKS=' "$ROOT/installer/archiso/airootfs/etc/mkinitcpio.conf.d/archiso.conf")
 [[ $_hooks == *"udev plymouth"* ]] ||
   { echo "the plymouth hook is not directly after udev: $_hooks" >&2; exit 1; }
-# `splash` on the entries that have somebody looking at a screen, and off the
-# three that do not. The speech entry is the one that matters: a splash there
-# covers the console messages, which are the only thing anybody in that seat
-# can be read aloud from.
-for _entry in 01-kibaos-gui 03-kibaos-tui 04-kibaos-safe 07-kibaos-mac \
-  08-kibaos-desktop 09-kibaos-desktop-mac; do
+# Both menu entries use the graphical boot screen.
+for _entry in 08-kibaos-desktop 10-kibaos-recovery; do
   grep -q '^options .*[[:space:]]splash[[:space:]]' \
     "$entries/$_entry.conf" ||
     { echo "$_entry does not boot with splash" >&2; exit 1; }
-done
-for _entry in 02-kibaos-speech 05-kibaos-shell 06-kibaos-serial; do
-  if grep -q '^options .*[[:space:]]splash[[:space:]]' \
-    "$entries/$_entry.conf"; then
-    echo "$_entry boots with splash and should not" >&2
-    exit 1
-  fi
 done
 # Every shell library in the source tree, not a list typed here. Both front
 # ends source these by name and exit if one is missing, so a library added to

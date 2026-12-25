@@ -110,14 +110,12 @@ Choose **EFI Boot**. If the screen goes black or back to the Apple logo, the
 firmware did not find a bootable partition on the stick, which almost always
 means the stick was not written as a disk image.
 
-**Choose the entry for this Mac.** The stick's menu starts the graphical
-installer by default, and one entry is for these Airs: **KibaOS installer (older
-Mac)**, which carries `pci=nomsi`. It has no menu timeout, so hold **Space** as
-soon as you choose EFI Boot and keep it held until the menu appears, then pick
-that entry with the arrow keys and Enter. If the window is missed, restart and try
-again; the systemd-boot documentation says to keep pressing the key and that a few
-attempts usually catch it. That entry is the difference between an install that
-finishes and one that freezes once Wi-Fi is used.
+**Choose KibaOS.** The stick's menu contains only **KibaOS** (the live desktop)
+and **KibaOS Recovery**. KibaOS starts the live desktop automatically; hold
+**Space** as soon as you choose EFI Boot if you want to see the menu. There is
+no separate older-Mac entry. For these Airs, a Mac-specific image must add
+`pci=nomsi` to the `options` line of `08-kibaos-desktop.conf` before the image
+is built; the generic entry does not carry that workaround.
 
 There is no BIOS or legacy boot mode to fall back on. Macs use UEFI, as the
 Arch wiki says, and this one has no optical drive either, so the stick is the
@@ -125,11 +123,11 @@ only way in.
 
 ## In the installer
 
-The entry you chose starts the graphical installer. It is forced on every
-machine and never switches to the text installer by itself. On a computer with
-less than 4 GB of memory it still starts; the installer may warn about low
-memory. On this machine with 4 GB the graphical installer runs, because the
-HD 3000 publishes a render node the check accepts.
+The KibaOS entry starts the live desktop. Open **Install KibaOS** from the
+desktop to start the graphical installer. On a computer with less than 4 GB of
+memory, KibaOS Recovery opens a shell; run `kibaos-installer-start --text` there
+to use the text installer. On this machine with 4 GB the graphical installer
+runs, because the HD 3000 publishes a render node the check accepts.
 
 The questions are the same ones the README describes. Three answers matter more
 on this machine than on a desktop:
@@ -205,11 +203,10 @@ mediums, and it is the difference between an install that finishes and one that
 freezes mid-install. This model is documented to freeze once Wi-Fi is in use, so
 start with it, not after the first freeze.
 
-On the installer stick, boot **KibaOS installer (older Mac)** from the menu
-described above; its entry already carries `pci=nomsi`
-(`installer/archiso/efiboot/loader/entries/07-kibaos-mac.conf`). The default
-entry does not, so an install started from it can freeze as soon as the network is
-used.
+The generic two-entry USB menu no longer has a separate older-Mac choice. For a
+Mac-specific image, add `pci=nomsi` to the `options` line of
+`installer/archiso/efiboot/loader/entries/08-kibaos-desktop.conf` before building;
+do not add it to the generic image for other machines.
 
 On the installed system, add the word to the end of the `options` line of the
 entry systemd-boot starts:
@@ -232,10 +229,11 @@ same freeze. Do not install it for this card.
 
 ### The memory is 2 GB or 4 GB, soldered, and cannot grow
 
-If yours has 2 GB, the graphical installer still starts. You can also choose the
-text installer entry from the boot menu. The installed system has no RAM-backed
-overlay to contend with, but 2 GB is 2 GB: nobody has run the KibaDE desktop on
-a 2 GB Air, so treat the desktop as unproven there. On 4 GB the desktop is expected
+If yours has 2 GB, KibaOS Recovery opens a shell instead of the desktop. Run
+`kibaos-installer-start --text` there to install with the text installer. The
+installed system has no RAM-backed overlay to contend with, but 2 GB is 2 GB:
+nobody has run the KibaDE desktop on a 2 GB Air, so treat the desktop as unproven
+there. On 4 GB the desktop is expected
 to run, with a browser and a few tabs using the swap file. There is no upgrade:
 the memory is soldered and 4 GB is the maximum, per EveryMac.
 
@@ -350,13 +348,11 @@ report when somebody with this Mac tries it:
 - Booting with Option, the "EFI Boot" entry, the EFI system partition, the
   Ctrl key default, and macOS as the way to update firmware: the Arch wiki's
   [Mac](https://wiki.archlinux.org/title/Mac) page.
-- Holding a key to show a menu with no timeout configured, and the entry for
-  these Airs that carries `pci=nomsi`:
+- Holding a key to show the two-entry menu with no timeout configured:
   [systemd-boot](https://www.freedesktop.org/software/systemd/man/latest/systemd-boot.html)
   and
   [loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html)
-  documentation, and `installer/archiso/efiboot/loader/entries/07-kibaos-mac.conf`
-  in this repository.
+  documentation, and `installer/archiso/efiboot/loader/entries/` in this repository.
 - The `brcmsmac` chip family, the freeze on this model and `pci=nomsi`: the
   Arch wiki's [Broadcom
   wireless](https://wiki.archlinux.org/title/Broadcom_wireless) page.

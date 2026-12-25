@@ -193,9 +193,8 @@ kibaos_hw_detect() {
       # The fix, not only the note about it. This model freezes as soon as its
       # Wi-Fi is used, and it has no Ethernet, so a boot option somebody has
       # to add by hand is a machine with no network after the reboot, which is
-      # the state the note used to describe. The live entries for this machine
-      # already carry it (archiso/efiboot/loader/entries/07-kibaos-mac.conf);
-      # the installed entry has to as well, and no other machine, because it
+      # the state the note used to describe. The installed entry has to carry
+      # it, and no other machine, because it
       # turns message-signalled interrupts off for every device in the
       # machine.
       HW_KERNEL_OPTIONS+=(pci=nomsi)

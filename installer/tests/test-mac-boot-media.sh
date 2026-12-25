@@ -489,9 +489,9 @@ mutant_iso=$(mutant "$medium")
 read -r conf_offset conf_cluster conf_size <<<"$(fat_lookup "$esp_img" loader/loader.conf)"
 [[ -n $conf_offset ]] || fail 'the partition has no loader.conf to edit'
 conf_data=$(( FAT_DATA_OFF + (conf_cluster - 2) * FAT_CLUSTER_BYTES ))
-# "default 01-kibaos-gui.conf" -> "default missing-entry.conf", the same
-# length, so the rest of the file keeps its place.
-patched "$mutant_iso" "$(( esp_start * 512 + conf_data + 8 ))" 'missing-entry.conf'
+# "default 08-kibaos-desktop.conf" -> "default 99-missing-entry-.conf", the
+# same length, so the rest of the file keeps its place.
+patched "$mutant_iso" "$(( esp_start * 512 + conf_data + 8 ))" '99-missing-entry-.conf'
 expect_failure "$mutant_iso" 'names is not in the partition'
 
 printf '%s\n' 'mac boot media test: PASS (GPT, EFI system partition, FAT32, fallback loader, kernel and initramfs in the partition)'

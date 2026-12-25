@@ -108,7 +108,7 @@
     },
     {
       "path": "installer/bin/kibaos-recovery-start",
-      "sha256": "87a805c27b8111f54f3051d92ac288113e7d94b46872b11ed07f1e523cea113f"
+      "sha256": "9e784d6d8a64571600f778ea2780748b2543d0346fdcdd3936741cae87241475"
     },
     {
       "path": "installer/bin/kibaos-recovery-hotkey",

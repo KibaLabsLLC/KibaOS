@@ -4,6 +4,7 @@ ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 python3 "$ROOT/installer/tests/internet_recovery_test.py"
 grep -Fq 'recovery)' "$ROOT/installer/archiso/airootfs/usr/local/sbin/kibaos-installer-autostart"
 grep -Fq 'kibaos.installer=recovery' "$ROOT/installer/archiso/efiboot/loader/entries/10-kibaos-recovery.conf"
+grep -Fxq 'title   KibaOS Recovery' "$ROOT/installer/archiso/efiboot/loader/entries/10-kibaos-recovery.conf"
 grep -Fq 'ConditionPathExists=/run/archiso' "$ROOT/installer/archiso/airootfs/etc/systemd/system/kibaos-recovery-hotkey.service"
 grep -Fq 'Super+R' "$ROOT/README.md"
 grep -Fq 'UEFI firmware does not handle this shortcut' "$ROOT/README.md"
