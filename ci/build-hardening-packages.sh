@@ -18,8 +18,8 @@ id "$BUILD_USER" >/dev/null 2>&1 || {
 }
 
 rm -rf -- "$OUTPUT_DIR"
-install -d -m0755 "$SOURCE_CACHE" "$LOG_DIR"
-install -d -o "$BUILD_USER" -g "$(id -gn "$BUILD_USER")" -m0755 "$OUTPUT_DIR"
+install -d -o "$BUILD_USER" -g "$(id -gn "$BUILD_USER")" -m0755 \
+  "$SOURCE_CACHE" "$LOG_DIR" "$OUTPUT_DIR"
 
 pacman -Sy --needed --noconfirm \
   base-devel bc binutils cpio gettext glibc libelf libgcc openssl pahole perl \
