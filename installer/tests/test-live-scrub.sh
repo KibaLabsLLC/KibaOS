@@ -39,11 +39,24 @@ only_the_medium=(
   usr/local/bin/kibaos-installer-launch
   usr/share/applications/kibaos-installer.desktop
 )
+recovery_only_the_medium=(
+  etc/systemd/system/kibaos-internet-recovery.service
+  etc/systemd/system/kibaos-recovery-hotkey.service
+  usr/local/sbin/kibaos-recovery-start
+  usr/local/sbin/kibaos-recovery-hotkey
+  usr/local/sbin/kibaos-recovery-gui
+  usr/local/lib/kibaos/kibaos_recovery.py
+  usr/local/share/kibaos/kibaos-recovery-mascot.png
+)
+all_only_the_medium=("${only_the_medium[@]}" "${recovery_only_the_medium[@]}")
 # The link that enables the desktop unit is made while the image is built, so it
 # is not in the tree to check; the removal is what matters.
-wants=etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service
+wants=(
+  etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service
+  etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service
+)
 
-for path in "${only_the_medium[@]}" "$wants"; do
+for path in "${all_only_the_medium[@]}" "${wants[@]}"; do
   grep -Fq -- "$path" "$INSTALL" ||
     fail "the installer keeps $path in the copied system"
 done
@@ -67,10 +80,12 @@ grep -Fq 'the live session, its account, its desktop launcher' "$INSTALL" ||
 # pacman has no live tooling to report, so what this sees is the removals.
 install -d "$TMP/bin" "$TMP/target/etc/ssh" "$TMP/target/home/liveuser" \
   "$TMP/target/etc/systemd/system/multi-user.target.wants"
-for path in "${only_the_medium[@]}"; do
+for path in "${all_only_the_medium[@]}"; do
   install -Dm0644 /dev/null "$TMP/target/$path"
 done
-ln -s /etc/systemd/system/kibaos-live-desktop.service "$TMP/target/$wants"
+for path in "${wants[@]}"; do
+  ln -s "/etc/systemd/system/$(basename "$path")" "$TMP/target/$path"
+done
 cat >"$TMP/target/etc/passwd" <<'PASSWD'
 root:x:0:0::/root:/bin/bash
 liveuser:x:1000:1000::/home/liveuser:/bin/bash
@@ -101,7 +116,7 @@ eval "$scrub"
 scrub_live_identity
 
 # The subtraction, and what it must not touch.
-for path in "${only_the_medium[@]}" "$wants"; do
+for path in "${all_only_the_medium[@]}" "${wants[@]}"; do
   [[ ! -e $TMP/target/$path ]] || fail "the copied system still has $path"
 done
 [[ ! -e $TMP/target/home/liveuser ]] || fail 'the copied system still has the live home'

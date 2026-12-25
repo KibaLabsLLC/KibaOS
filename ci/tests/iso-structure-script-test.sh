@@ -122,13 +122,15 @@ install -d \
   "$TMP/squash/usr/local/lib/kibaos" \
   "$TMP/squash/etc/kibaos-installer"
 for helper in kibaos-installer-tui kibaos-install kibaos-recovery kibaos-installer-start \
-  kibaos-installer-gui kibaos-installer-gui-bridge; do
+  kibaos-installer-gui kibaos-installer-gui-bridge kibaos-recovery-gui \
+  kibaos-recovery-start kibaos-recovery-hotkey; do
 printf '%s\n' helper >"$TMP/squash/usr/local/sbin/$helper"
 done
 printf '%s\n' journal >"$TMP/squash/usr/local/lib/kibaos/kibaos-journal.sh"
 printf '%s\n' staging >"$TMP/squash/usr/local/lib/kibaos/kibaos-staging.sh"
 printf '%s\n' wifi >"$TMP/squash/usr/local/lib/kibaos/kibaos-wifi.sh"
 printf '%s\n' keyboard >"$TMP/squash/usr/local/lib/kibaos/kibaos-keyboard.sh"
+printf '%s\n' recovery >"$TMP/squash/usr/local/lib/kibaos/kibaos_recovery.py"
 install -d "$TMP/squash/usr/local/lib/kibaos/kibaos_gui"
 for module in __init__ a11y arcade app brand bridge flow locales stage status tokens wait; do
   printf '%s\n' "$module" >"$TMP/squash/usr/local/lib/kibaos/kibaos_gui/$module.py"
@@ -146,6 +148,10 @@ paths = [
     "installer/bin/kibaos-installer-gui",
     "installer/bin/kibaos-installer-gui-bridge",
     "installer/bin/kibaos-installer-start",
+    "installer/bin/kibaos-recovery-gui",
+    "installer/bin/kibaos-recovery-start",
+    "installer/bin/kibaos-recovery-hotkey",
+    "installer/lib/kibaos_recovery.py",
     "installer/lib/kibaos-wifi.sh",
     "installer/lib/kibaos-keyboard.sh",
     "installer/lib/kibaos_gui/__init__.py",

@@ -20,7 +20,7 @@
     },
     {
       "path": "installer/bin/kibaos-installer-start",
-      "sha256": "a55aeaaddba1ae3590ec89198c3faa505904aaf087b541d5f99acd889863ff92"
+      "sha256": "aa1168471eb7ae37a26e51a07613311cf344de01ccfdbe6910f3054784f1bffa"
     },
     {
       "path": "installer/lib/kibaos-wifi.sh",
@@ -101,6 +101,22 @@
     {
       "path": "installer/lib/kibaos-account.sh",
       "sha256": "cfe8fdb5524f2ba7902f1dce0175f7b1e158a9dc07be39275a33e36324134c53"
+    },
+    {
+      "path": "installer/bin/kibaos-recovery-gui",
+      "sha256": "b1db57bc6db9fa65939c13ec1a712211df486326fb56c88530e52a11e9f41a74"
+    },
+    {
+      "path": "installer/bin/kibaos-recovery-start",
+      "sha256": "87a805c27b8111f54f3051d92ac288113e7d94b46872b11ed07f1e523cea113f"
+    },
+    {
+      "path": "installer/bin/kibaos-recovery-hotkey",
+      "sha256": "7239b5c6b666863ba505fdaec857919a22cf6a6cfba5c9f29fff9478f2bdd481"
+    },
+    {
+      "path": "installer/lib/kibaos_recovery.py",
+      "sha256": "6c15be6a669ca677497b6efc91f53dd9cd5d208386e2c6a1a4b57ef77a745cfb"
     }
   ],
   "runtime_packages": [

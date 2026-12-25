@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+EV_KEY = 1
+KEY_R = 19
+META_KEYS = {125, 126}
+EVENT = struct.Struct("llHHi")
+
+
+class SuperRTracker:
+    def __init__(self) -> None:
+        self.meta_down = False
+        self.r_down = False
+        self.triggered = False
+
+    def event(self, event_type: int, code: int, value: int) -> bool:
+        if self.triggered or event_type != EV_KEY or code not in META_KEYS | {KEY_R}:
+            return False
+        if code in META_KEYS:
+            self.meta_down = value != 0
+        else:
+            self.r_down = value != 0
+        if value == 1 and self.meta_down and self.r_down:
+            self.triggered = True
+            return True
+        return False
+
+
+def keyboard_name(name: str) -> bool:
+    lowered = name.lower()
+    markers = (
+        "keyboard", "key", "at translated", "ps/2", "usb", "mac", "apple",
+        "dell", "hp", "lenovo", "asus", "thinkpad", "surface", "chrome",
+    )
+    return any(marker in lowered for marker in markers)
+
+
+def discover_devices(input_root: str, sysfs_root: str) -> list[str]:
+    devices = []
+    try:
+        names = sorted(os.listdir(input_root))
+    except OSError:
+        return devices
+    for name in names:
+        if not name.startswith("event"):
+            continue
+        path = os.path.join(input_root, name)
+        name_file = Path(sysfs_root) / name / "device/name"
+        try:
+            description = name_file.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        if keyboard_name(description) and os.path.exists(path):
+            devices.append(path)
+    return devices
+
+
+def request_recovery(systemctl: str = "systemctl") -> int:
+    stamp = Path(os.environ.get("KIBAOS_RECOVERY_HOTKEY_STAMP", "/run/kibaos-recovery-hotkey"))
+    try:
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text("Super+R requested KibaOS internet recovery\n", encoding="utf-8")
+        result = subprocess.run(
+            [systemctl, "start", "--no-block", "kibaos-internet-recovery.service"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"kibaos-recovery-hotkey: could not request recovery: {exc}", file=sys.stderr)
+        return 1
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        print(f"kibaos-recovery-hotkey: could not request recovery: {detail}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main() -> int:
+    try:
+        duration = int(os.environ.get("KIBAOS_RECOVERY_HOTKEY_SECONDS", "60"))
+    except ValueError:
+        duration = 60
+    if duration < 1 or duration > 300:
+        duration = 60
+    input_root = os.environ.get("KIBAOS_RECOVERY_INPUT_DIR", "/dev/input")
+    sysfs_root = os.environ.get("KIBAOS_RECOVERY_INPUT_SYSFS", "/sys/class/input")
+    systemctl = os.environ.get("KIBAOS_RECOVERY_SYSTEMCTL", "systemctl")
+    tracker = SuperRTracker()
+    descriptors: dict[int, str] = {}
+    buffers: dict[int, bytes] = {}
+    deadline = time.monotonic() + duration
+    next_scan = 0.0
+    while time.monotonic() < deadline:
+        now = time.monotonic()
+        if now >= next_scan:
+            for path in discover_devices(input_root, sysfs_root):
+                if path in descriptors.values():
+                    continue
+                try:
+                    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                except OSError:
+                    continue
+                descriptors[descriptor] = path
+                buffers[descriptor] = b""
+            next_scan = now + 2.0
+        if not descriptors:
+            time.sleep(0.25)
+            continue
+        try:
+            readable, _, _ = select.select(list(descriptors), [], [], 0.5)
+        except (OSError, ValueError):
+            break
+        for descriptor in readable:
+            try:
+                chunk = os.read(descriptor, 4096)
+            except (BlockingIOError, OSError):
+                continue
+            if not chunk:
+                continue
+            buffers[descriptor] += chunk
+            complete = len(buffers[descriptor]) // EVENT.size * EVENT.size
+            for offset in range(0, complete, EVENT.size):
+                _seconds, _microseconds, event_type, code, value = EVENT.unpack_from(
+                    buffers[descriptor], offset
+                )
+                if tracker.event(event_type, code, value):
+                    return request_recovery(systemctl)
+            buffers[descriptor] = buffers[descriptor][complete:]
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

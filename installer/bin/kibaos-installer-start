@@ -80,6 +80,12 @@ note() { printf 'kibaos-installer-start: %s\n' "$*" >&2; }
 MODE=auto
 PASSTHROUGH=()
 ANSWERS_IN=
+GUI_LABEL=${KIBAOS_GUI_LABEL:-installer}
+GUI_HELP=${KIBAOS_GUI_HELP:-}
+if [[ -z $GUI_HELP ]]; then
+  GUI_HELP='Run `kibaos-installer-tui` to carry on in text.'
+fi
+GUI_CLOSED_MESSAGE=${KIBAOS_GUI_CLOSED_MESSAGE:-The installer closed. Nothing has been written to any disk.}
 # Arguments for the graphical front end only. The text installer never sees
 # these, and `run_text` passes only what both understand. The graphical front
 # end always gets --force, so the probe never turns it into a text install.
@@ -145,7 +151,7 @@ done
 # installer signs the installed systemd-boot and kernel with the same key so
 # the installed system boots with Secure Boot still enabled. Passing the key
 # as environment keeps it out of command lines and journals.
-if [[ -z ${KIBAOS_SECURE_BOOT_KEY:-} && -z ${KIBAOS_SECURE_BOOT_CERT:-} ]]; then
+if [[ ${KIBAOS_GUI_PROGRAM:-kibaos-installer-gui} != kibaos-recovery-gui && -z ${KIBAOS_SECURE_BOOT_KEY:-} && -z ${KIBAOS_SECURE_BOOT_CERT:-} ]]; then
   SECURE_BOOT_DIR=${KIBAOS_SECURE_BOOT_DIR:-/etc/kibaos/secure-boot}
   if [[ -r $SECURE_BOOT_DIR/db.key && -r $SECURE_BOOT_DIR/db.pem ]]; then
     export KIBAOS_SECURE_BOOT_KEY=$SECURE_BOOT_DIR/db.key
@@ -165,9 +171,10 @@ run_text() {
 
 [[ $MODE != text && ${KIBAOS_FORCE_TUI:-0} != 1 ]] || run_text
 
-GUI=$(_find kibaos-installer-gui) || {
-  say 'The graphical installer is missing from this image.'
-  note 'kibaos-installer-gui not found'
+GUI_NAME=${KIBAOS_GUI_PROGRAM:-kibaos-installer-gui}
+GUI=$(_find "$GUI_NAME") || {
+  say "The graphical $GUI_LABEL is missing from this image."
+  note "$GUI_NAME not found"
   exit 1
 }
 
@@ -178,7 +185,7 @@ if [[ -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ]]; then
 fi
 
 command -v cage >/dev/null 2>&1 || {
-  say 'The graphical installer cannot start because no compositor is available.'
+  say "The graphical $GUI_LABEL cannot start because no compositor is available."
   note 'no compositor on this image'
   exit 1
 }
@@ -204,7 +211,7 @@ prepare_runtime_dir() {
     fi
   fi
   RUNTIME_DIR=$(mktemp -d -- "$base/kibaos-runtime.XXXXXX") || {
-    say 'The graphical installer has nowhere to run.'
+    say "The graphical $GUI_LABEL has nowhere to run."
     note 'could not create a private Wayland runtime directory'
     return 1
   }
@@ -291,7 +298,7 @@ explain_kernel_view() {
 }
 
 renderer_lib=$(_find_lib kibaos-renderers.sh) || {
-  say 'The graphical installer cannot start because part of it is missing.'
+  say "The graphical $GUI_LABEL cannot start because part of it is missing."
   note 'the renderer list is missing from this image'
   exit 1
 }
@@ -422,7 +429,7 @@ while IFS=$'\t' read -r label settings; do
     # Here, the person is told what is happening, not which of nine
     # combinations of environment variables is being tried on their behalf.
     if (( attempted == 1 )); then
-      say 'Starting the installer.'
+      say "Starting the $GUI_LABEL."
     else
       say 'Trying another way to draw the screen.'
     fi
@@ -498,8 +505,8 @@ while IFS=$'\t' read -r label settings; do
         (( status == 0 )) || {
           # Past the first screen there are answers on the record, so this
           # cannot quietly restart into something else. It says so and stops.
-          say 'The graphical installer stopped.'
-          say 'Run `kibaos-installer-tui` to carry on in text.'
+          say "The graphical $GUI_LABEL stopped."
+          say "$GUI_HELP"
           note "graphical installer exit status $status"
         }
         exit "$status"
@@ -510,14 +517,14 @@ while IFS=$'\t' read -r label settings; do
         # start is one that will not stop: `cage` has no VT-switch bindings, so
         # Quit is the only way out, and restarting on it leaves no way out at
         # all.
-        say 'The installer closed. Nothing has been written to any disk.'
+        say "$GUI_CLOSED_MESSAGE"
         exit 0
         ;;
       declined)
         # The front end itself said no: no model, no toolkit, or no display.
         # Every remaining candidate would reach the same conclusion at the
         # same cost, so stop here. Never switch to the text installer.
-        say 'The graphical installer cannot show a window on this computer.'
+        say "The graphical $GUI_LABEL cannot show a window on this computer."
         exit 1
         ;;
       mapped)
@@ -535,7 +542,7 @@ while IFS=$'\t' read -r label settings; do
   done
 done < <(kibaos_renderer_plan)
 
-say 'The graphical installer will not start on this computer.'
+say "The graphical $GUI_LABEL will not start on this computer."
 note "no renderer produced a display after $attempted attempts"
 if [[ -s $ATTEMPT_LOG ]]; then
   SAVED_LOG=$(mktemp "${TMPDIR:-/tmp}/kibaos-installer-graphics.XXXXXX.log")

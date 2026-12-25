@@ -351,6 +351,12 @@ install -Dm0755 "$ROOT/archiso/airootfs/usr/local/sbin/kibaos-network-diagnostic
   "$STAGE/airootfs/usr/local/sbin/kibaos-network-diagnostics"
 install -Dm0755 "$ROOT/bin/kibaos-installer-tui" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-tui"
 install -Dm0755 "$ROOT/bin/kibaos-installer-start" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-start"
+install -Dm0755 "$ROOT/bin/kibaos-recovery-start" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery-start"
+install -Dm0755 "$ROOT/bin/kibaos-recovery-hotkey" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery-hotkey"
+install -Dm0644 "$ROOT/archiso/airootfs/etc/systemd/system/kibaos-internet-recovery.service" \
+  "$STAGE/airootfs/etc/systemd/system/kibaos-internet-recovery.service"
+install -Dm0644 "$ROOT/archiso/airootfs/etc/systemd/system/kibaos-recovery-hotkey.service" \
+  "$STAGE/airootfs/etc/systemd/system/kibaos-recovery-hotkey.service"
 if (( GUI_RELEASE )); then
   # The graphical payload is a 0.2.0 candidate surface, not a file that may
   # quietly leak into the older text-only image. Keep the complete module set
@@ -358,6 +364,10 @@ if (( GUI_RELEASE )); then
   # candidate image.
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui"
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui-bridge" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui-bridge"
+  install -Dm0755 "$ROOT/bin/kibaos-recovery-gui" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery-gui"
+  install -Dm0644 "$ROOT/lib/kibaos_recovery.py" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_recovery.py"
+  install -Dm0644 "$ROOT/assets/kibaos-recovery-mascot.png" \
+    "$STAGE/airootfs/usr/local/share/kibaos/kibaos-recovery-mascot.png"
   for _gui_module in __init__ a11y arcade bridge flow app brand locales stage status tokens wait; do
     install -Dm0644 "$ROOT/lib/kibaos_gui/${_gui_module}.py" \
       "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_gui/${_gui_module}.py"
@@ -392,6 +402,9 @@ else
   fi
   sed -i \
     -e '/kibaos-installer-gui/d' \
+    -e '/kibaos-recovery-gui/d' \
+    -e '/kibaos_recovery.py/d' \
+    -e '/kibaos-recovery-mascot.png/d' \
     -e '/kibaos_gui\//d' \
     "$STAGE/profiledef.sh"
 fi
@@ -618,6 +631,8 @@ ln -s /etc/systemd/system/kibaos-home-perms.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-home-perms.service"
 ln -s /etc/systemd/system/kibaos-installer-autostart.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service"
+ln -s /etc/systemd/system/kibaos-recovery-hotkey.service \
+  "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service"
 # Both are enabled and their conditions decide which one runs. The serial unit
 # asks for kibaos.installer=serial on the kernel command line and the tty1 one
 # refuses it, so exactly one of them ever claims a console.

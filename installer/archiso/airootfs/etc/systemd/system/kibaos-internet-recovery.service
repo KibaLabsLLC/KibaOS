@@ -1,0 +1,15 @@
+[Unit]
+Description=KibaOS internet recovery
+After=plymouth-quit.service
+After=seatd.service
+Conflicts=getty@tty1.service kibaos-live-desktop.service kibaos-installer-autostart.service kibaos-installer-serial.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-recovery-start
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TimeoutStartSec=infinity
+Restart=no

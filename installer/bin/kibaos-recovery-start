@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SELF_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+START=${KIBAOS_INSTALLER_START:-}
+if [[ -z $START ]]; then
+  for candidate in /usr/local/sbin/kibaos-installer-start "$SELF_DIR/kibaos-installer-start"; do
+    if [[ -x $candidate ]]; then
+      START=$candidate
+      break
+    fi
+  done
+fi
+[[ -n $START && -x $START ]] || {
+  printf '%s\n' 'kibaos-recovery-start: the graphical launcher is missing' >&2
+  exit 1
+}
+
+unset KIBAOS_SECURE_BOOT_KEY KIBAOS_SECURE_BOOT_CERT
+export KIBAOS_FORCE_TUI=0
+export KIBAOS_GUI_PROGRAM=kibaos-recovery-gui
+export KIBAOS_GUI_LABEL='internet recovery'
+export KIBAOS_GUI_HELP='Choose the KibaOS internet recovery boot entry to try again.'
+export KIBAOS_GUI_CLOSED_MESSAGE='Recovery closed. Review the status before rebooting.'
+
+exec "$START" --graphical "$@"

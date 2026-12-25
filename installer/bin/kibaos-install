@@ -279,13 +279,21 @@ scrub_live_identity() {
     etc/polkit-1/rules.d/49-kibaos-live-installer.rules \
     etc/systemd/system/kibaos-live-desktop.service \
     etc/systemd/system/kibaos-live-installer.service \
+    etc/systemd/system/kibaos-internet-recovery.service \
+    etc/systemd/system/kibaos-recovery-hotkey.service \
     etc/systemd/system/kibaos-installer-autostart.service \
     etc/systemd/system/kibaos-installer-serial.service \
     etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service \
+    etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service \
     etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service \
     etc/systemd/system/multi-user.target.wants/kibaos-installer-serial.service \
     usr/local/sbin/kibaos-live-desktop \
     usr/local/sbin/kibaos-recovery-screen \
+    usr/local/sbin/kibaos-recovery-start \
+    usr/local/sbin/kibaos-recovery-hotkey \
+    usr/local/sbin/kibaos-recovery-gui \
+    usr/local/lib/kibaos/kibaos_recovery.py \
+    usr/local/share/kibaos/kibaos-recovery-mascot.png \
     usr/local/sbin/kibaos-installer-autostart \
     usr/local/bin/kibaos-installer-launch \
     usr/share/applications/kibaos-installer.desktop; do
