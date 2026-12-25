@@ -32,7 +32,7 @@ ChromiumOS branding, no browser chrome.
 | `files-app/` | The KibaOS Files app sources. |
 | `installer/` | Install media tooling, live desktop, A/B recovery, and installation engine. |
 | `kibaos-kernel/` | Custom pinned kernel, matching headers, DRM panic settings, and initramfs hook. |
-| `kibaos-selinux/` | SELinux policy loading, relabeling, and nftables defaults. |
+| `kibaos-selinux/` | SELinux policy loading and relabeling. |
 | `kibaos-full/` | Meta package pulling in the complete KibaDE desktop with local AI. |
 | `shill-nm-adapter/` | Adapts ChromeOS shill networking concepts to NetworkManager. |
 | `vm/` | Scripts for booting/testing KibaOS in a VM. |

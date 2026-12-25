@@ -52,7 +52,9 @@ policy-load failure path, and relabel behavior before release.
 ## Firewall
 
 `nftables` is enabled on the installed target, not on the live installer medium.
-The table is `inet kibaos_filter`:
+The installer writes `/etc/nftables.conf` after copying the live root; the
+`kibaos-selinux` package does not ship that path because Arch's `nftables`
+package owns it. The table is `inet kibaos_filter`:
 
 - input defaults to drop, with established/related, loopback, ICMP/ICMPv6,
   DHCP/DHCPv6, and SSH allowed;
