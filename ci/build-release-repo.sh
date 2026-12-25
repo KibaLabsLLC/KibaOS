@@ -109,8 +109,8 @@ trap cleanup EXIT
 mkdir -p "${staging}"
 cp -a "${CHROMIUMOS_ASH_PACKAGE}" "${staging}/"
 cp -a "${KIBAOSFS_PACKAGE}" "${staging}/"
-find "$HARDENING_PACKAGE_DIR" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' \
-  -exec cp -a {} "$staging/" \;
+find "$HARDENING_PACKAGE_DIR" -maxdepth 1 -type f -name '*.pkg.tar.*' \
+  ! -name '*.sig' ! -name '*-debug-*' -exec cp -a {} "$staging/" \;
 
 makepkg_config="${staging}/makepkg.conf"
 sed -E 's/(^OPTIONS=.*[( ])debug([ )])+/\1!debug\2/' \
