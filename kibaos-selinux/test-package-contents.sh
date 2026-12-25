@@ -25,7 +25,6 @@ done
 
 for path in \
   etc/selinux/config \
-  etc/nftables.conf \
   usr/bin/kibaos-selinux-init \
   usr/lib/systemd/system/kibaos-selinux-init.service \
   usr/share/licenses/kibaos-selinux/LICENSE; do
@@ -36,7 +35,7 @@ done
 [[ ! -e $pkgdir/usr/lib/initcpio/hooks/selinux ]] || fail 'the initramfs hook is still shipped'
 grep -Fxq 'SELINUX=enforcing' "$pkgdir/etc/selinux/config" || fail 'SELinux is not configured for enforcing mode'
 grep -Fxq 'SELINUXTYPE=refpolicy-arch' "$pkgdir/etc/selinux/config" || fail 'the wrong policy type is configured'
-grep -Fq 'policy drop;' "$pkgdir/etc/nftables.conf" || fail 'the firewall has no default-drop input policy'
+[[ ! -e $pkgdir/etc/nftables.conf ]] || fail 'the package conflicts with the nftables package owned configuration'
 grep -Fxq 'After=initrd.target local-fs.target' "$pkgdir/usr/lib/systemd/system/kibaos-selinux-init.service" || fail 'policy loading is not ordered after the root filesystems'
 grep -Fq 'fixfiles -F -r /' "$pkgdir/usr/bin/kibaos-selinux-init" || fail 'the init program does not relabel before enforcement'
 grep -Fq 'setenforce 1' "$pkgdir/usr/bin/kibaos-selinux-init" || fail 'the init program never enables enforcement'

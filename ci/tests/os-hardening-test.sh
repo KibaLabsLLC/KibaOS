@@ -34,7 +34,8 @@ fi
 grep -Fxq 'After=initrd.target local-fs.target' \
   "$ROOT/kibaos-selinux/kibaos-selinux-init.service" || fail 'SELinux starts before filesystems are available'
 grep -Fq 'fixfiles -F -r /' "$ROOT/kibaos-selinux/kibaos-selinux-init" || fail 'SELinux does not relabel before enforcement'
-grep -Fq 'policy drop;' "$ROOT/kibaos-selinux/nftables.conf" || fail 'firewall does not default to drop'
+grep -Fq 'write_target_file /etc/nftables.conf' "$ROOT/installer/bin/kibaos-install" || fail 'target firewall policy is not written'
+grep -Fq 'policy drop;' "$ROOT/installer/bin/kibaos-install" || fail 'firewall does not default to drop'
 grep -Fq 'nftables.service' "$ROOT/installer/bin/kibaos-install" || fail 'target firewall service is not enabled'
 
 echo 'os hardening test: PASS'
