@@ -1325,6 +1325,7 @@ PROFILEDEF
     # initramfs pieces ...
     cat >"$arch_pkgs" <<'MINIMALPKGS'
 base
+linux
 linux-firmware
 amd-ucode
 intel-ucode

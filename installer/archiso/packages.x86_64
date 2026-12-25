@@ -6,7 +6,7 @@
 # package files, not from here.
 
 base
-kibaos-kernel
+linux
 linux-firmware
 
 # The Wi-Fi in the 2011 MacBook Air, which is the machine this image has to

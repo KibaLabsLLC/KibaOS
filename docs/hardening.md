@@ -14,26 +14,15 @@ product image. `KIBAOS_LIVE_DESKTOP=0` builds a text-only medium.
 
 ## Kernel and crash reporting
 
-`kibaos-kernel` rebuilds the pinned Arch kernel instead of claiming that the
-stock kernel has KibaOS's crash settings. Its `config.x86_64` contains:
+The image uses Arch's stock `linux` kernel. Broadcom DKMS installations also
+include the matching `linux-headers` package. `systemd-bsod` is supplied by
+Arch's `systemd` package. The installed system uses the `systemd` initramfs
+hook, and installation verification checks both the service and its presence
+in the generated initramfs.
 
-- `CONFIG_DRM_PANIC=y`
-- `CONFIG_DRM_PANIC_FOREGROUND_COLOR=0xffffff`
-- `CONFIG_DRM_PANIC_BACKGROUND_COLOR=0x0000aa`
-- `CONFIG_DRM_PANIC_SCREEN="qr_code"`
-- `CONFIG_DRM_PANIC_SCREEN_QR_CODE=y`
-- `CONFIG_DRM_PANIC_SCREEN_QR_CODE_URL="https://kibaos.com"`
-
-The QR URL is compile-time kernel configuration, not a runtime boot parameter.
-The kernel package also carries matching headers and an ALPM hook that rebuilds
-initramfs images. `systemd-bsod` is supplied by Arch's `systemd` package. The
-installed system uses the `systemd` initramfs hook, and installation verification
-checks both the service and its presence in the generated initramfs.
-
-In-tree module signing remains enabled. Forced signatures are not enabled because
-the matching headers do not include a DKMS signing key and the Broadcom package
-does not provide one. Forcing that option would make out-of-tree drivers
-unloadable. Broadcom/DKMS behavior still needs a hardware test.
+Boot entries request `drm.panic_screen=qr_code`. The stock kernel supplies its
+own panic colors and QR destination; KibaOS no longer overrides those settings
+at kernel compile time.
 
 ## SELinux
 

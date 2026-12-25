@@ -28,5 +28,5 @@ KibaOS includes several security measures by default:
 - **Minimal Attack Surface:** Aggressive bloat removal reduces potential vulnerabilities
 - **Secure Defaults:** Passwordless sudo is revoked after installation
 - **Installed-system hardening:** SELinux policy loading, a default-drop nftables
-  firewall, a custom kernel with DRM panic QR reporting, and systemd-bsod
+  firewall, the stock kernel with systemd-bsod crash reporting
 - **Boot recovery:** Btrfs A/B snapshot slots with systemd-boot fallback

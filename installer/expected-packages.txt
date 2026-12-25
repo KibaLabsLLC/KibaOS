@@ -16,7 +16,6 @@ kibaosfs
 chromiumos-ash
 shill-nm-adapter
 helium-browser-bin
-kibaos-kernel
 libsepol
 libselinux
 libsemanage

@@ -46,7 +46,6 @@ SOURCE_PACKAGES=(
   kibaosfs
   kibaos
   kibaos-full
-  kibaos-kernel
   libsepol
   libselinux
   libsemanage

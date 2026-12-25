@@ -4,17 +4,8 @@ set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 fail() { echo "os hardening test: $*" >&2; exit 1; }
 
-config=$ROOT/kibaos-kernel/config.x86_64
-for setting in \
-  'CONFIG_DRM_PANIC=y' \
-  'CONFIG_DRM_PANIC_FOREGROUND_COLOR=0xffffff' \
-  'CONFIG_DRM_PANIC_BACKGROUND_COLOR=0x0000aa' \
-  'CONFIG_DRM_PANIC_SCREEN="qr_code"' \
-  'CONFIG_DRM_PANIC_SCREEN_QR_CODE=y' \
-  'CONFIG_DRM_PANIC_SCREEN_QR_CODE_URL="https://kibaos.com"' \
-  'CONFIG_SECURITY_SELINUX=y'; do
-  grep -Fxq "$setting" "$config" || fail "missing $setting"
-done
+grep -Fxq 'linux' "$ROOT/installer/archiso/packages.x86_64" || fail 'the image does not use the stock Arch kernel'
+[[ ! -e $ROOT/kibaos-kernel ]] || fail 'the custom kernel package is still present'
 
 grep -Fxq 'default 08-kibaos-desktop.conf' \
   "$ROOT/installer/archiso/efiboot/loader/loader.conf" || fail 'live image does not default to the desktop'
