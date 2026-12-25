@@ -94,7 +94,7 @@ jobs:
     # 20,700 targets takes three to four hours here, which is the whole reason
     # the windows below are bounded as tightly as they are. To compile on a
     # bigger machine, change this one line to that runner's label: every other
-    # job already runs on blacksmith-4vcpu-ubuntu-2404, and a label no runner
+    # job already runs on ubuntu-latest, and a label no runner
     # in Settings -> Actions -> Runners answers leaves the job queued forever
     # instead of failing, so it is not changed here on a guess.
     runs-on: ubuntu-latest
@@ -914,7 +914,7 @@ jobs:
     name: Publish to SourceForge
     needs: latest_x86_64
     if: ${{ !cancelled() && !inputs.reuse_and_skip_sf && needs.latest_x86_64.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1064,7 +1064,7 @@ jobs:
     name: Publish the kibaos-core repository
     needs: latest_x86_64
     if: ${{ !cancelled() && !inputs.reuse_and_skip_sf && inputs.publish_repo && needs.latest_x86_64.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # The repository release is one shared target; two promotions must not
     # interleave their uploads.
@@ -1146,7 +1146,7 @@ jobs:
       matrix:
         fw: [uefi]
     # The KVM step below needs /dev/kvm; the boot refuses to fall back to TCG.
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       actions: read
@@ -1308,7 +1308,7 @@ jobs:
       fail-fast: false
       matrix:
         fw: [uefi]
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
