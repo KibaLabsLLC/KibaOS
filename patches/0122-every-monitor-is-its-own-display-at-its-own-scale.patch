@@ -16,7 +16,7 @@ new file mode 100644
 index 0000000000..ebbd355a93
 --- /dev/null
 +++ b/ash/display/aura_display_source.cc
-@@ -0,0 +1,674 @@
+@@ -0,0 +1,628 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -41,7 +41,6 @@ index 0000000000..ebbd355a93
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/functional/bind.h"
-+#include "base/hash/hash.h"
 +#include "base/logging.h"
 +#include "base/strings/cstring_view.h"
 +#include "base/strings/string_number_conversions.h"
@@ -133,41 +132,6 @@ index 0000000000..ebbd355a93
 +    }
 +  }
 +  return std::string(base::TrimWhitespaceASCII(key, base::TRIM_ALL));
-+}
-+
-+// Ash sorts displays by the low byte of their ids, takes the first as the
-+// primary display when no arrangement is saved, and requires the bytes to
-+// differ, as ChromeOS keeps the connector's index there. This orders
-+// connectors the way a graphics card lists them: the laptop's panel, then
-+// DisplayPort, HDMI, DVI and VGA, each by its number.
-+uint8_t ConnectorIndex(const std::string& connector) {
-+  static constexpr std::pair<std::string_view, uint8_t> kTypes[] = {
-+      {"eDP", 0x00},   {"LVDS", 0x00},   {"DSI", 0x00}, {"DP", 0x20},
-+      {"HDMI", 0x40},  {"DVI", 0x60},    {"VGA", 0x80}, {"USB", 0xA0},
-+      {"Virtual", 0xC0},
-+  };
-+  uint8_t type = 0xE0;
-+  for (const auto& [prefix, value] : kTypes) {
-+    if (connector.starts_with(prefix)) {
-+      type = value;
-+      break;
-+    }
-+  }
-+  unsigned number = 0;
-+  const size_t dash = connector.rfind('-');
-+  if (dash == std::string::npos ||
-+      !base::StringToUint(std::string_view(connector).substr(dash + 1),
-+                          &number)) {
-+    number = base::PersistentHash(connector);
-+  }
-+  return type | (number & 0x1F);
-+}
-+
-+int64_t MonitorDisplayId(const std::string& key, uint8_t index) {
-+  // A positive id well clear of the ones Ash makes up for its default
-+  // display, the same for a monitor on the same connector every session.
-+  return (int64_t{0x7A} << 40) |
-+         (int64_t{base::PersistentHash(key)} << 8) | index;
 +}
 +
 +std::string MonitorName(const AuraDisplaySource::Monitor& monitor) {
@@ -504,6 +468,7 @@ index 0000000000..ebbd355a93
 +  for (const display::Display& display : platform_screen_->GetAllDisplays()) {
 +    Monitor monitor;
 +    monitor.platform_id = display.id();
++    monitor.display_id = display.id();
 +    if (const std::optional<ui::PlatformScreen::OutputInfo> info =
 +            platform_screen_->GetOutputInfo(display.id())) {
 +      monitor.connector = info->name;
@@ -539,17 +504,6 @@ index 0000000000..ebbd355a93
 +           std::make_tuple(!b.internal, b.bounds_in_pixels.x(),
 +                           b.bounds_in_pixels.y());
 +  });
-+
-+  // Two outputs whose connectors give the same index, on two graphics
-+  // cards, say, take the next free one.
-+  std::set<uint8_t> used_indices;
-+  for (Monitor& monitor : monitors) {
-+    uint8_t index = ConnectorIndex(monitor.connector);
-+    while (!used_indices.insert(index).second) {
-+      ++index;
-+    }
-+    monitor.display_id = MonitorDisplayId(monitor.key, index);
-+  }
 +
 +  auto same = [](const Monitor& a, const Monitor& b) {
 +    return a.platform_id == b.platform_id && a.display_id == b.display_id &&
@@ -741,7 +695,7 @@ index 0000000000..0006034031
 +// On a Linux host Ash is a client of a Wayland compositor, which owns the
 +// monitors, and nothing else tells Ash what they are. This builds Ash's
 +// displays out of the compositor's outputs: one display per monitor, with an
-+// id that stays the same from one session to the next, its own scale and the
++// id shared with Ozone, its own scale and the
 +// monitor's own name. It keeps them current as monitors come and go, puts
 +// each display's host window on its monitor, and writes where Ash has
 +// arranged the displays for the compositor's shell, so the pointer crosses
@@ -757,7 +711,7 @@ index 0000000000..0006034031
 +    Monitor& operator=(const Monitor&);
 +    ~Monitor();
 +
-+    // The compositor's id for the output, and Ash's for the display.
++    // The compositor's output id, also used as Ash's display id.
 +    int64_t platform_id = display::kInvalidDisplayId;
 +    int64_t display_id = display::kInvalidDisplayId;
 +    // The connector, "eDP-1", and what the monitor says it is.
@@ -1363,3 +1317,17 @@ index a6fabe8297..23d107f083 100644
  #endif
  
    bool enable_compositing_based_throttling = false;
+diff --git a/lumen/ash_shell_init.cc b/lumen/ash_shell_init.cc
+--- a/lumen/ash_shell_init.cc
++++ b/lumen/ash_shell_init.cc
+@@ -357,4 +357,10 @@
+   if (!display_manager || !screen) {
+     return;
+   }
++  for (const display::Display& active :
++       display_manager->active_display_list()) {
++    if (display_manager->GetDisplayInfo(active.id()).from_native_platform()) {
++      return;
++    }
++  }
+   const std::vector<display::Display>& screen_displays =
