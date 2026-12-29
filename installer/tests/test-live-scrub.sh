@@ -45,6 +45,7 @@ recovery_only_the_medium=(
   usr/local/sbin/kibaos-recovery-start
   usr/local/sbin/kibaos-recovery-hotkey
   usr/local/sbin/kibaos-recovery-gui
+  usr/local/sbin/kibaos-recovery-install
   usr/local/lib/kibaos/kibaos_recovery.py
   usr/local/share/kibaos/kibaos-recovery-mascot.png
 )

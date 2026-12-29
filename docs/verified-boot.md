@@ -2,9 +2,12 @@
 
 ## Status and scope
 
-This is a design document, not an implementation claim. The current installer
-does not provide dm-verity, an immutable installed root, or an integrity-failure
-path to KibaOS Recovery. No production boot files are changed by this document.
+This is a design document, not an implementation claim. The recovery GUI has a
+verified SourceForge ISO download and installer-handoff path, but the installer
+still does not provide dm-verity, a signed UKI, an immutable installed root, or
+an integrity-failure path to KibaOS Recovery. The ISO handoff mounts the live
+root read-only; that alone is not verified boot. No production boot files are
+changed by this document.
 
 The first implementation is limited to new, unencrypted Btrfs installations.
 Existing ext4, XFS, and LUKS installations keep their current behavior. LUKS on
@@ -240,7 +243,10 @@ the virtual-machine and hardware gates pass.
 Before implementation, the following decisions need explicit review:
 
 - Partition sizes and the `alongside` layout.
-- Offline release signing versus a protected per-install update key.
+- Use the per-image Secure Boot key for UKI signing; the offline release key
+  remains the trust anchor for downloaded ISO metadata. The handoff passes the
+  per-image key by path through the environment and never embeds its private
+  half in the repository.
 - Root image filesystem and recovery image size and packaging.
 - The exact systemd veritysetup interfaces in the pinned Arch snapshot.
 - LUKS on Btrfs stacking.

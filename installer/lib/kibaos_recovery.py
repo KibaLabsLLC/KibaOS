@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +16,8 @@ ESP_TYPE_GUID = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 SUPPORTED_FILESYSTEMS = {"btrfs", "ext4", "xfs"}
 BOOT_RECORD_FORMAT = "kibaos-boot-record"
 BOOT_RECORD_VERSION = 1
+RELEASE_FINGERPRINT = "048C8D8F72232DA8EB9021826F3ADAA910402491"
+DEFAULT_RELEASE_BASE = "https://sourceforge.net/projects/kibaos/files/x86_64"
 
 
 class RecoveryError(RuntimeError):
@@ -47,6 +51,14 @@ class Target:
 class MountedTarget:
     root: Path
     mounts: list[tuple[str, Path]]
+
+
+@dataclass(frozen=True)
+class VerifiedImage:
+    path: Path
+    name: str
+    sha256: str
+    work_root: Path
 
 
 def _unescape_mount(value: str) -> str:
@@ -185,6 +197,17 @@ class RecoveryBackend:
             if target.path == path:
                 return target
         raise RecoveryError("That disk is mounted, encrypted, or is not a supported KibaOS filesystem")
+
+    def disk_for_target(self, target_path: str) -> Target:
+        target = self.select_target(target_path)
+        if target.pkname:
+            disk_path = f"/dev/{target.pkname}"
+        else:
+            disk_path = target.path
+        for node in self._read_devices():
+            if node.get("path") == disk_path and node.get("type") == "disk":
+                return self._node_target(node, self._mounts())
+        raise RecoveryError("Could not identify the whole disk for the selected installation")
 
     def _require_confirmation(self, supplied: str, expected: str) -> None:
         if supplied != expected:
@@ -328,6 +351,168 @@ class RecoveryBackend:
             if result.returncode != 0:
                 raise RecoveryError(_format_error(["pacman"], result))
         return f"Reinstalled chromiumos-ash on {target.path}."
+
+    def _download_file(self, url: str, destination: Path) -> None:
+        result = self._call([
+            "curl", "--fail", "--location", "--silent", "--show-error",
+            "--output", str(destination), "--", url,
+        ])
+        if result.returncode != 0:
+            raise RecoveryError(_format_error(["curl"], result))
+
+    def _verify_release_signature(self, keyring: Path, signature: Path, data: Path) -> None:
+        result = self._call([
+            "gpgv", "--status-fd", "1", "--keyring", str(keyring),
+            str(signature), str(data),
+        ])
+        valid = any(
+            line.startswith("[GNUPG:] VALIDSIG ")
+            and len(line.split()) > 2
+            and line.split()[2].upper() == RELEASE_FINGERPRINT
+            for line in (result.stdout or "").splitlines()
+        )
+        if result.returncode != 0 or not valid:
+            raise RecoveryError("Release signature verification failed")
+
+    @staticmethod
+    def _release_keyring() -> Path:
+        configured = os.environ.get("KIBAOS_RECOVERY_RELEASE_KEY", "")
+        candidates = [
+            configured,
+            "/usr/local/share/kibaos/kibaos-release.gpg",
+            "/opt/kibaos/repo/kibaos-repository.gpg",
+            str(Path(__file__).resolve().parents[2] / "pins/kibaos-release.gpg"),
+        ]
+        for candidate in candidates:
+            if candidate and Path(candidate).is_file():
+                return Path(candidate)
+        raise RecoveryError("The pinned KibaOS release public key is missing")
+
+    def download_and_verify_image(
+        self, *, build: str | int | None = None, base_url: str | None = None,
+        progress=None,
+    ) -> VerifiedImage:
+        base_url = (
+            base_url or os.environ.get("KIBAOS_RECOVERY_RELEASE_BASE")
+            or DEFAULT_RELEASE_BASE
+        ).rstrip("/")
+        if not re.fullmatch(r"https://[^\s]+", base_url):
+            raise RecoveryError("The release mirror must use HTTPS")
+        self.work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        work = Path(tempfile.mkdtemp(prefix="release-", dir=self.work_root))
+        try:
+            keyring = self._release_keyring()
+            if build is None:
+                metadata = work / "last-iso-build-number-x86_64.txt"
+                self._download_file(
+                    f"{base_url}/last-iso-build-number-x86_64.txt/download", metadata
+                )
+                build = metadata.read_text(encoding="utf-8").strip()
+            build = str(build)
+            if not re.fullmatch(r"[0-9]+", build):
+                raise RecoveryError("The release build number is invalid")
+            name = f"kibaos-v{build}.iso"
+
+            def fetch(filename: str) -> Path:
+                destination = work / filename
+                self._download_file(f"{base_url}/{filename}/download", destination)
+                return destination
+
+            if progress:
+                progress(f"Downloading {name} verification data")
+            checksum = fetch(f"{name}.sha256")
+            checksum_signature = fetch(f"{name}.sha256.sig")
+            iso_signature = fetch(f"{name}.sig")
+            self._verify_release_signature(keyring, checksum_signature, checksum)
+            lines = [line for line in checksum.read_text(encoding="utf-8").splitlines() if line.strip()]
+            if len(lines) != 1:
+                raise RecoveryError("The release checksum must contain exactly one record")
+            fields = lines[0].split()
+            if (
+                len(fields) != 2
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", fields[0])
+                or fields[1].lstrip("*") != name
+            ):
+                raise RecoveryError("The release checksum does not match the selected ISO")
+            expected_digest = fields[0].lower()
+            iso_path = work / name
+            if progress:
+                progress(f"Downloading {name}")
+            self._download_file(f"{base_url}/{name}/download", iso_path)
+            digest = hashlib.sha256()
+            with iso_path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            actual_digest = digest.hexdigest()
+            if actual_digest != expected_digest:
+                raise RecoveryError("The downloaded ISO checksum does not match")
+            if progress:
+                progress("Verifying the ISO signature")
+            self._verify_release_signature(keyring, iso_signature, iso_path)
+            return VerifiedImage(iso_path, name, actual_digest, work)
+        except Exception:
+            shutil.rmtree(work, ignore_errors=True)
+            raise
+
+    def _mount_read_only(self, source: Path, destination: Path) -> None:
+        result = self._call([
+            "mount", "-o", "loop,ro", str(source), str(destination),
+        ])
+        if result.returncode != 0:
+            raise RecoveryError(_format_error(["mount"], result))
+
+    @contextlib.contextmanager
+    def mounted_verified_image(self, image: VerifiedImage):
+        iso_mount = image.work_root / "iso-mount"
+        root_mount = image.work_root / "root-mount"
+        iso_mount.mkdir(mode=0o700, exist_ok=True)
+        root_mount.mkdir(mode=0o700, exist_ok=True)
+        mounted: list[Path] = []
+        error = None
+        try:
+            self._mount_read_only(image.path, iso_mount)
+            mounted.append(iso_mount)
+            candidates = [
+                iso_mount / "arch/boot/x86_64/airootfs.sfs",
+                iso_mount / "arch/boot/x86_64/airootfs.erofs",
+                iso_mount / "airootfs.sfs",
+            ]
+            squashfs = next((path for path in candidates if path.is_file()), None)
+            if squashfs is None:
+                raise RecoveryError("The verified ISO does not contain a KibaOS live root")
+            self._mount_read_only(squashfs, root_mount)
+            mounted.append(root_mount)
+            if not (root_mount / "etc/os-release").is_file() or not (root_mount / "usr").is_dir():
+                raise RecoveryError("The verified ISO live root is incomplete")
+            yield root_mount
+        except Exception as exc:
+            error = exc
+            raise
+        finally:
+            unmount_error = None
+            for path in reversed(mounted):
+                result = self._call(["umount", str(path)])
+                if result.returncode != 0 and unmount_error is None:
+                    unmount_error = RecoveryError(_format_error(["umount"], result))
+            if unmount_error is not None and error is None:
+                raise unmount_error
+
+    @staticmethod
+    def installer_environment(root: Path) -> dict[str, str]:
+        root = Path(root)
+        environment = {
+            "KIBAOS_LIVE_ROOTFS": str(root),
+            "KIBAOS_BOOT_SCREEN_ROOT": str(root),
+            "KIBAOS_BUNDLE_DIR": str(root / "opt/kibaos/repo"),
+            "KIBAOS_REPO_KEY_FILE": str(root / "opt/kibaos/repo/kibaos-repository.gpg"),
+            "KIBAOS_REPO_FINGERPRINT_FILE": str(root / "etc/kibaos-installer/repo-fingerprint"),
+        }
+        key = root / "etc/kibaos/secure-boot/db.key"
+        certificate = root / "etc/kibaos/secure-boot/db.pem"
+        if key.is_file() and certificate.is_file():
+            environment["KIBAOS_SECURE_BOOT_KEY"] = str(key)
+            environment["KIBAOS_SECURE_BOOT_CERT"] = str(certificate)
+        return environment
 
     @staticmethod
     def _copy_tree(source: Path, destination: Path) -> None:

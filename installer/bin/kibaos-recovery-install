@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+SELF_DIR = Path(__file__).resolve().parent
+for candidate in (Path("/usr/local/lib/kibaos"), SELF_DIR.parent / "lib"):
+    if candidate.is_dir() and str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from kibaos_recovery import RecoveryBackend, RecoveryError
+
+
+def cleanup_work_root(work_root: Path) -> None:
+    mount_points = (work_root / "iso-mount", work_root / "root-mount")
+    if any(os.path.ismount(path) for path in mount_points):
+        return
+    shutil.rmtree(work_root, ignore_errors=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="kibaos-recovery-install")
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    backend = RecoveryBackend()
+    status_path = os.environ.get("KIBAOS_RECOVERY_INSTALL_STATUS", "")
+
+    def status(message: str) -> None:
+        print(f"kibaos-recovery-install: {message}", flush=True)
+        if status_path:
+            try:
+                Path(status_path).write_text(message + "\n", encoding="utf-8")
+            except OSError:
+                pass
+
+    try:
+        image = backend.download_and_verify_image(progress=status)
+        if args.verify_only:
+            status(f"Verified {image.name} ({image.sha256})")
+            cleanup_work_root(image.work_root)
+            return 0
+        try:
+            with backend.mounted_verified_image(image) as root:
+                environment = os.environ.copy()
+                environment.update(backend.installer_environment(root))
+                environment["KIBAOS_GUI_PROGRAM"] = "kibaos-installer-gui"
+                environment["KIBAOS_GUI_LABEL"] = "installer"
+                environment["KIBAOS_FORCE_TUI"] = "0"
+                engine = os.environ.get("KIBAOS_INSTALL_ENGINE", str(SELF_DIR / "kibaos-install"))
+                installer = os.environ.get("KIBAOS_INSTALLER_START", str(SELF_DIR / "kibaos-installer-start"))
+                if not Path(engine).is_file() or not os.access(engine, os.X_OK):
+                    raise RecoveryError("The KibaOS install engine is missing")
+                if not Path(installer).is_file() or not os.access(installer, os.X_OK):
+                    raise RecoveryError("The KibaOS installer launcher is missing")
+                environment["KIBAOS_INSTALL_ENGINE"] = engine
+                status(f"Starting the installer from verified {image.name}")
+                result = subprocess.run([installer, "--graphical"], env=environment, check=False)
+                return result.returncode
+        finally:
+            cleanup_work_root(image.work_root)
+    except (RecoveryError, OSError) as exc:
+        status(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

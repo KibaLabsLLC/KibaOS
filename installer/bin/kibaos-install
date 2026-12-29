@@ -190,6 +190,13 @@ ARCH_KEYRING_FILES=(pubring.gpg trustdb.gpg gpg.conf dirmngr.conf dirmngr_ldapse
 # onto the new disk, then configured.
 live_rootfs_source() {
   local candidate lower
+  if [[ -n ${KIBAOS_LIVE_ROOTFS:-} ]]; then
+    if mountpoint -q "$KIBAOS_LIVE_ROOTFS" 2>/dev/null; then
+      printf '%s\n' "$KIBAOS_LIVE_ROOTFS"
+      return 0
+    fi
+    die "KIBAOS_LIVE_ROOTFS is not a mounted live root: $KIBAOS_LIVE_ROOTFS"
+  fi
   for candidate in /run/archiso/sfs/airootfs /run/archiso/airootfs; do
     if mountpoint -q "$candidate" 2>/dev/null; then
       printf '%s\n' "$candidate"
@@ -293,6 +300,7 @@ scrub_live_identity() {
     usr/local/sbin/kibaos-recovery-start \
     usr/local/sbin/kibaos-recovery-hotkey \
     usr/local/sbin/kibaos-recovery-gui \
+    usr/local/sbin/kibaos-recovery-install \
     usr/local/lib/kibaos/kibaos_recovery.py \
     usr/local/share/kibaos/kibaos-recovery-mascot.png \
     usr/local/sbin/kibaos-installer-autostart \

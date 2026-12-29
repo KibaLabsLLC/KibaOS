@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 from importlib.machinery import SourceFileLoader
 import json
@@ -8,13 +9,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/lib"))
 
-from kibaos_recovery import RecoveryBackend, RecoveryError, Target
+from kibaos_recovery import RELEASE_FINGERPRINT, RecoveryBackend, RecoveryError, Target
 
 loader = SourceFileLoader("kibaos_recovery_hotkey", str(ROOT / "installer/bin/kibaos-recovery-hotkey"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -25,6 +27,11 @@ gui_loader = SourceFileLoader("kibaos_recovery_gui", str(ROOT / "installer/bin/k
 gui_spec = importlib.util.spec_from_loader(gui_loader.name, gui_loader)
 recovery_gui = importlib.util.module_from_spec(gui_spec)
 gui_loader.exec_module(recovery_gui)
+
+install_loader = SourceFileLoader("kibaos_recovery_install", str(ROOT / "installer/bin/kibaos-recovery-install"))
+install_spec = importlib.util.spec_from_loader(install_loader.name, install_loader)
+recovery_install = importlib.util.module_from_spec(install_spec)
+install_loader.exec_module(recovery_install)
 
 
 def result(argv, returncode=0, stdout="", stderr=""):
@@ -52,6 +59,53 @@ class FakeRunner:
         if argv[0] == "efibootmgr":
             return result(argv, stdout="Boot0001 KibaOS\n")
         return result(argv)
+
+
+class ReleaseRunner:
+    def __init__(self, iso=b"verified iso", checksum=None, valid_signature=True):
+        self.iso = iso
+        self.checksum = checksum or hashlib.sha256(iso).hexdigest()
+        self.valid_signature = valid_signature
+        self.calls = []
+
+    def __call__(self, argv, input_text=None):
+        self.calls.append((argv, input_text))
+        if argv[0] == "curl":
+            url = argv[-1]
+            output = Path(argv[argv.index("--output") + 1])
+            if url.endswith("last-iso-build-number-x86_64.txt/download"):
+                data = b"890\n"
+            elif url.endswith(".sha256/download"):
+                data = f"{self.checksum}  kibaos-v890.iso\n".encode()
+            elif url.endswith(".iso/download"):
+                data = self.iso
+            elif url.endswith(".sig/download"):
+                data = b"signature"
+            else:
+                return result(argv, returncode=22, stderr="not found")
+            output.write_bytes(data)
+            return result(argv)
+        if argv[0] == "gpgv":
+            if self.valid_signature:
+                return result(argv, stdout=f"[GNUPG:] VALIDSIG {RELEASE_FINGERPRINT}\n")
+            return result(argv, returncode=1, stderr="bad signature")
+        if argv[0] == "mount":
+            destination = Path(argv[-1])
+            if destination.name == "iso-mount":
+                squashfs = destination / "arch/boot/x86_64/airootfs.sfs"
+                squashfs.parent.mkdir(parents=True, exist_ok=True)
+                squashfs.write_bytes(b"squashfs")
+            elif destination.name == "root-mount":
+                (destination / "etc").mkdir(parents=True, exist_ok=True)
+                (destination / "etc/os-release").write_text("ID=kibaos\n", encoding="utf-8")
+                (destination / "usr").mkdir(exist_ok=True)
+                (destination / "etc/kibaos/secure-boot").mkdir(parents=True, exist_ok=True)
+                (destination / "etc/kibaos/secure-boot/db.key").write_text("test key", encoding="utf-8")
+                (destination / "etc/kibaos/secure-boot/db.pem").write_text("test cert", encoding="utf-8")
+            return result(argv)
+        if argv[0] == "umount":
+            return result(argv)
+        return result(argv, returncode=99, stderr="unexpected command")
 
 
 class FixtureBackend(RecoveryBackend):
@@ -144,6 +198,24 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual([target.path for target in targets], ["/dev/sda2"])
         self.assertEqual(targets[0].identity, "root-uuid")
 
+    def test_reinstall_maps_a_partition_to_its_whole_disk(self):
+        disk = self.backend().disk_for_target("/dev/sda2")
+        self.assertEqual(disk.path, "/dev/sda")
+        self.assertEqual(disk.name, "sda")
+
+    def test_recovery_wrapper_does_not_remove_a_still_mounted_image(self):
+        work = self.base / "work"
+        (work / "iso-mount").mkdir(parents=True)
+        (work / "root-mount").mkdir()
+        with mock.patch.object(recovery_install.os.path, "ismount", return_value=True), \
+                mock.patch.object(recovery_install.shutil, "rmtree") as remove:
+            recovery_install.cleanup_work_root(work)
+            remove.assert_not_called()
+        with mock.patch.object(recovery_install.os.path, "ismount", return_value=False), \
+                mock.patch.object(recovery_install.shutil, "rmtree") as remove:
+            recovery_install.cleanup_work_root(work)
+            remove.assert_called_once_with(work, ignore_errors=True)
+
     def test_repair_requires_confirmation_and_selects_btrfs_tool(self):
         runner = FakeRunner(self.devices)
         backend = self.backend(runner)
@@ -164,6 +236,44 @@ class RecoveryTests(unittest.TestCase):
             "arch-chroot", str(runner.root), "pacman", "-S", "--noconfirm", "chromiumos-ash"
         ], commands)
         self.assertIn(["umount", str(runner.root)], commands)
+
+    def test_release_image_requires_both_signatures_and_matching_checksum(self):
+        runner = ReleaseRunner()
+        backend = self.backend(runner)
+        image = backend.download_and_verify_image(build="890", base_url="https://mirror.invalid")
+        self.assertEqual(image.name, "kibaos-v890.iso")
+        self.assertEqual(image.sha256, hashlib.sha256(runner.iso).hexdigest())
+        self.assertTrue(image.path.is_file())
+        self.assertEqual(
+            len([call for call in runner.calls if call[0][0] == "gpgv"]), 2
+        )
+
+    def test_release_image_rejects_a_tampered_download_and_removes_it(self):
+        runner = ReleaseRunner(checksum="0" * 64)
+        backend = self.backend(runner)
+        with self.assertRaises(RecoveryError):
+            backend.download_and_verify_image(build="890", base_url="https://mirror.invalid")
+        self.assertFalse(any(path.name.startswith("release-") for path in backend.work_root.iterdir()))
+
+    def test_release_image_rejects_a_bad_signature_before_downloading_iso(self):
+        runner = ReleaseRunner(valid_signature=False)
+        backend = self.backend(runner)
+        with self.assertRaises(RecoveryError):
+            backend.download_and_verify_image(build="890", base_url="https://mirror.invalid")
+        self.assertFalse(any(call[0][0] == "curl" and call[0][-1].endswith(".iso/download") for call in runner.calls))
+
+    def test_verified_image_mounts_read_only_and_provides_installer_environment(self):
+        runner = ReleaseRunner()
+        backend = self.backend(runner)
+        image = backend.download_and_verify_image(build="890", base_url="https://mirror.invalid")
+        with backend.mounted_verified_image(image) as root:
+            environment = backend.installer_environment(root)
+            self.assertEqual(environment["KIBAOS_LIVE_ROOTFS"], str(root))
+            self.assertIn("KIBAOS_SECURE_BOOT_KEY", environment)
+            self.assertIn("KIBAOS_SECURE_BOOT_CERT", environment)
+        mounts = [call[0] for call in runner.calls if call[0][0] == "mount"]
+        self.assertTrue(all("loop,ro" in call for call in mounts))
+        self.assertEqual(len([call for call in runner.calls if call[0][0] == "umount"]), 2)
 
     def make_boot_fixture(self):
         root = self.base / "installed"

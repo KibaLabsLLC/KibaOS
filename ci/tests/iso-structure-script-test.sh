@@ -123,7 +123,7 @@ install -d \
   "$TMP/squash/etc/kibaos-installer"
 for helper in kibaos-installer-tui kibaos-install kibaos-recovery kibaos-installer-start \
   kibaos-installer-gui kibaos-installer-gui-bridge kibaos-recovery-gui \
-  kibaos-recovery-start kibaos-recovery-hotkey; do
+  kibaos-recovery-start kibaos-recovery-hotkey kibaos-recovery-install; do
 printf '%s\n' helper >"$TMP/squash/usr/local/sbin/$helper"
 done
 printf '%s\n' journal >"$TMP/squash/usr/local/lib/kibaos/kibaos-journal.sh"
@@ -149,6 +149,7 @@ paths = [
     "installer/bin/kibaos-installer-gui-bridge",
     "installer/bin/kibaos-installer-start",
     "installer/bin/kibaos-recovery-gui",
+    "installer/bin/kibaos-recovery-install",
     "installer/bin/kibaos-recovery-start",
     "installer/bin/kibaos-recovery-hotkey",
     "installer/lib/kibaos_recovery.py",

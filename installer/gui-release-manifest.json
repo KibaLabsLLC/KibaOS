@@ -104,7 +104,11 @@
     },
     {
       "path": "installer/bin/kibaos-recovery-gui",
-      "sha256": "cc1a5f13b5ca1b4bbfb1e52565d6bf010a768b32455a54aa9a9e0bf6dde2c028"
+      "sha256": "e61b9e8ce49f5ab2233145e69ecec77069fd41e0f30dd5f0fed4b5e612a77f49"
+    },
+    {
+      "path": "installer/bin/kibaos-recovery-install",
+      "sha256": "efda2e827b7f2b6e7232bb4a47f1931801fd870b4e66324d2ac1e8ec6cac76f1"
     },
     {
       "path": "installer/bin/kibaos-recovery-start",
@@ -116,7 +120,7 @@
     },
     {
       "path": "installer/lib/kibaos_recovery.py",
-      "sha256": "6c15be6a669ca677497b6efc91f53dd9cd5d208386e2c6a1a4b57ef77a745cfb"
+      "sha256": "62a0dc2a965dbd870120de3be0d3c2774f5780a2e7a11c5597b8f2fb21633dd1"
     }
   ],
   "runtime_packages": [

@@ -96,6 +96,7 @@ file_permissions=(
   ["/usr/local/sbin/kibaos-installer-gui"]="0:0:755"
   ["/usr/local/sbin/kibaos-installer-gui-bridge"]="0:0:755"
   ["/usr/local/sbin/kibaos-recovery-gui"]="0:0:755"
+  ["/usr/local/sbin/kibaos-recovery-install"]="0:0:755"
   ["/usr/local/lib/kibaos/kibaos_recovery.py"]="0:0:644"
   ["/usr/local/share/kibaos/kibaos-recovery-mascot.png"]="0:0:644"
   ["/usr/local/lib/kibaos/kibaos_gui/__init__.py"]="0:0:644"

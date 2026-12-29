@@ -43,3 +43,9 @@ inside that ISO's live filesystem (root-only, mode 0600) and copied to
 It is not the offline release signing key. Release signing keys stay offline,
 protected, and out of repositories, images, logs, and diagnostic exports; an
 ISO GPG signature is separate from signing the boot chain.
+
+The verified recovery downloader authenticates the downloaded ISO with the
+offline release public key, then passes the per-image key and certificate paths
+to the existing installer through its environment. It does not print or copy
+the private key into logs, and it does not create a UKI or dm-verity layout.
+Those boot-chain changes remain part of the design in `docs/verified-boot.md`.
