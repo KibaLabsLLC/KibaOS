@@ -148,6 +148,16 @@ Encrypted disks and disks that are currently mounted are not offered for repair.
 Unlock or unmount them before starting recovery. Graphical recovery is included
 in graphical images; text-only images do not carry the GTK recovery program.
 
+### Verified installations
+
+New installations always use dm-verity and signed normal and recovery UKIs.
+The OS root is read-only. `/home`, `/var/lib/flatpak`, and
+`/var/cache/flatpak` are writable Btrfs subvolumes, so Flatpak and user files
+work without making the verified root writable. LUKS, alongside, ext4, XFS,
+file swap, and A/B snapshot layouts are rejected instead of producing an
+unverified system. See [the verified-boot document](docs/verified-boot.md) for
+the partition layout and validation limits.
+
 ## Tips
 
 ### Before you install
@@ -157,8 +167,9 @@ in graphical images; text-only images do not carry the GTK recovery program.
 - **Write the file, do not copy it.** Use a tool that writes a disk image to a
   USB drive.
 - **Check Secure Boot.** Secure Boot is a check the computer makes before it
-  starts. The installer tells you what it finds before it erases the disk. If
-  there is no KibaOS key, turn Secure Boot off before you restart.
+  starts. The installer requires a trusted KibaOS key or firmware setup-mode
+  enrollment before it erases the disk. With Secure Boot disabled, KibaOS still
+  signs its UKIs, but firmware does not verify them.
 - **Have your network ready.** The installer can use the network to get the
   files it needs.
 

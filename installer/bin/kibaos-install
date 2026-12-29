@@ -139,7 +139,7 @@ FEATURE_PROFILE=auto
 WALLPAPER=auto
 DISPLAY_SCALE=auto
 APPS=none
-AUTO_SNAPSHOTS=${KIBAOS_AUTO_SNAPSHOTS:-auto}
+AUTO_SNAPSHOTS=${KIBAOS_AUTO_SNAPSHOTS:-no}
 #: The consent record the installer's privacy page produced, when it asked.
 #: Empty means nobody was asked, which the telemetry module reads as no
 #: consent. It is deliberately not a default answer: an unattended install
@@ -147,6 +147,12 @@ AUTO_SNAPSHOTS=${KIBAOS_AUTO_SNAPSHOTS:-auto}
 TELEMETRY_CONSENT_FILE=
 SWAP_SIZE=auto
 LAYOUT=wipe
+VERIFIED_BOOT=1
+ROOT_HASH_PART=
+DATA_PART=
+RECOVERY_PART=
+RECOVERY_HASH_PART=
+VERIFIED_ESP_MOUNT=
 SECURE_BOOT_KEY_FILE=${KIBAOS_SECURE_BOOT_KEY:-}
 SECURE_BOOT_CERT_FILE=${KIBAOS_SECURE_BOOT_CERT:-}
 SECURE_BOOT_SIGN=0
@@ -154,7 +160,7 @@ SECURE_BOOT_SETUP_MODE=0
 SECURE_BOOT_ENROLL=${KIBAOS_SECURE_BOOT_ENROLL:-manual}
 BASE_PACKAGES=(
   base archlinux-keyring linux linux-firmware linux-firmware-marvell wireless-regdb intel-ucode amd-ucode sof-firmware btrfs-progs seatd dosfstools cryptsetup
-  gptfdisk efibootmgr sbsigntools networkmanager sudo pipewire pipewire-alsa
+  gptfdisk efibootmgr sbsigntools systemd-ukify networkmanager sudo pipewire pipewire-alsa
   pipewire-pulse wireplumber alsa-utils upower brightnessctl udisks2
   xdg-utils polkit openssh bluez bluez-utils vim
   # Every install has Flatpak, so an app that is not in the KibaOS repository
@@ -290,6 +296,8 @@ scrub_live_identity() {
     etc/systemd/system/kibaos-recovery-hotkey.service \
     etc/systemd/system/kibaos-installer-autostart.service \
     etc/systemd/system/kibaos-installer-serial.service \
+    etc/kibaos/secure-boot/db.key \
+    etc/kernel/secure-boot-private-key.pem \
     etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service \
     etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service \
     etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service \
@@ -301,7 +309,9 @@ scrub_live_identity() {
     usr/local/sbin/kibaos-recovery-hotkey \
     usr/local/sbin/kibaos-recovery-gui \
     usr/local/sbin/kibaos-recovery-install \
+    usr/local/sbin/kibaos-verified-boot \
     usr/local/lib/kibaos/kibaos_recovery.py \
+    usr/local/lib/kibaos/kibaos_verified_boot.py \
     usr/local/share/kibaos/kibaos-recovery-mascot.png \
     usr/local/sbin/kibaos-installer-autostart \
     usr/local/bin/kibaos-installer-launch \
@@ -372,18 +382,18 @@ Repository integrity:
   --allow-unsigned             Development only; still verifies package hashes
 
 Storage and identity:
-  --encrypt                    Format the root partition as LUKS2
-  --luks-passphrase-file FILE  Root-readable LUKS passphrase file
-  --filesystem FS              btrfs (default), ext4 or xfs
-  --swap POLICY                none (default), file or zram
-  --swap-size SIZE             auto (default), hibernate, or a size like 8G
+  --encrypt                    Rejected: verified installs cannot use LUKS
+  --luks-passphrase-file FILE  Rejected with --encrypt
+  --filesystem FS              btrfs only; verified boot is mandatory
+  --swap POLICY                none (default) or zram; file swap is not supported
+  --swap-size SIZE             auto (default), or a size like 8G for zram
   --staging MODE               auto (default), workspace or target
-  --layout MODE                wipe (default) or alongside
+  --layout MODE                wipe only; verified boot does not support alongside
   --hardware-support MODE      auto (default): drivers this machine needs, such as
                                broadcom-wl-dkms, and a virtual machine's guest
                                tools; off: stock packages only
-  --auto-snapshots auto|yes|no Btrfs A/B snapshot before every
-                               package change (default auto)
+  --auto-snapshots auto|yes|no Rejected for verified installs; recovery uses
+                               the signed recovery partition instead
 
 The desktop:
   --feature-profile NAME       auto (default), standard, plus, advanced_plus or
@@ -408,12 +418,14 @@ The desktop:
 
 --arch-snapshot is accepted and ignored: the base system is a copy of the live root.
 
-Only Btrfs carries the factory snapshot and the rollback boot entry. ext4 and
-xfs install a system that boots and updates, with no rollback to return to.
+Verified boot is mandatory. A new unencrypted Btrfs wipe install creates
+separate root, hash, writable-data, and recovery data/hash partitions. The
+normal and recovery roots are dm-verity protected, their UKIs are signed with
+the per-image Secure Boot key, and an initramfs failure enters the verified
+recovery root instead of mounting an unverified system.
 
---layout alongside keeps the existing partitions and the existing EFI system
-partition, and installs into free space that is already unallocated. It never
-moves or resizes anything, so the free space has to exist first.
+LUKS, alongside, ext4, XFS, file swap, and A/B snapshot requests are rejected
+before partitioning. The signed recovery partition is the rollback mechanism.
 
 Safety:
   --dry-run                    Print the complete plan (default)
@@ -555,12 +567,12 @@ secure_boot_generate_material() {
 
 secure_boot_sign_in_place() {
   local input=$1 temporary
-  [[ -r $input ]] || die "Secure Boot kernel artifact is missing: ${input##*/}"
   [[ $MODE == dry-run ]] && {
     printf ' + sbsign --key %q --cert %q --output %q %q\n' \
       "$SECURE_BOOT_KEY_FILE" "$SECURE_BOOT_CERT_FILE" "${input}.signed" "$input"
     return 0
   }
+  [[ -r $input ]] || die "Secure Boot kernel artifact is missing: ${input##*/}"
   temporary=$(mktemp "$WORK_DIR/secure-boot-sign.XXXXXX")
   if ! sbsign --key "$SECURE_BOOT_KEY_FILE" --cert "$SECURE_BOOT_CERT_FILE" \
       --output "$temporary" "$input" >/dev/null 2>&1; then
@@ -1253,6 +1265,9 @@ cleanup() {
     # the journal helper copies only structured, secret-free evidence.
     kibaos_journal_preserve_failure >/dev/null 2>&1 || true
   fi
+  for verified_mount in ${VERIFIED_ROOT_STAGING:-} ${VERIFIED_DATA_STAGING:-}; do
+    [[ -z $verified_mount || ! -d $verified_mount ]] || umount "$verified_mount" >/dev/null 2>&1 || true
+  done
   if (( TARGET_MOUNTED )); then
     umount -R "$MOUNTPOINT" >/dev/null 2>&1 || true
   fi
@@ -1376,11 +1391,7 @@ esac
 case $DISPLAY_SCALE in auto|100|125|150|175|200) ;; *) die '--display-scale must be auto, 100, 125, 150, 175 or 200' ;; esac
 case $AUTO_SNAPSHOTS in auto|yes|no) ;; *) die '--auto-snapshots must be auto, yes or no' ;; esac
 if [[ $AUTO_SNAPSHOTS == auto ]]; then
-  if [[ $FILESYSTEM == btrfs ]]; then
-    AUTO_SNAPSHOTS=yes
-  else
-    AUTO_SNAPSHOTS=no
-  fi
+  AUTO_SNAPSHOTS=no
 fi
 # A name and nothing more: it becomes part of a path below, so no slash, no
 # dot and nothing a shell would read. Whether the installed system has it is
@@ -1465,6 +1476,14 @@ fi
   die 'hibernation needs a swap file with a stable physical offset, which xfs does not provide'
 [[ $AUTO_SNAPSHOTS != yes || $FILESYSTEM == btrfs ]] || \
   die 'automatic snapshots need btrfs, the only filesystem here that takes them'
+if (( ${VERIFIED_BOOT:-1} )); then
+  [[ $FILESYSTEM == btrfs ]] || die 'verified boot requires Btrfs; ext4 and XFS are not supported'
+  [[ $LAYOUT == wipe ]] || die 'verified boot requires a wipe layout; alongside is not supported'
+  (( LUKS == 0 )) || die 'verified boot cannot be combined with LUKS'
+  [[ $SWAP_SIZE != hibernate ]] || die 'verified boot cannot use hibernation with an immutable root'
+  [[ $SWAP != file ]] || die 'verified boot cannot use a swap file on the immutable root'
+  [[ $AUTO_SNAPSHOTS == no ]] || die 'verified boot uses the signed recovery partition instead of A/B snapshots'
+fi
 [[ -z $ARCH_SNAPSHOT ]] || log '--arch-snapshot is accepted and ignored: the base system is a copy of the live root'
 [[ -n $PACKAGE_LOCK ]] || PACKAGE_LOCK="${BUNDLE_DIR%/}/packages.lock"
 if [[ -n $KIBAOS_FAILURE_JOURNAL_DIR ]]; then
@@ -1685,6 +1704,10 @@ require_shape_tools
 
 ESP_PART=$(partition_path "$TARGET" 1)
 ROOT_PART=$(partition_path "$TARGET" 2)
+ROOT_HASH_PART=$(partition_path "$TARGET" 3)
+RECOVERY_PART=$(partition_path "$TARGET" 4)
+RECOVERY_HASH_PART=$(partition_path "$TARGET" 5)
+DATA_PART=$(partition_path "$TARGET" 6)
 # The token says what is about to happen. `alongside` does not erase anything,
 # so demanding the word ERASE there would train people to type it when it is
 # not true, which is the one habit this gate exists to prevent.
@@ -1726,7 +1749,11 @@ if [[ $MODE == execute ]]; then
     fi
   done < <(swapon --show=NAME --noheadings 2>/dev/null || true)
   target_bytes=$(blockdev --getsize64 "$TARGET")
-  min_target_bytes=${KIBAOS_MIN_DISK_BYTES:-17179869184}
+  if (( ${VERIFIED_BOOT:-1} )); then
+    min_target_bytes=${KIBAOS_MIN_VERIFIED_DISK_BYTES:-34359738368}
+  else
+    min_target_bytes=${KIBAOS_MIN_DISK_BYTES:-17179869184}
+  fi
   if [[ $LAYOUT == alongside ]]; then
     # Nothing is moved, shrunk or deleted here. The free space has to be there
     # already, and the partition table has to be the GPT the existing system
@@ -1740,7 +1767,7 @@ if [[ $MODE == execute ]]; then
       die "the largest unallocated region on the target is ${free_bytes} bytes and --layout alongside needs at least ${min_target_bytes}. It never resizes an existing partition to make room."
     log "alongside: reusing ESP ${ALONGSIDE_ESP}, ${free_bytes} bytes of free space available"
   else
-    (( target_bytes >= min_target_bytes )) || die 'target is too small (need at least 16 GiB)'
+    (( target_bytes >= min_target_bytes )) || die "target is too small for the verified layout (need at least $(( min_target_bytes / 1073741824 )) GiB)"
   fi
   target_model=$(lsblk -dnro MODEL "$TARGET" | sed 's/[[:space:]]*$//' || true)
   target_serial=$(lsblk -dnro SERIAL "$TARGET" | sed 's/[[:space:]]*$//' || true)
@@ -1756,6 +1783,11 @@ if [[ $MODE == execute ]]; then
   for command in blockdev sgdisk wipefs partprobe udevadm mkfs.fat mkfs.btrfs mount umount btrfs pacman pacman-key arch-chroot genfstab bootctl blkid timeout tee findmnt tar gpg gpgv; do
     command -v "$command" >/dev/null || die "required command not found: $command"
   done
+  if (( ${VERIFIED_BOOT:-1} )); then
+    for command in veritysetup dmsetup ukify sbsign sbverify; do
+      command -v "$command" >/dev/null || die "verified boot requires command not found: $command"
+    done
+  fi
   # Same rule as cryptsetup below: anything the chosen shape will need is
   # checked here, before the first destructive command, so a missing binary
   # cannot leave a half-partitioned disk. The plan ran this too, which is
@@ -1827,15 +1859,27 @@ if [[ $MODE == execute ]]; then
   fi
 fi
 
+if (( ${VERIFIED_BOOT:-1} )); then
+  SECURE_BOOT_SIGN=1
+  if [[ $MODE == execute ]]; then
+    if [[ -z $SECURE_BOOT_KEY_FILE && $secure_boot_state != disabled ]]; then
+      if [[ $secure_boot_state != enabled || $SECURE_BOOT_SETUP_MODE != 1 ]]; then
+        die 'verified boot requires a trusted Secure Boot key or firmware setup-mode enrollment'
+      fi
+    fi
+    for command in sbsign sbverify ukify veritysetup dmsetup; do
+      command -v "$command" >/dev/null || die "verified boot requires command not found: $command"
+    done
+  fi
+fi
+
 log "mode=$MODE target=$TARGET encrypted=$LUKS rootfs=live-squashfs"
 log "safety token: $ERASE_TOKEN"
 
 # Preflight is complete by this point: arguments are validated, the target is
 # resolved and proven not to back the running root, and the required commands
-# and Secure Boot state have been checked. Secure Boot is deliberately a
-# warning-only condition when no signing path is available. The installer can
-# still write a useful system, and the first-boot message tells the user that
-# firmware must be disabled or enrolled before that system can start.
+# and Secure Boot state have been checked. Verified boot never downgrades to
+# an unsigned installation when firmware or signing material is unavailable.
 kibaos_journal_init "$MODE" "$TARGET" || {
   die 'the install journal could not be started, and nothing runs without one'
 }
@@ -1863,7 +1907,10 @@ if [[ -z $WORK_PARENT ]]; then
 fi
 chmod 700 "$WORK_DIR"
 check_workspace_capacity "$WORKSPACE_FS_PATH"
-if (( SECURE_BOOT_SIGN )) && [[ -z $SECURE_BOOT_KEY_FILE ]]; then
+if (( ${VERIFIED_BOOT:-1} )) && [[ -z $SECURE_BOOT_KEY_FILE && $MODE == dry-run ]]; then
+  SECURE_BOOT_KEY_FILE='<per-image-private-key>'
+  SECURE_BOOT_CERT_FILE='<per-image-certificate>'
+elif (( SECURE_BOOT_SIGN )) && [[ -z $SECURE_BOOT_KEY_FILE ]]; then
   secure_boot_generate_material
 else
   [[ $SECURE_BOOT_SIGN == 0 ]] || secure_boot_validate_material
@@ -1875,6 +1922,13 @@ if [[ -z $LIVE_ROOTFS ]]; then
   LIVE_ROOTFS=/run/archiso/sfs/airootfs
 else
   check_live_rootfs "$LIVE_ROOTFS"
+fi
+if (( ${VERIFIED_BOOT:-1} )) && [[ $MODE == execute ]]; then
+  [[ -x $LIVE_ROOTFS/usr/bin/ukify ]] || die 'the live image does not contain ukify; verified boot cannot be built'
+  [[ -x $LIVE_ROOTFS/usr/bin/veritysetup ]] || die 'the live image does not contain veritysetup; verified boot cannot be built'
+  [[ -r $LIVE_ROOTFS/usr/lib/systemd/boot/efi/linuxx64.efi.stub ]] || die 'the live image does not contain the x86_64 UKI stub'
+  [[ -r $LIVE_ROOTFS/usr/lib/initcpio/install/kibaos-verity ]] || die 'the live image does not contain the verified-boot initramfs hook'
+  [[ -x $LIVE_ROOTFS/usr/local/sbin/kibaos-verified-boot ]] || die 'the live image does not contain the verified-boot helper'
 fi
 
 # Everything above this line is reversible: the disk has not been touched and
@@ -1905,10 +1959,25 @@ if [[ $LAYOUT == alongside ]]; then
 else
   run wipefs --all --force "$TARGET"
   run sgdisk --zap-all "$TARGET"
-  run sgdisk --clear --new=1:1MiB:+1GiB --typecode=1:ef00 --change-name=1:KIBAOS_ESP \
-    --new=2:0:0 --typecode="2:${ROOT_PARTITION_TYPE}" --change-name=2:KIBAOS_ROOT "$TARGET"
+  if (( ${VERIFIED_BOOT:-1} )); then
+    run sgdisk --clear \
+      --new=1:1MiB:+2GiB --typecode=1:ef00 --change-name=1:KIBAOS_ESP \
+      --new=2:0:+8GiB --typecode=2:8300 --change-name=2:KIBAOS_ROOT \
+      --new=3:0:+1GiB --typecode=3:8300 --change-name=3:KIBAOS_ROOT_HASH \
+      --new=4:0:+4GiB --typecode=4:8300 --change-name=4:KIBAOS_RECOVERY \
+      --new=5:0:+1GiB --typecode=5:8300 --change-name=5:KIBAOS_RECOVERY_HASH \
+      --new=6:0:0 --typecode=6:8300 --change-name=6:KIBAOS_DATA "$TARGET"
+  else
+    run sgdisk --clear --new=1:1MiB:+1GiB --typecode=1:ef00 --change-name=1:KIBAOS_ESP \
+      --new=2:0:0 --typecode="2:${ROOT_PARTITION_TYPE}" --change-name=2:KIBAOS_ROOT "$TARGET"
+  fi
   run partprobe "$TARGET"
   run udevadm settle
+  if (( ${VERIFIED_BOOT:-1} )) && [[ $MODE == execute ]]; then
+    for verified_part in "$ESP_PART" "$ROOT_PART" "$ROOT_HASH_PART" "$RECOVERY_PART" "$RECOVERY_HASH_PART" "$DATA_PART"; do
+      [[ -b $verified_part ]] || die "verified boot partition did not appear: $verified_part"
+    done
+  fi
 fi
 kibaos_journal_ok partition
 
@@ -1931,16 +2000,47 @@ if (( LUKS )); then
   fi
   ROOT_DEVICE=/dev/mapper/$CRYPT_NAME
 fi
-case $FILESYSTEM in
-  btrfs) run mkfs.btrfs -f -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
-  ext4)  run mkfs.ext4 -F -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
-  xfs)   run mkfs.xfs -f -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
-esac
+if (( ${VERIFIED_BOOT:-1} )); then
+  run mkfs.btrfs -f -L KIBAOS_ROOT "$ROOT_PART"
+  run mkfs.btrfs -f -L KIBAOS_DATA "$DATA_PART"
+  run mkfs.btrfs -f -L KIBAOS_RECOVERY "$RECOVERY_PART"
+else
+  case $FILESYSTEM in
+    btrfs) run mkfs.btrfs -f -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
+    ext4)  run mkfs.ext4 -F -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
+    xfs)   run mkfs.xfs -f -L KIBAOS_ROOT "$ROOT_DEVICE" ;;
+  esac
+fi
 kibaos_journal_ok format
 
 kibaos_journal_begin mount 'Mounting the new filesystems'
 run install -d -m 0755 "$MOUNTPOINT"
-if [[ $FILESYSTEM == btrfs ]]; then
+if (( ${VERIFIED_BOOT:-1} )); then
+  VERIFIED_ROOT_STAGING=$WORK_DIR/root-staging
+  VERIFIED_DATA_STAGING=$WORK_DIR/data-staging
+  run install -d -m 0755 "$VERIFIED_ROOT_STAGING" "$VERIFIED_DATA_STAGING" \
+    "$MOUNTPOINT/boot" "$MOUNTPOINT/home" "$MOUNTPOINT/var/log" "$MOUNTPOINT/.snapshots" \
+    "$MOUNTPOINT/var/cache/kibaos/repo"
+  run mount "$ROOT_PART" "$VERIFIED_ROOT_STAGING"
+  run btrfs subvolume create "$VERIFIED_ROOT_STAGING/@"
+  run umount "$VERIFIED_ROOT_STAGING"
+  run mount -o noatime,compress=zstd:3,subvol=@ "$ROOT_PART" "$MOUNTPOINT"
+  if [[ $MODE == execute ]]; then TARGET_MOUNTED=1; fi
+  run mount "$DATA_PART" "$VERIFIED_DATA_STAGING"
+  for subvolume in @home @var_log @snapshots @secure_boot @flatpak @flatpak_cache; do
+    run btrfs subvolume create "$VERIFIED_DATA_STAGING/$subvolume"
+  done
+  run umount "$VERIFIED_DATA_STAGING"
+  run mount "$ESP_PART" "$MOUNTPOINT/boot"
+  run mount -o noatime,compress=zstd:3,subvol=@home "$DATA_PART" "$MOUNTPOINT/home"
+  run mount -o noatime,compress=zstd:3,subvol=@var_log "$DATA_PART" "$MOUNTPOINT/var/log"
+  run mount -o noatime,compress=zstd:3,subvol=@snapshots "$DATA_PART" "$MOUNTPOINT/.snapshots"
+  run install -d -m 0755 "$MOUNTPOINT/var/lib/kibaos"
+  run mount -o noatime,compress=zstd:3,subvol=@secure_boot "$DATA_PART" "$MOUNTPOINT/var/lib/kibaos"
+  run install -d -m 0755 "$MOUNTPOINT/var/lib/flatpak" "$MOUNTPOINT/var/cache/flatpak"
+  run mount -o noatime,compress=zstd:3,subvol=@flatpak "$DATA_PART" "$MOUNTPOINT/var/lib/flatpak"
+  run mount -o noatime,compress=zstd:3,subvol=@flatpak_cache "$DATA_PART" "$MOUNTPOINT/var/cache/flatpak"
+elif [[ $FILESYSTEM == btrfs ]]; then
   run mount "$ROOT_DEVICE" "$MOUNTPOINT"
   if [[ $MODE == execute ]]; then TARGET_MOUNTED=1; fi
   for subvolume in @ @home @var_log @snapshots; do
@@ -2064,6 +2164,19 @@ if [[ -n $SWAP_FILE ]]; then
     # the point of the dry run is that a person can read the plan.
     printf ' + append "%s" to %q\n' "$SWAP_FILE none swap defaults 0 0" "$MOUNTPOINT/etc/fstab"
   fi
+fi
+if (( ${VERIFIED_BOOT:-1} )); then
+  if [[ $MODE == execute ]]; then
+    VERIFIED_ROOT_FS_UUID=$(blkid -s UUID -o value "$ROOT_PART")
+    VERIFIED_DATA_FS_UUID=$(blkid -s UUID -o value "$DATA_PART")
+    VERIFIED_ESP_FS_UUID=$(blkid -s UUID -o value "$ESP_PART")
+  else
+    VERIFIED_ROOT_FS_UUID='<root-filesystem-uuid>'
+    VERIFIED_DATA_FS_UUID='<writable-data-filesystem-uuid>'
+    VERIFIED_ESP_FS_UUID='<esp-filesystem-uuid>'
+  fi
+  write_target_file /etc/fstab 0644 \
+    "/dev/mapper/kibaos-root / btrfs ro,subvol=@ 0 1\nUUID=$VERIFIED_DATA_FS_UUID /home btrfs noatime,compress=zstd:3,subvol=@home 0 2\nUUID=$VERIFIED_DATA_FS_UUID /var/log btrfs noatime,compress=zstd:3,subvol=@var_log 0 2\nUUID=$VERIFIED_DATA_FS_UUID /.snapshots btrfs noatime,compress=zstd:3,subvol=@snapshots 0 2\nUUID=$VERIFIED_DATA_FS_UUID /var/lib/kibaos btrfs noatime,compress=zstd:3,subvol=@secure_boot 0 2\nUUID=$VERIFIED_DATA_FS_UUID /var/lib/flatpak btrfs noatime,compress=zstd:3,subvol=@flatpak 0 2\nUUID=$VERIFIED_DATA_FS_UUID /var/cache/flatpak btrfs noatime,compress=zstd:3,subvol=@flatpak_cache 0 2\nUUID=$VERIFIED_ESP_FS_UUID /boot vfat defaults 0 2\n"
 fi
 if [[ $SWAP == zram ]]; then
   # Compressed swap in RAM. Nothing is written to the disk, so there is no
@@ -2519,12 +2632,34 @@ elif [[ $SWAP_SIZE == hibernate && -n $SWAP_FILE ]]; then
     printf ' + add the mkinitcpio resume hook for hibernation\n'
   fi
 fi
+if (( ${VERIFIED_BOOT:-1} )); then
+  verified_hooks=(base udev autodetect microcode modconf kms keyboard keymap consolefont block kibaos-verity filesystems fsck)
+  if [[ $MODE == execute ]]; then
+    for hook in "${verified_hooks[@]}"; do
+      initcpio_hook_file "$hook" "$MOUNTPOINT" || \
+        die "the installed system has no mkinitcpio hook named '$hook', so verified boot cannot be built"
+    done
+    [[ -r $MOUNTPOINT/usr/lib/initcpio/install/kibaos-verity ]] || \
+      die 'the installed system is missing the verified-boot initramfs hook'
+    sed -i -E "s|^HOOKS=.*|HOOKS=(${verified_hooks[*]})|" "$MOUNTPOINT/etc/mkinitcpio.conf"
+  else
+    printf ' + configure verified mkinitcpio hooks: %s\n' "${verified_hooks[*]}"
+  fi
+fi
 run arch-chroot "$MOUNTPOINT" "${MKINITCPIO_ENV[@]}" mkinitcpio -P
 if (( SECURE_BOOT_SIGN )); then
   # Keep the signing key on the installed system for the pacman hook, but
   # never put it in a command line, journal, or diagnostic bundle.
-  run install -Dm0600 "$SECURE_BOOT_KEY_FILE" \
-    "$MOUNTPOINT/etc/kernel/secure-boot-private-key.pem"
+  if (( ${VERIFIED_BOOT:-1} )); then
+    run install -Dm0600 "$SECURE_BOOT_KEY_FILE" \
+      "$MOUNTPOINT/var/lib/kibaos/secure-boot/private-key.pem"
+    run install -d -m 0755 "$MOUNTPOINT/etc/kernel"
+    run ln -sfn /var/lib/kibaos/secure-boot/private-key.pem \
+      "$MOUNTPOINT/etc/kernel/secure-boot-private-key.pem"
+  else
+    run install -Dm0600 "$SECURE_BOOT_KEY_FILE" \
+      "$MOUNTPOINT/etc/kernel/secure-boot-private-key.pem"
+  fi
   run install -Dm0644 "$SECURE_BOOT_CERT_FILE" \
     "$MOUNTPOINT/etc/kernel/secure-boot-certificate.pem"
   run install -Dm0755 "$SELF_DIR/kibaos-secure-boot-sign" \
@@ -2553,7 +2688,48 @@ if (( SECURE_BOOT_SETUP_MODE )); then
   )
 fi
 run "${BOOTCTL_INSTALL[@]}" install
-
+if (( ${VERIFIED_BOOT:-1} )); then
+  HW_OPTIONS=
+  [[ -z ${HW_KERNEL_OPTIONS[*]:-} ]] || HW_OPTIONS=" ${HW_KERNEL_OPTIONS[*]}"
+  VERIFIED_EXTRA="selinux=1 drm.panic_screen=qr_code${HW_OPTIONS} quiet${BOOT_SCREEN_OPTIONS}"
+  run install -d -m 0755 "$MOUNTPOINT/etc/kibaos-install"
+  write_target_file /etc/kibaos-install/manifest 0644 \
+    "installer_version=1\nverified_boot=1\nrootfs_source=live-squashfs\nfilesystem=btrfs\nlayout=wipe\nsecure_boot=1\nrecovery=verified-partition\n"
+  run install -d -m 0750 "$MOUNTPOINT/.snapshots/0"
+  if [[ -r $PACKAGE_LOCK ]]; then
+    run cp "$PACKAGE_LOCK" "$MOUNTPOINT/etc/kibaos-install/packages.lock"
+  fi
+  run install -Dm0755 "$SELF_DIR/kibaos-recovery" "$MOUNTPOINT/usr/local/sbin/kibaos-recovery"
+  run install -Dm0755 "$SELF_DIR/kibaos-hardware-qualify" "$MOUNTPOINT/usr/local/sbin/kibaos-hardware-qualify"
+  if [[ $MODE == dry-run ]]; then
+    printf ' + format and verify root and recovery dm-verity devices\n'
+    printf ' + build and sign normal and recovery UKIs with %q\n' "$SECURE_BOOT_KEY_FILE"
+    printf ' + write signed UKIs %q and %q\n' \
+      '/loader/uki/kibaos.efi' '/loader/uki/kibaos-recovery.efi'
+    printf ' + verified kernel options: %s\n' "$VERIFIED_EXTRA"
+    BOOT_ARTIFACTS=(loader/uki/kibaos.efi loader/uki/kibaos-recovery.efi)
+  else
+    [[ -r $MOUNTPOINT/boot/vmlinuz-linux && -r $MOUNTPOINT/boot/initramfs-linux.img ]] || \
+      die 'verified boot could not find the kernel and initramfs on the ESP'
+    [[ -x $SELF_DIR/kibaos-verified-boot ]] || die 'the verified-boot helper is missing'
+    rm -rf -- "$MOUNTPOINT/boot/loader/entries"
+    printf 'editor no\n' >"$MOUNTPOINT/boot/loader/loader.conf"
+    run umount -R "$MOUNTPOINT"
+    TARGET_MOUNTED=0
+    VERIFIED_ESP_MOUNT=$WORK_DIR/esp
+    VERIFIED_ENROLL=none
+    (( SECURE_BOOT_SETUP_MODE )) && VERIFIED_ENROLL=$SECURE_BOOT_ENROLL
+    run "$SELF_DIR/kibaos-verified-boot" \
+      --root-data "$ROOT_PART" --root-hash-device "$ROOT_HASH_PART" \
+      --recovery-data "$RECOVERY_PART" --recovery-hash-device "$RECOVERY_HASH_PART" \
+      --esp-device "$ESP_PART" --esp-mount "$VERIFIED_ESP_MOUNT" \
+      --live-root "$LIVE_ROOTFS" --key "$SECURE_BOOT_KEY_FILE" --cert "$SECURE_BOOT_CERT_FILE" \
+      --work "$WORK_DIR/verified-boot" --extra-cmdline "$VERIFIED_EXTRA" \
+      --secure-boot-enroll "$VERIFIED_ENROLL"
+    BOOT_ARTIFACTS=(loader/uki/kibaos.efi loader/uki/kibaos-recovery.efi)
+    log 'verified boot: normal and recovery UKIs are signed and both roots passed read-only verification'
+  fi
+else
 # Ask again after a wrong passphrase for as long as it takes. systemd stops at
 # three, and what follows the third is an emergency shell on a machine whose
 # disk is still locked, which nobody at that screen can do anything with.
@@ -2683,9 +2859,17 @@ if [[ -r $PACKAGE_LOCK ]]; then
 fi
 run install -Dm0755 "$SELF_DIR/kibaos-recovery" "$MOUNTPOINT/usr/local/sbin/kibaos-recovery"
 run install -Dm0755 "$SELF_DIR/kibaos-hardware-qualify" "$MOUNTPOINT/usr/local/sbin/kibaos-hardware-qualify"
+fi
 kibaos_journal_ok bootloader
 
 kibaos_journal_begin snapshot 'Taking the first snapshot'
+if (( ${VERIFIED_BOOT:-1} )); then
+  SWAP_POLICY=$SWAP
+  ROOT_SUBVOLUME=@
+  FACTORY_SNAPSHOT=none
+  log 'verified boot: the signed recovery partition is the factory fallback'
+  run sync
+else
 SWAP_POLICY=$SWAP
 [[ $SWAP != file ]] || SWAP_POLICY="file:${SWAP_SIZE_MIB}M"
 if [[ $FILESYSTEM == btrfs ]]; then
@@ -2704,10 +2888,17 @@ if [[ $FILESYSTEM == btrfs ]]; then
   run btrfs subvolume snapshot "$MOUNTPOINT" "$MOUNTPOINT/.snapshots/ab-factory/snapshot"
 fi
 run sync
+fi
 kibaos_journal_ok snapshot
 
 kibaos_journal_begin verify-install 'Checking the installation'
-if [[ $MODE == dry-run ]]; then
+if (( ${VERIFIED_BOOT:-1} )); then
+  if [[ $MODE == dry-run ]]; then
+    printf ' + verify signed normal and recovery UKIs, dm-verity metadata, and read-only roots\n'
+  else
+    log 'post-install verified-boot checks passed in the sealing helper'
+  fi
+elif [[ $MODE == dry-run ]]; then
   printf ' + verify installed package set, fstab/UUIDs, boot artifacts, enabled units, locked root, and repository URL\n'
 else
   [[ -s $MOUNTPOINT/etc/fstab ]] || die 'post-install verification failed: fstab is empty'
@@ -2764,5 +2955,9 @@ log 'installation plan completed'
 if [[ $MODE == dry-run ]]; then
   log "dry run only. Rerun with --execute --confirm '$ERASE_TOKEN' after review."
 else
-  log 'KibaOS installed. The factory rollback entry is available from the boot menu.'
+  if (( ${VERIFIED_BOOT:-1} )); then
+    log 'KibaOS installed with dm-verity and signed normal and recovery UKIs.'
+  else
+    log 'KibaOS installed. The factory rollback entry is available from the boot menu.'
+  fi
 fi

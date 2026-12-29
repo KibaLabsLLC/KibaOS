@@ -5,6 +5,11 @@
 set -Eeuo pipefail
 
 ROOT=${KIBAOS_SECURE_BOOT_ROOT:-}
+if [[ -r $ROOT/etc/kibaos-install/manifest ]] && \
+    grep -q '^verified_boot=1$' "$ROOT/etc/kibaos-install/manifest"; then
+  printf '%s\n' 'kibaos-secure-boot-sign: verified installations require an atomic UKI update; refusing a kernel-only update' >&2
+  exit 1
+fi
 KEY=${ROOT}/etc/kernel/secure-boot-private-key.pem
 CERT=${ROOT}/etc/kernel/secure-boot-certificate.pem
 [[ -r $KEY && -r $CERT ]] || {

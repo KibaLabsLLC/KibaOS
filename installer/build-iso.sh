@@ -308,6 +308,10 @@ if (( GUI_RELEASE )); then
     "$REPO_ROOT/installer/gui-release-manifest.json"
 fi
 install -Dm0755 "$ROOT/bin/kibaos-install" "$STAGE/airootfs/usr/local/sbin/kibaos-install"
+install -Dm0755 "$ROOT/bin/kibaos-verified-boot" "$STAGE/airootfs/usr/local/sbin/kibaos-verified-boot"
+install -Dm0644 "$ROOT/lib/kibaos_verified_boot.py" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_verified_boot.py"
+install -Dm0755 "$ROOT/archiso/airootfs/usr/lib/initcpio/install/kibaos-verity" \
+  "$STAGE/airootfs/usr/lib/initcpio/install/kibaos-verity"
 install -Dm0755 "$ROOT/bin/kibaos-secure-boot-sign" "$STAGE/airootfs/usr/local/sbin/kibaos-secure-boot-sign"
 install -Dm0644 "$ROOT/secure-boot/90-kibaos-secure-boot.hook" \
   "$STAGE/airootfs/usr/local/share/kibaos/90-kibaos-secure-boot.hook"

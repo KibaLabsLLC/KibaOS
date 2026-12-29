@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+
+build() {
+    map add_module 'dm-verity' 'sha256' 'sha512' 'btrfs'
+    map add_binary /usr/bin/veritysetup /usr/bin/dmsetup /usr/bin/blkid \
+        /usr/bin/mount /usr/bin/umount /usr/bin/switch_root
+}
+
+kibaos_verity_fail() {
+    err "KibaOS verified boot failed: $*"
+    poweroff -f
+    exit 1
+}
+
+kibaos_verity_open() {
+    local data hash name root_hash salt resolved_data resolved_hash
+    data=$1
+    hash=$2
+    name=$3
+    root_hash=$4
+    salt=$5
+    resolved_data=$(resolve_device "$data") || return 1
+    resolved_hash=$(resolve_device "$hash") || return 1
+    [ -b "$resolved_data" ] && [ -b "$resolved_hash" ] || return 1
+    veritysetup open --format=1 --hash=sha256 \
+        --data-block-size=4096 --hash-block-size=4096 --salt="$salt" \
+        "$resolved_data" "$name" "$resolved_hash" "$root_hash"
+}
+
+kibaos_verity_recovery() {
+    local data hash root_hash salt
+    if [ "$(getarg kibaos_boot)" = recovery ]; then
+        kibaos_verity_fail "the recovery root is invalid"
+    fi
+    data=$(getarg kibaos_recovery_data)
+    hash=$(getarg kibaos_recovery_hash)
+    root_hash=$(getarg kibaos_recovery_roothash)
+    salt=$(getarg kibaos_recovery_salt)
+    [ -n "$data" ] && [ -n "$hash" ] && [ -n "$root_hash" ] && [ -n "$salt" ] || \
+        kibaos_verity_fail "recovery metadata is missing"
+    umount /sysroot >/dev/null 2>&1 || true
+    veritysetup close kibaos-root >/dev/null 2>&1 || true
+    kibaos_verity_open "$data" "$hash" kibaos-recovery "$root_hash" "$salt" || \
+        kibaos_verity_fail "the recovery verity device could not be opened"
+    mkdir -p /recovery
+    mount -t btrfs -o ro,subvol=@ /dev/mapper/kibaos-recovery /recovery || \
+        kibaos_verity_fail "the recovery root could not be mounted read-only"
+    [ -x /recovery/sbin/init ] || kibaos_verity_fail "the recovery root has no init"
+    exec switch_root /recovery /sbin/init || kibaos_verity_fail "could not enter the recovery root"
+}
+
+kibaos_verity_mount() {
+    msg ":: mounting verified '$root' on real root"
+    if ! mount -t "${rootfstype:-auto}" -o "${rwopt:-ro}${rootflags:+,$rootflags}" "$root" "$1"; then
+        if [ "$(getarg kibaos_boot)" = recovery ]; then
+            kibaos_verity_fail "the recovery root could not be mounted"
+        fi
+        kibaos_verity_recovery
+    fi
+    if [ ! -x "$1/sbin/init" ] || [ ! -r "$1/etc/os-release" ]; then
+        umount "$1" >/dev/null 2>&1 || true
+        if [ "$(getarg kibaos_boot)" = recovery ]; then
+            kibaos_verity_fail "the recovery root is incomplete"
+        fi
+        kibaos_verity_recovery
+    fi
+}
+
+run_hook() {
+    local mode data hash root_hash salt
+    mode=$(getarg kibaos_boot)
+    if [ "$mode" = recovery ]; then
+        data=$(getarg kibaos_root_data)
+        hash=$(getarg kibaos_root_hash)
+        root_hash=$(getarg kibaos_root_roothash)
+        salt=$(getarg kibaos_root_salt)
+        kibaos_verity_open "$data" "$hash" kibaos-recovery "$root_hash" "$salt" || \
+            kibaos_verity_fail "the recovery verity device could not be opened"
+    else
+        data=$(getarg kibaos_root_data)
+        hash=$(getarg kibaos_root_hash)
+        root_hash=$(getarg kibaos_root_roothash)
+        salt=$(getarg kibaos_root_salt)
+        if ! kibaos_verity_open "$data" "$hash" kibaos-root "$root_hash" "$salt"; then
+            kibaos_verity_recovery
+        fi
+    fi
+    mount_handler=kibaos_verity_mount
+}

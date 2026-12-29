@@ -46,6 +46,8 @@ ISO GPG signature is separate from signing the boot chain.
 
 The verified recovery downloader authenticates the downloaded ISO with the
 offline release public key, then passes the per-image key and certificate paths
-to the existing installer through its environment. It does not print or copy
-the private key into logs, and it does not create a UKI or dm-verity layout.
-Those boot-chain changes remain part of the design in `docs/verified-boot.md`.
+to the existing installer through its environment. The installer signs the
+normal and recovery UKIs with that per-image key and verifies them with
+`sbverify`. The private key is kept root-only on the writable Secure Boot
+data subvolume; it is not embedded in either dm-verity root or printed in a
+report. See `docs/verified-boot.md` for the layout and validation limits.

@@ -111,6 +111,10 @@
       "sha256": "efda2e827b7f2b6e7232bb4a47f1931801fd870b4e66324d2ac1e8ec6cac76f1"
     },
     {
+      "path": "installer/bin/kibaos-verified-boot",
+      "sha256": "ac361f9a938f2e24979da4e0a1a593f850defafd45bd4915caed0d5811bfb37a"
+    },
+    {
       "path": "installer/bin/kibaos-recovery-start",
       "sha256": "9e784d6d8a64571600f778ea2780748b2543d0346fdcdd3936741cae87241475"
     },
@@ -121,6 +125,10 @@
     {
       "path": "installer/lib/kibaos_recovery.py",
       "sha256": "62a0dc2a965dbd870120de3be0d3c2774f5780a2e7a11c5597b8f2fb21633dd1"
+    },
+    {
+      "path": "installer/lib/kibaos_verified_boot.py",
+      "sha256": "4dd2fe0bb5a3ef6cb6f56c91337bde992af5f7b14fea0a62516b9175ea01a5f1"
     }
   ],
   "runtime_packages": [

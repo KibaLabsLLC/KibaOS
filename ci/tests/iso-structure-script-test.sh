@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 # started from and not from the ISO 9660 tree.
 image_tree() { # directory
   local tree=$1
-  install -d "$tree/EFI/BOOT" "$tree/loader/entries" "$tree/arch/boot/x86_64"
+  install -d "$tree/EFI/BOOT" "$tree/loader/entries" "$tree/loader/uki" "$tree/arch/boot/x86_64"
   printf '%s\n' boot >"$tree/EFI/BOOT/BOOTx64.EFI"
   printf '%s\n' kernel >"$tree/arch/boot/x86_64/vmlinuz-linux"
   printf '%s\n' initramfs >"$tree/arch/boot/x86_64/initramfs-linux.img"
@@ -21,6 +21,9 @@ image_tree() { # directory
   printf '%s\n' 'title KibaOS' 'linux /arch/boot/x86_64/vmlinuz-linux' \
     'initrd /arch/boot/x86_64/initramfs-linux.img' 'options cow_spacesize=4G' \
     >"$tree/loader/entries/01-kibaos-linux.conf"
+  printf '%s\n' uki >"$tree/loader/uki/kibaos.efi"
+  printf '%s\n' 'title KibaOS UKI' 'efi /loader/uki/kibaos.efi' \
+    >"$tree/loader/entries/02-kibaos-uki.conf"
 }
 image_tree "$TMP/tree"
 (cd "$TMP/tree" && bsdtar -cf "$TMP/fixture.iso" .)
@@ -123,7 +126,7 @@ install -d \
   "$TMP/squash/etc/kibaos-installer"
 for helper in kibaos-installer-tui kibaos-install kibaos-recovery kibaos-installer-start \
   kibaos-installer-gui kibaos-installer-gui-bridge kibaos-recovery-gui \
-  kibaos-recovery-start kibaos-recovery-hotkey kibaos-recovery-install; do
+  kibaos-recovery-start kibaos-recovery-hotkey kibaos-recovery-install kibaos-verified-boot; do
 printf '%s\n' helper >"$TMP/squash/usr/local/sbin/$helper"
 done
 printf '%s\n' journal >"$TMP/squash/usr/local/lib/kibaos/kibaos-journal.sh"
@@ -131,6 +134,9 @@ printf '%s\n' staging >"$TMP/squash/usr/local/lib/kibaos/kibaos-staging.sh"
 printf '%s\n' wifi >"$TMP/squash/usr/local/lib/kibaos/kibaos-wifi.sh"
 printf '%s\n' keyboard >"$TMP/squash/usr/local/lib/kibaos/kibaos-keyboard.sh"
 printf '%s\n' recovery >"$TMP/squash/usr/local/lib/kibaos/kibaos_recovery.py"
+printf '%s\n' verified >"$TMP/squash/usr/local/lib/kibaos/kibaos_verified_boot.py"
+install -d "$TMP/squash/usr/lib/initcpio/install"
+printf '%s\n' verified-hook >"$TMP/squash/usr/lib/initcpio/install/kibaos-verity"
 install -d "$TMP/squash/usr/local/lib/kibaos/kibaos_gui"
 for module in __init__ a11y arcade app brand bridge flow locales stage status tokens wait; do
   printf '%s\n' "$module" >"$TMP/squash/usr/local/lib/kibaos/kibaos_gui/$module.py"
@@ -150,9 +156,11 @@ paths = [
     "installer/bin/kibaos-installer-start",
     "installer/bin/kibaos-recovery-gui",
     "installer/bin/kibaos-recovery-install",
+    "installer/bin/kibaos-verified-boot",
     "installer/bin/kibaos-recovery-start",
     "installer/bin/kibaos-recovery-hotkey",
     "installer/lib/kibaos_recovery.py",
+    "installer/lib/kibaos_verified_boot.py",
     "installer/lib/kibaos-wifi.sh",
     "installer/lib/kibaos-keyboard.sh",
     "installer/lib/kibaos_gui/__init__.py",

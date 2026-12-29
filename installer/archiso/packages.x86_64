@@ -70,6 +70,7 @@ gptfdisk
 # refuses to continue a Secure Boot install when sbsign or sbverify is absent,
 # and these are needed on the live medium itself, not only in the target.
 sbsigntools
+systemd-ukify
 
 # The network, which the installer needs to fetch anything.
 networkmanager

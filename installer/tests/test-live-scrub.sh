@@ -42,11 +42,15 @@ only_the_medium=(
 recovery_only_the_medium=(
   etc/systemd/system/kibaos-internet-recovery.service
   etc/systemd/system/kibaos-recovery-hotkey.service
+  etc/kibaos/secure-boot/db.key
+  etc/kernel/secure-boot-private-key.pem
   usr/local/sbin/kibaos-recovery-start
   usr/local/sbin/kibaos-recovery-hotkey
   usr/local/sbin/kibaos-recovery-gui
   usr/local/sbin/kibaos-recovery-install
+  usr/local/sbin/kibaos-verified-boot
   usr/local/lib/kibaos/kibaos_recovery.py
+  usr/local/lib/kibaos/kibaos_verified_boot.py
   usr/local/share/kibaos/kibaos-recovery-mascot.png
 )
 all_only_the_medium=("${only_the_medium[@]}" "${recovery_only_the_medium[@]}")

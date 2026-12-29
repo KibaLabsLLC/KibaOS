@@ -117,10 +117,8 @@ reset_state
   typed 'alex'; echo enter
   # password: type, confirm
   typed 'correct horse'; echo enter; typed 'correct horse'; echo enter
-  # encrypt: default is yes
+  # encrypt: the verified profile defaults to no
   echo enter
-  # luks passphrase
-  typed 'battery staple'; echo enter; typed 'battery staple'; echo enter
 } >"$TMP/keys"
 exec {_TUI_KEYFD}<"$TMP/keys"; export _TUI_KEYFD KIBAOS_TUI_KEYS="$TMP/keys"
 run_questions >/dev/null || fail 'the default question path did not complete'
@@ -133,8 +131,8 @@ check 'target'   "${ANSWERS[target]}"   '/dev/sda'
 check 'hostname' "${ANSWERS[hostname]}" 'kibaos'
 check 'username' "${ANSWERS[username]}" 'alex'
 check 'password' "${ANSWERS[password]}" 'correct horse'
-check 'encrypt'  "${ANSWERS[encrypt]}"  'yes'
-check 'luks'     "${ANSWERS[luks_passphrase]}" 'battery staple'
+check 'encrypt'  "${ANSWERS[encrypt]}"  'no'
+[[ -z ${ANSWERS[luks_passphrase]:-} ]] || fail 'the verified profile collected a LUKS passphrase'
 
 # --- a rejected answer re-asks instead of advancing -------------------------
 reset_state
@@ -608,14 +606,13 @@ reset_state
   echo enter                       # hostname
   typed 'alex'; echo enter
   typed 'why?not'; echo enter; typed 'why?not'; echo enter   # password
-  echo enter                       # encrypt: yes
-  typed 'kn?ck kn?ck'; echo enter; typed 'kn?ck kn?ck'; echo enter
+  echo enter                       # encrypt: verified profile default is no
 } >"$TMP/keys"
 exec {_TUI_KEYFD}<"$TMP/keys"; export _TUI_KEYFD
 run_questions >/dev/null || fail 'a question mark in a secret broke the flow'
 release
 check 'password with a question mark'   "${ANSWERS[password]}"        'why?not'
-check 'passphrase with a question mark' "${ANSWERS[luks_passphrase]}" 'kn?ck kn?ck'
+[[ -z ${ANSWERS[luks_passphrase]:-} ]] || fail 'a LUKS passphrase survived the verified profile'
 
 # --- answer files ------------------------------------------------------------
 #
