@@ -128,8 +128,7 @@ seconds from that early start. If you miss that window, choose **KibaOS Recovery
 from the UEFI firmware or the KibaOS boot menu.
 UEFI firmware does not handle this shortcut.
 
-[Previous headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png),
-before the simplified layout.
+[Headless recovery GUI screenshot (full page)](assets/screenshots/internet-recovery-headless.png).
 
 Recovery can connect to Wi-Fi, reinstall the `chromiumos-ash` desktop package,
 check and repair an unmounted Btrfs, ext4, or XFS filesystem, and back up or
