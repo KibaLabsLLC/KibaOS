@@ -54,6 +54,7 @@ all_only_the_medium=("${only_the_medium[@]}" "${recovery_only_the_medium[@]}")
 wants=(
   etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service
   etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service
+  etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service
 )
 
 for path in "${all_only_the_medium[@]}" "${wants[@]}"; do
@@ -79,7 +80,8 @@ grep -Fq 'the live session, its account, its desktop launcher' "$INSTALL" ||
 # stand-in: its userdel removes the account from the fixture's passwd, and its
 # pacman has no live tooling to report, so what this sees is the removals.
 install -d "$TMP/bin" "$TMP/target/etc/ssh" "$TMP/target/home/liveuser" \
-  "$TMP/target/etc/systemd/system/multi-user.target.wants"
+  "$TMP/target/etc/systemd/system/multi-user.target.wants" \
+  "$TMP/target/etc/systemd/system/sysinit.target.wants"
 for path in "${all_only_the_medium[@]}"; do
   install -Dm0644 /dev/null "$TMP/target/$path"
 done

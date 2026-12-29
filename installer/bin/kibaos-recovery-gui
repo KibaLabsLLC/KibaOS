@@ -36,18 +36,10 @@ def toolkit_available() -> tuple[bool, str]:
     return True, ""
 
 
-def asset_path(name: str) -> str | None:
-    directories = [
-        os.environ.get("KIBAOS_ASSET_DIR", ""),
-        "/usr/local/share/kibaos",
-        os.path.join(SELF_DIR, "..", "assets"),
-    ]
-    for directory in directories:
-        if directory:
-            path = os.path.join(directory, name)
-            if os.path.isfile(path):
-                return path
-    return None
+def target_index_from_selection(selected: int, target_count: int) -> int | None:
+    if selected <= 0 or selected > target_count:
+        return None
+    return selected - 1
 
 
 def main() -> int:
@@ -79,8 +71,8 @@ def main() -> int:
             self.targets = []
             self.busy = False
             self._chooser = None
-            self.set_title("KibaOS internet recovery")
-            self.set_default_size(920, 760)
+            self.set_title("KibaOS Recovery")
+            self.set_default_size(760, 640)
             self.add_css_class("kibaos")
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
             self._load_theme()
@@ -114,7 +106,7 @@ def main() -> int:
             toolbar = Adw.ToolbarView()
             header = Adw.HeaderBar()
             header.set_title_widget(Adw.WindowTitle(
-                title="KibaOS recovery", subtitle="Internet repair"
+                title="KibaOS Recovery", subtitle="Choose a repair"
             ))
             close = Gtk.Button(label="Close")
             close.connect("clicked", lambda *_: self.close())
@@ -124,23 +116,9 @@ def main() -> int:
             toolbar.set_content(page)
             self.set_content(toolbar)
 
-            introduction = Adw.PreferencesGroup()
-            introduction.set_title("A way back")
-            introduction.set_description(
-                "Repair an installed KibaOS system without erasing your files."
-            )
-            picture_path = asset_path("kibaos-recovery-mascot.png")
-            if picture_path:
-                picture = Gtk.Picture.new_for_filename(picture_path)
-                picture.set_content_fit(Gtk.ContentFit.CONTAIN)
-                picture.set_size_request(-1, 190)
-                picture.set_can_shrink(True)
-                introduction.add(picture)
-            page.add(introduction)
-
             network = Adw.PreferencesGroup(
-                title="Internet",
-                description="Package repair needs a working connection."
+                title="1. Connect to Wi-Fi",
+                description="Only needed to reinstall the desktop."
             )
             self.network_row = Adw.ActionRow(title="Checking the connection")
             self.network_row.set_subtitle("NetworkManager is being asked.")
@@ -157,12 +135,12 @@ def main() -> int:
             page.add(network)
 
             installation = Adw.PreferencesGroup(
-                title="Installation",
-                description="Only unmounted, supported disk partitions are listed."
+                title="2. Choose an installation",
+                description="Select the disk to repair. Nothing is selected automatically."
             )
             self.target_row = Adw.ActionRow(
-                title="Choose an installation",
-                subtitle="No disk is selected until you choose one here."
+                title="Installation",
+                subtitle="Choose an installation before selecting a repair."
             )
             installation.add(self.target_row)
             target_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -178,8 +156,8 @@ def main() -> int:
             page.add(installation)
 
             actions = Adw.PreferencesGroup(
-                title="Recovery actions",
-                description="Every write asks for your confirmation."
+                title="3. Choose a repair",
+                description="Every action asks for your confirmation."
             )
             self.action_buttons = {}
             for key, title, subtitle, button in (
@@ -213,6 +191,14 @@ def main() -> int:
             status_box.append(self.status)
             status_group.add(status_box)
             page.add(status_group)
+            self.target_drop.connect("notify::selected", self._target_selection_changed)
+
+        def _target_selection_changed(self, *_args) -> None:
+            selected = target_index_from_selection(
+                self.target_drop.get_selected(), len(self.targets)
+            )
+            for button in self.action_buttons.values():
+                button.set_sensitive(selected is not None and not self.busy)
 
         def _load_targets(self) -> list:
             try:
@@ -224,20 +210,21 @@ def main() -> int:
         def refresh_targets(self) -> None:
             self.targets = self._load_targets()
             model = Gtk.StringList()
+            model.append("Choose an installation...")
             for target in self.targets:
                 model.append(target.label)
             self.target_drop.set_model(model)
             if self.targets:
-                self.target_drop.set_selected(0)
-                self.target_row.set_subtitle("Select the disk to recover, then choose an action.")
+                self.target_row.set_subtitle("Choose the installation to repair.")
             else:
                 self.target_row.set_subtitle("No unmounted KibaOS or Arch disk partition was found.")
-            for button in self.action_buttons.values():
-                button.set_sensitive(bool(self.targets) and not self.busy)
+            self._target_selection_changed()
 
         def selected_target(self):
-            index = self.target_drop.get_selected()
-            if index >= len(self.targets):
+            index = target_index_from_selection(
+                self.target_drop.get_selected(), len(self.targets)
+            )
+            if index is None:
                 self.status.set_label("Choose an installation first.")
                 return None
             return self.targets[index]
@@ -395,8 +382,6 @@ def main() -> int:
             self.spinner.stop()
             self.spinner.set_visible(False)
             self.status.set_label(error or result or "Recovery action finished.")
-            for button in self.action_buttons.values():
-                button.set_sensitive(bool(self.targets))
             self.refresh_targets()
             self.refresh_network()
             return False

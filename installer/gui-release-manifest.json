@@ -104,7 +104,7 @@
     },
     {
       "path": "installer/bin/kibaos-recovery-gui",
-      "sha256": "21d117ed5a6787f2d00133b7e1d4ee5372af94edee76acc21e43c9a9805881d1"
+      "sha256": "cc1a5f13b5ca1b4bbfb1e52565d6bf010a768b32455a54aa9a9e0bf6dde2c028"
     },
     {
       "path": "installer/bin/kibaos-recovery-start",

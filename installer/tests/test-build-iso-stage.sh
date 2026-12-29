@@ -231,7 +231,8 @@ done
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-recovery-hotkey ]]
 [[ -r $TMP/work/profile/airootfs/etc/systemd/system/kibaos-internet-recovery.service ]]
 [[ -r $TMP/work/profile/airootfs/etc/systemd/system/kibaos-recovery-hotkey.service ]]
-[[ -L $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
+[[ -L $TMP/work/profile/airootfs/etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service ]]
+[[ ! -e $TMP/work/profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
 grep -Fq 'kibaos.installer=recovery' "$TMP/work/profile/efiboot/loader/entries/10-kibaos-recovery.conf"
 [[ -x $TMP/work/profile/airootfs/usr/local/sbin/kibaos-installer-tui ]]
 [[ ! -e $TMP/work/profile/airootfs/usr/local/sbin/kibaos-installer ]]
@@ -298,7 +299,8 @@ text_profile=$TMP/work_text_only/profile
 [[ ! -e $text_profile/airootfs/usr/local/share/kibaos/kibaos-recovery-mascot.png ]]
 [[ -x $text_profile/airootfs/usr/local/sbin/kibaos-recovery-start ]]
 [[ -x $text_profile/airootfs/usr/local/sbin/kibaos-recovery-hotkey ]]
-[[ -L $text_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
+[[ -L $text_profile/airootfs/etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service ]]
+[[ ! -e $text_profile/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service ]]
 [[ ! -e $text_profile/airootfs/etc/kibaos-installer/gui-enabled ]]
 [[ ! -e $text_profile/airootfs/etc/kibaos-installer/gui-release-manifest.json ]]
 for package in cage gtk4 libadwaita python-cairo python-gobject ttf-jetbrains-mono; do

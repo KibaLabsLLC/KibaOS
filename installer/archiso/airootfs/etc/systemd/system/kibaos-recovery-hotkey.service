@@ -1,8 +1,9 @@
 [Unit]
-Description=Listen for Super+R during the KibaOS live boot
-After=systemd-udev-settle.service
-After=seatd.service
-Wants=systemd-udev-settle.service
+Description=Listen for Super+R as soon as keyboards are initialized
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+Wants=systemd-udev-trigger.service
+Before=sysinit.target
 Before=kibaos-live-desktop.service kibaos-installer-autostart.service getty@tty1.service
 ConditionPathExists=/run/archiso
 
@@ -16,4 +17,4 @@ StandardError=journal
 TimeoutStopSec=5
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target
