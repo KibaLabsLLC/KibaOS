@@ -118,9 +118,10 @@ that line before you answer.
 ### Internet recovery
 
 The KibaOS USB includes a graphical **Internet recovery** program. Its three
-steps are: connect to Wi-Fi if needed, choose an installation, then choose a
-repair. No installation is selected automatically, and every action asks for
-your confirmation.
+panels are: connect to Wi-Fi if needed, choose an installation, then use the
+large **Reinstall KibaOS** button. No installation is selected automatically,
+and every action asks for your confirmation. Filesystem and boot-record tools
+are grouped under **Advanced recovery**.
 
 On graphical images, the **Super+R** listener starts in the live userspace as
 soon as keyboard devices are initialized, before the desktop. It listens for 60
@@ -128,20 +129,34 @@ seconds from that early start. If you miss that window, choose **KibaOS Recovery
 from the UEFI firmware or the KibaOS boot menu.
 UEFI firmware does not handle this shortcut.
 
-[Previous headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png),
-before the simplified layout.
+[Headless recovery GUI screenshot](assets/screenshots/internet-recovery-verified-reinstall.png).
 
-Recovery can connect to Wi-Fi, reinstall the `chromiumos-ash` desktop package,
-check and repair an unmounted Btrfs, ext4, or XFS filesystem, and back up or
-restore the systemd-boot record. Back up to a persistent USB drive or another
-disk, not a folder in the live system's memory. A boot-record backup contains
-the bootloader files, not raw firmware NVRAM variables. Restore is limited to
-the same disk, and the kernel files named by the saved entries must still be
-present.
+The reinstall action downloads a KibaOS ISO and its signed SHA-256 and signature
+metadata from SourceForge. It verifies both signatures against the pinned
+release key, checks the ISO digest, mounts the live root read-only, and hands
+off to the existing installer. It does not write the ISO directly to a disk;
+the installer still requires a whole-disk target and an explicit erase
+confirmation. Advanced recovery can also reinstall the `chromiumos-ash`
+desktop package, check and repair an unmounted Btrfs, ext4, or XFS filesystem,
+and back up or restore the systemd-boot record. Back up to a persistent USB
+drive or another disk, not a folder in the live system's memory. A boot-record
+backup contains the bootloader files, not raw firmware NVRAM variables.
+Restore is limited to the same disk, and the kernel files named by the saved
+entries must still be present.
 
 Encrypted disks and disks that are currently mounted are not offered for repair.
 Unlock or unmount them before starting recovery. Graphical recovery is included
 in graphical images; text-only images do not carry the GTK recovery program.
+
+### Verified installations
+
+New installations always use dm-verity and signed normal and recovery UKIs.
+The OS root is read-only. `/home`, `/var/lib/flatpak`, and
+`/var/cache/flatpak` are writable Btrfs subvolumes, so Flatpak and user files
+work without making the verified root writable. LUKS, alongside, ext4, XFS,
+file swap, and A/B snapshot layouts are rejected instead of producing an
+unverified system. See [the verified-boot document](docs/verified-boot.md) for
+the partition layout and validation limits.
 
 ## Tips
 
@@ -152,8 +167,9 @@ in graphical images; text-only images do not carry the GTK recovery program.
 - **Write the file, do not copy it.** Use a tool that writes a disk image to a
   USB drive.
 - **Check Secure Boot.** Secure Boot is a check the computer makes before it
-  starts. The installer tells you what it finds before it erases the disk. If
-  there is no KibaOS key, turn Secure Boot off before you restart.
+  starts. The installer requires a trusted KibaOS key or firmware setup-mode
+  enrollment before it erases the disk. With Secure Boot disabled, KibaOS still
+  signs its UKIs, but firmware does not verify them.
 - **Have your network ready.** The installer can use the network to get the
   files it needs.
 

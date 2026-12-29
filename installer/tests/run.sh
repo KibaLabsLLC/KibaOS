@@ -82,6 +82,7 @@ TESTS=(
   test-live-desktop.sh
   test-mac-installed-boot.sh
   test-internet-recovery.sh
+  test-verified-boot.sh
   test-iso-signing.sh
   test-execute-path-contract.sh
   test-execute-path-gate.sh

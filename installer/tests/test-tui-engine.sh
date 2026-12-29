@@ -153,8 +153,7 @@ answers() {
   echo enter                       # hostname (default)
   for (( i = 0; i < 4; i++ )); do echo 'a'; done; echo enter   # username aaaa
   script_secret "$PASSWORD"
-  echo enter                       # encrypt: yes
-  script_secret "$PASSPHRASE"
+  echo enter                       # encrypt: verified profile default is no
   # The privacy page, which follows the questions. Read it to the end, then
   # decline. The extras are harmless once the page is at its last line.
   for _ in $(seq 1 60); do echo down; done
@@ -228,7 +227,7 @@ tail -1 "$calls" | grep -Fq -- '--confirm ERASE:/dev/sda' ||
 tail -1 "$calls" | grep -Fq -- '--target /dev/sda' || fail 'the execute call named the wrong disk'
 tail -1 "$calls" | grep -Fq -- '--arch-snapshot 2026/07/12' ||
   fail 'the execute call lost the image snapshot date'
-tail -1 "$calls" | grep -Fq -- '--encrypt' || fail 'encryption was requested but not passed'
+! tail -1 "$calls" | grep -Fq -- '--encrypt' || fail 'LUKS was requested despite the verified profile'
 tail -1 "$calls" | grep -Fq -- '--allow-unsigned' ||
   fail 'the image repository policy was not passed to the engine'
 # The privacy page's answer reaches the engine as the record itself, not as a

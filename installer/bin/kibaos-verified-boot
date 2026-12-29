@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+
+SELF_DIR = Path(__file__).resolve().parent
+for candidate in (Path("/usr/local/lib/kibaos"), SELF_DIR.parent / "lib"):
+    if candidate.is_dir() and str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from kibaos_verified_boot import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

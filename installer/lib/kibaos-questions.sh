@@ -122,7 +122,7 @@ _q encrypt \
   short 'Encryption' \
   help 'Your files stay unreadable to anyone without the passphrase. You will type it every time this computer starts.' \
   type bool \
-  default yes \
+  default no \
   validator '' \
   error 'Answer yes or no.' \
   advanced no \
@@ -302,7 +302,7 @@ _q auto_snapshots \
   short 'Update snapshots' \
   help 'Btrfs only. Keep a known-good snapshot before package changes and boot-test the updated system with automatic fallback.' \
   type bool \
-  default yes \
+  default no \
   validator kibaos_valid_yes_no \
   error 'Answer yes or no.' \
   advanced yes \

@@ -79,7 +79,8 @@ grep -Fq -- 'useradd -m -G wheel\,audio\,video\,input\,storage\,seat' "$TMP/plai
 grep -Fq -- 'chpasswd --encrypted' "$ROOT/installer/bin/kibaos-install"
 refute grep -Fq -- 'usermod --password "$(<"$PASSWORD_HASH_FILE")"' \
   "$ROOT/installer/bin/kibaos-install"
-grep -Fq -- '/boot/kibaos-rollback/factory/vmlinuz-linux' "$TMP/plain.out"
+grep -Fq -- 'loader/uki/kibaos.efi' "$TMP/plain.out"
+grep -Fq -- 'loader/uki/kibaos-recovery.efi' "$TMP/plain.out"
 # The base set is the live image's contract: the install copies the live root
 # instead of installing packages, and check_live_rootfs reads the set from the
 # image, so no package name reaches the plan. Read the set from the engine, the
@@ -239,52 +240,14 @@ if grep -Fq -- 'cryptsetup luksFormat' "$TMP/plain.out"; then
   exit 1
 fi
 
-# The boot screen the live image carries, in a fixture root: this machine has
-# no live image, and the installer reads the theme and the initramfs hook out
-# of the tree it copies the installed system from.
-export KIBAOS_BOOT_SCREEN_ROOT="$TMP/boot-screen"
-install -d "$KIBAOS_BOOT_SCREEN_ROOT/usr/share/plymouth/themes/kibaos" \
-  "$KIBAOS_BOOT_SCREEN_ROOT/usr/lib/initcpio/install"
-: >"$KIBAOS_BOOT_SCREEN_ROOT/usr/share/plymouth/themes/kibaos/kibaos.plymouth"
-: >"$KIBAOS_BOOT_SCREEN_ROOT/usr/lib/initcpio/install/plymouth"
-
-if ! "$ROOT/installer/bin/kibaos-install" "${common[@]}" --encrypt \
+# Verified boot replaces the old encrypted boot-screen plan. LUKS is rejected
+# before any disk operation, rather than silently producing an unverified root.
+if "$ROOT/installer/bin/kibaos-install" "${common[@]}" --encrypt \
     --luks-passphrase-file "$TMP/luks.passphrase" >"$TMP/encrypted.out" 2>&1; then
-  cat "$TMP/encrypted.out" >&2
+  echo 'LUKS unexpectedly passed the mandatory verified-boot profile' >&2
   exit 1
 fi
-grep -Fq -- '--typecode=2:8309' "$TMP/encrypted.out"
-grep -Fq -- 'cryptsetup luksFormat --type luks2 --batch-mode' "$TMP/encrypted.out"
-grep -Fq -- '/boot/kibaos-rollback/factory/initramfs-linux.img' "$TMP/encrypted.out"
-
-# The unlock screen. An encrypted install whose image carries the boot screen
-# asks for the passphrase through plymouth, and asks again after a wrong one
-# for as long as it takes; an unencrypted one is left exactly as it was.
-grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole plymouth block sd-encrypt filesystems fsck' "$TMP/encrypted.out"
-grep -Fq -- 'boot screen: the kibaos splash' "$TMP/encrypted.out"
-grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted.out"
-grep -Fq -- 'rd.luks.options=tries=0 root=/dev/mapper/kibaos-root rw selinux=1 drm.panic_screen=qr_code rootflags=subvol=@ kibaos.slot=a quiet splash' "$TMP/encrypted.out"
-grep -Fq -- 'keyboard: KEYMAP=us with XKBLAYOUT=us XKBMODEL=pc105+inet XKBOPTIONS=terminate:ctrl_alt_bksp' "$TMP/encrypted.out"
-refute grep -Fq -- 'use-legacy-input' "$TMP/encrypted.out"
-refute grep -Fq -- 'plymouth' "$TMP/plain.out"
-refute grep -Fq -- 'splash' "$TMP/plain.out"
-
-# A theme with no plymouth hook is the case that used to write a hook
-# mkinitcpio cannot find, which stops the initramfs build and leaves a disk
-# that cannot boot. The plan has to keep the console question instead.
-theme_only=$TMP/theme-only
-install -d "$theme_only/usr/share/plymouth/themes/kibaos"
-: >"$theme_only/usr/share/plymouth/themes/kibaos/kibaos.plymouth"
-if ! KIBAOS_BOOT_SCREEN_ROOT="$theme_only" "$ROOT/installer/bin/kibaos-install" \
-    "${common[@]}" --encrypt --luks-passphrase-file "$TMP/luks.passphrase" \
-    >"$TMP/encrypted-console.out" 2>&1; then
-  cat "$TMP/encrypted-console.out" >&2
-  exit 1
-fi
-grep -Fq -- 'configure mkinitcpio hooks: base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck' "$TMP/encrypted-console.out"
-grep -Fq -- 'boot screen: no plymouth theme or hook in the image' "$TMP/encrypted-console.out"
-refute grep -Fq -- '/etc/plymouth/plymouthd.conf' "$TMP/encrypted-console.out"
-refute grep -Fq -- 'quiet splash' "$TMP/encrypted-console.out"
+grep -Fq -- 'verified boot cannot be combined with LUKS' "$TMP/encrypted.out"
 
 # The Broadcom driver rules on the image are what decide the Wi-Fi driver on
 # the installed system too: the installed system is the live root, copied
@@ -295,24 +258,22 @@ refute grep -Fq -- '--exclude=./etc/modprobe.d' "$ROOT/installer/bin/kibaos-inst
 refute grep -Fq -- '--exclude=./usr/local' "$ROOT/installer/bin/kibaos-install"
 
 # ---------------------------------------------------------------------------
-# Storage shape
-#
-# The default is the only shape this product shipped before these options
-# existed, and the first assertion here is that it did not move: no swap file,
-# a Btrfs root, subvolumes, a factory snapshot and a rollback entry. Everything
-# after it checks that choosing something else actually changes the plan, and -
-# more importantly - that the consequences of choosing it are carried through
-# rather than left as a half-configured system.
+# Mandatory verified storage shape
 # ---------------------------------------------------------------------------
 
 refute grep -Fq -- 'mkswap' "$TMP/plain.out"
 refute grep -Fq -- 'mkswapfile' "$TMP/plain.out"
 refute grep -Fq -- 'zram' "$TMP/plain.out"
 grep -Fq -- 'mkfs.btrfs' "$TMP/plain.out"
-grep -Fq -- 'btrfs subvolume create' "$TMP/plain.out"
-grep -Fq -- '.snapshots/ab-factory/snapshot' "$TMP/plain.out"
-grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw selinux=1 drm.panic_screen=qr_code rootflags=subvol=@ kibaos.slot=a quiet' "$TMP/plain.out"
-grep -Fq -- '01-kibaos-ab-commit.hook' "$TMP/plain.out"
+grep -Fq -- 'KIBAOS_ROOT_HASH' "$TMP/plain.out"
+grep -Fq -- 'KIBAOS_RECOVERY_HASH' "$TMP/plain.out"
+grep -Fq -- 'subvol=@flatpak' "$TMP/plain.out"
+grep -Fq -- '/var/lib/flatpak' "$TMP/plain.out"
+grep -Fq -- '/var/cache/flatpak' "$TMP/plain.out"
+grep -Fq -- 'loader/uki/kibaos.efi' "$TMP/plain.out"
+grep -Fq -- 'loader/uki/kibaos-recovery.efi' "$TMP/plain.out"
+refute grep -Fq -- '.snapshots/ab-factory/snapshot' "$TMP/plain.out"
+refute grep -Fq -- '01-kibaos-ab-commit.hook' "$TMP/plain.out"
 grep -Fq -- 'systemd-boot-check-no-failures.service' "$TMP/plain.out"
 grep -Fq -- 'ab-prepare --label before-update' "$ROOT/installer/bin/kibaos-install"
 grep -Fq -- 'ab-commit' "$ROOT/installer/bin/kibaos-install"
@@ -342,18 +303,6 @@ grep -Fq -- 'keyboard: KEYMAP=cz with XKBLAYOUT=cz XKBMODEL=pc105 XKBVARIANT=qwe
 plan kb-ua --keymap ua
 grep -Fq -- 'keyboard: KEYMAP=ua, which has no XKB layout, so the login screen stays on US' "$TMP/kb-ua.out"
 
-# The keyboard the passphrase is typed with at the unlock screen. A keymap
-# with an XKB layout gets it written beside it, which is what plymouth reads.
-# One without is read through the console instead, with the keymap the
-# passphrase was typed with here, and the first initramfs build is told so,
-# because the boot entry that says it is written after that build.
-plan luks-de --encrypt --luks-passphrase-file "$TMP/luks.passphrase" --keymap de-latin1
-grep -Fq -- 'keyboard: KEYMAP=de-latin1 with XKBLAYOUT=de XKBMODEL=pc105 XKBOPTIONS=terminate:ctrl_alt_bksp' "$TMP/luks-de.out"
-refute grep -Fq -- 'use-legacy-input' "$TMP/luks-de.out"
-plan luks-ua --encrypt --luks-passphrase-file "$TMP/luks.passphrase" --keymap ua
-grep -Fq -- 'keyboard: KEYMAP=ua, which has no XKB layout' "$TMP/luks-ua.out"
-grep -Fq -- 'quiet splash plymouth.use-legacy-input' "$TMP/luks-ua.out"
-grep -Fq -- 'env KIBAOS_BOOT_LEGACY_INPUT=1 mkinitcpio -P' "$TMP/luks-ua.out"
 plan plain-ua --keymap ua
 refute grep -Fq -- 'use-legacy-input' "$TMP/plain-ua.out"
 refute grep -Fq -- 'KIBAOS_BOOT_LEGACY_INPUT' "$TMP/plain-ua.out"
@@ -431,79 +380,16 @@ refuses() {
   }
 }
 
-# A swap file on Btrfs must be made by mkswapfile, which is the call that turns
-# copy-on-write and compression off. fallocate plus mkswap produces a file the
-# kernel refuses to swap to, so the tool used here is the assertion.
-plan swapfile --swap file --swap-size 4G
-grep -Fq -- 'btrfs filesystem mkswapfile --size 4096m' "$TMP/swapfile.out"
-grep -Fq -- '/swap/swapfile none swap defaults 0 0' "$TMP/swapfile.out"
-refute grep -Fq -- 'resume_offset' "$TMP/swapfile.out"
-
-plan hibernate --swap file --swap-size hibernate
-grep -Fq -- 'resume=UUID=<root-filesystem-uuid> resume_offset=<swapfile-offset>' "$TMP/hibernate.out"
-grep -Fq -- 'add the mkinitcpio resume hook' "$TMP/hibernate.out"
+refuses 'verified boot cannot use a swap file on the immutable root' --swap file --swap-size 4G
+refuses 'verified boot cannot use hibernation with an immutable root' --swap file --swap-size hibernate
+refuses 'verified boot requires Btrfs' --filesystem ext4
+refuses 'verified boot requires Btrfs' --filesystem xfs
+refuses 'verified boot requires a wipe layout' --layout alongside
+refuses 'verified boot cannot be combined with LUKS' --encrypt --luks-passphrase-file "$TMP/luks.passphrase"
 
 plan zram --swap zram
 grep -Fq -- 'zram-generator.conf' "$TMP/zram.out"
 refute grep -Fq -- 'mkswapfile' "$TMP/zram.out"
-
-# ext4 has no subvolumes, so it has no factory snapshot; the rollback entry
-# must be absent rather than present and broken.
-plan ext4 --filesystem ext4
-grep -Fq -- 'mkfs.ext4' "$TMP/ext4.out"
-refute grep -Fq -- 'btrfs subvolume create' "$TMP/ext4.out"
-refute grep -Fq -- 'kibaos-rollback.conf' "$TMP/ext4.out"
-refute grep -Fq -- 'rootflags=subvol=@' "$TMP/ext4.out"
-grep -Fq -- 'boot options: root=UUID=<root-filesystem-uuid> rw selinux=1 drm.panic_screen=qr_code quiet' "$TMP/ext4.out"
-grep -Fq -- 'no factory snapshot and no rollback boot entry' "$TMP/ext4.out"
-
-# xfs, on a machine that can make one. The build host frequently cannot, and
-# that is the point of the second half: a plan for a shape whose mkfs is
-# missing has to fail here, in the plan, rather than after the erase token has
-# been typed. The image ships xfsprogs so that this shape is real.
-install -d "$TMP/fsbin"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/fsbin/mkfs.xfs"
-chmod +x "$TMP/fsbin/mkfs.xfs"
-saved_path=$PATH
-PATH="$TMP/fsbin:$saved_path"
-plan xfs --filesystem xfs
-grep -Fq -- 'mkfs.xfs' "$TMP/xfs.out"
-
-# The same shape on an image without the tool. This is the failure a real
-# image produced: every question answered, the disk confirmed by name, and
-# then a stopped install. Hide only mkfs.xfs so ordinary test tools remain
-# available when the host keeps it in /usr/bin.
-PATH=$saved_path
-command() {
-  [[ $1 != -v || ${2:-} != mkfs.xfs ]] || return 1
-  builtin command "$@"
-}
-export -f command
-command -v mkfs.xfs >/dev/null 2>&1 && { echo 'could not stage a host without mkfs.xfs' >&2; exit 1; }
-refuses 'required command not found: mkfs.xfs' --filesystem xfs
-unset -f command
-
-# A Btrfs swap file needs the native mkswapfile helper. An older btrfs-progs
-# can still provide the btrfs command while lacking that subcommand, which is
-# exactly how a plan can look valid and then produce a copy-on-write swap file.
-# Refuse that image before the confirmation boundary instead.
-printf '#!/usr/bin/env bash\nexit 1\n' >"$TMP/fsbin/btrfs"
-chmod +x "$TMP/fsbin/btrfs"
-PATH="$TMP/fsbin:$saved_path"
-refuses 'required btrfs-progs does not support filesystem mkswapfile' \
-  --swap file --swap-size 4G
-PATH=$saved_path
-
-# Installing alongside must not wipe, must not zap, and must not reformat the
-# EFI system partition it was asked to share.
-plan alongside --layout alongside
-refute grep -Fq -- 'wipefs --all --force' "$TMP/alongside.out"
-refute grep -Fq -- 'sgdisk --zap-all' "$TMP/alongside.out"
-refute grep -Fq -- 'mkfs.fat' "$TMP/alongside.out"
-grep -Fq -- 'sgdisk --largest-new=0' "$TMP/alongside.out"
-grep -Fq -- 'keeping the existing EFI system partition' "$TMP/alongside.out"
-grep -Fq -- 'INSTALL:/dev/kibaos-test-disk' "$TMP/alongside.out"
-grep -Fq -- 'ERASE:/dev/kibaos-test-disk' "$TMP/plain.out"
 
 # A MacBook whose Wi-Fi only Broadcom's own driver runs: the driver, and the
 # headers it is built against, join the package set. Switched off, and on any
@@ -566,7 +452,7 @@ refute grep -Fq -- 'vmtoolsd' "$TMP/plain.out"
 # The desktop as it was asked for: the feature set, the display size, the
 # extra apps from the same snapshot, and a snapshot before every update.
 plan desktop --feature-profile plus --display-scale 125 \
-  --apps helium,vscode,waydroid,devtools --auto-snapshots yes
+  --apps helium,vscode,waydroid,devtools
 # The apps are packages on the image this install copies, so what the engine
 # has to get right is the mapping from an app name to the packages it needs.
 app_packages=$(sed -n '/^declare -A APP_PACKAGES=(/,/^)/p' "$ROOT/installer/bin/kibaos-install")
@@ -579,13 +465,12 @@ grep -Fq -- 'set KIBAOS_FEATURE_PROFILE=plus' "$TMP/desktop.out"
 grep -Fq -- '/home/audit/.config/kibaos/display.conf' "$TMP/desktop.out"
 grep -Fq -- 'display size: 125%' "$TMP/desktop.out"
 grep -Fq -- 'systemctl enable waydroid-container.service' "$TMP/desktop.out"
-grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/desktop.out"
+refute grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/desktop.out"
 for absent in KIBAOS_FEATURE_PROFILE= display.conf waydroid 'apps:'; do
   refute grep -Fq -- "$absent" "$TMP/plain.out"
 done
-# Btrfs takes automatic recovery snapshots by default; other filesystems do
-# not. An explicit no still disables the hook.
-grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/plain.out"
+# Verified boot uses the signed recovery partition instead of A/B hooks.
+refute grep -Fq -- '/etc/pacman.d/hooks/00-kibaos-snapshot.hook' "$TMP/plain.out"
 plan no_snapshots --auto-snapshots no
 refute grep -Fq -- '00-kibaos-snapshot.hook' "$TMP/no_snapshots.out"
 # The scale is written the way the desktop's Settings writes it.

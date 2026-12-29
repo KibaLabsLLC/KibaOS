@@ -18,19 +18,24 @@ opt-in switch and is valid only inside that disposable boundary.
 
 ## Required assertions
 
-The plain and LUKS2 paths must prove, separately:
+The old plain and LUKS2 paths are not accepted by the mandatory verified
+profile. The verified path must prove:
 
 1. The selected disk identity is shown and confirmed immediately before the
    destructive boundary.
-2. Partitioning and filesystem creation match the displayed plan.
-3. LUKS2, when selected, protects the root data and accepts the test key.
+2. The six-partition verified layout and filesystem creation match the plan.
+3. LUKS2, alongside, ext4, XFS, file swap, and A/B snapshot requests are refused
+   before partitioning rather than silently downgraded.
 4. Packages are acquired from the expected repository and installed.
-5. The filesystem table and boot entry point at the created system.
-6. The first boot reaches a login and a usable session.
-7. Btrfs recovery entries work when snapshots are part of the plan.
-8. An interrupted run leaves a journal, a diagnostic path, and a documented
+5. The filesystem table and signed UKI entries point at the created system.
+6. The first boot reaches a login and a usable session with a read-only root.
+7. `/home`, `/var/lib/flatpak`, and `/var/cache/flatpak` accept writes while the
+   verified root remains read-only.
+8. A normal-root integrity failure enters the signed recovery partition, and a
+   recovery failure does not fall back to an unverified root.
+9. An interrupted run leaves a journal, a diagnostic path, and a documented
    recovery action.
-9. Cleanup removes temporary mappings, mounts, loops, and test credentials.
+10. Cleanup removes temporary mappings, mounts, loops, and test credentials.
 
 The record is the full disposable execute-path evidence. Package selection
 and archive reachability are checked before any destructive disk operation.
@@ -39,14 +44,15 @@ signature verification also finish before the disk changes. When the installer
 chooses the target disk to keep the live system within its memory budget,
 packages are downloaded after formatting and verified before pacstrap. The
 journal records which route ran and where a failure left the disk. The evidence
-must also show `First boot reaches the greeter` and factory rollback returns to
-the recorded snapshot. The machine-readable journal is part of the evidence,
+must also show `First boot reaches the greeter`. Factory rollback is replaced
+by the signed recovery partition; no unverified factory rollback claim is
+allowed. The machine-readable journal is part of the evidence,
 including the reversibility boundary and cleanup result.
 
 `installer/tests/test-execute-path-gate.sh` is a safe pre-acquisition fixture.
 It checks the loop-backed refusal and cleanup path, but does not prove partitioning,
-filesystem creation, pacstrap, bootloader installation, first boot, or factory
-rollback. Those claims remain open until the named disposable VM provides them.
+filesystem creation, pacstrap, bootloader installation, first boot, or signed
+recovery. Those claims remain open until the named disposable VM provides them.
 
 Structural tests and mocks may prove argument handling, but they must be
 labelled as mocks. They cannot be reported as proof of partitioning, booting,

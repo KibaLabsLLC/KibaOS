@@ -175,8 +175,20 @@ default_entry=$(awk '$1 == "default" {print $2; exit}' <<<"$loader_conf")
   echo 'verify-iso-structure: the default boot entry does not exist' >&2
   exit 1
 }
-entry=$(grep -E '^loader/entries/[^/]+\.conf$' "$listing" | head -1)
-entry_text=$(bsdtar -xOf "$ISO" "$entry")
+entry=
+entry_text=
+while IFS= read -r candidate; do
+  candidate_text=$(bsdtar -xOf "$ISO" "$candidate")
+  if grep -Eq '^(linux|initrd)[[:space:]]' <<<"$candidate_text"; then
+    entry=$candidate
+    entry_text=$candidate_text
+    break
+  fi
+done < <(grep -E '^loader/entries/[^/]+\.conf$' "$listing")
+[[ -n $entry ]] || {
+  echo 'verify-iso-structure: no kernel/initramfs live entry found' >&2
+  exit 1
+}
 grep -Fq 'cow_spacesize=' <<<"$entry_text" || {
   echo 'verify-iso-structure: live entry has no bounded COW space option' >&2
   exit 1
@@ -188,7 +200,7 @@ grep -Fq 'cow_spacesize=' <<<"$entry_text" || {
 # installer and then loads nothing.
 while IFS= read -r boot_entry; do
   boot_entry_text=$(bsdtar -xOf "$ISO" "$boot_entry")
-  for boot_key in linux initrd; do
+  for boot_key in linux initrd efi; do
     while IFS= read -r boot_path; do
       [[ -n $boot_path ]] || continue
       boot_path=${boot_path#/}
@@ -218,7 +230,10 @@ if (( FULL )); then
     usr/local/sbin/kibaos-installer-start \
     usr/local/sbin/kibaos-installer-tui \
     usr/local/sbin/kibaos-install \
+    usr/local/sbin/kibaos-verified-boot \
     usr/local/sbin/kibaos-recovery \
+    usr/local/lib/kibaos/kibaos_verified_boot.py \
+    usr/lib/initcpio/install/kibaos-verity \
     usr/local/lib/kibaos/kibaos-journal.sh \
     usr/local/lib/kibaos/kibaos-staging.sh \
     usr/local/lib/kibaos/kibaos-wifi.sh \
@@ -232,6 +247,7 @@ if (( FULL )); then
       usr/local/sbin/kibaos-installer-gui
       usr/local/sbin/kibaos-installer-gui-bridge
       usr/local/sbin/kibaos-recovery-gui
+      usr/local/sbin/kibaos-recovery-install
       usr/local/sbin/kibaos-recovery-start
       usr/local/sbin/kibaos-recovery-hotkey
       usr/local/lib/kibaos/kibaos_recovery.py
@@ -397,9 +413,12 @@ expected_payload = {
     "installer/bin/kibaos-installer-gui-bridge",
     "installer/bin/kibaos-installer-start",
     "installer/bin/kibaos-recovery-gui",
+    "installer/bin/kibaos-recovery-install",
     "installer/bin/kibaos-recovery-start",
     "installer/bin/kibaos-recovery-hotkey",
+    "installer/bin/kibaos-verified-boot",
     "installer/lib/kibaos_recovery.py",
+    "installer/lib/kibaos_verified_boot.py",
     "installer/lib/kibaos-wifi.sh",
     "installer/lib/kibaos-keyboard.sh",
     "installer/lib/kibaos_gui/__init__.py",

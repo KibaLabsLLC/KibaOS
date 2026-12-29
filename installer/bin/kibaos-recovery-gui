@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import threading
 
@@ -70,6 +71,9 @@ def main() -> int:
             self.backend = RecoveryBackend()
             self.targets = []
             self.busy = False
+            self.handoff_started = False
+            self.reinstall_process = None
+            self.network_connected = False
             self._chooser = None
             self.set_title("KibaOS Recovery")
             self.set_default_size(760, 640)
@@ -115,11 +119,14 @@ def main() -> int:
             page = Adw.PreferencesPage()
             toolbar.set_content(page)
             self.set_content(toolbar)
+            self.action_buttons = {}
 
             network = Adw.PreferencesGroup(
                 title="1. Connect to Wi-Fi",
-                description="Only needed to reinstall the desktop."
+                description="Only needed to download and verify a new system."
             )
+            network.add_css_class("card")
+            network.add_css_class("kibaos-pane")
             self.network_row = Adw.ActionRow(title="Checking the connection")
             self.network_row.set_subtitle("NetworkManager is being asked.")
             network.add(self.network_row)
@@ -136,8 +143,10 @@ def main() -> int:
 
             installation = Adw.PreferencesGroup(
                 title="2. Choose an installation",
-                description="Select the disk to repair. Nothing is selected automatically."
+                description="Choose the disk to reinstall. Nothing is selected automatically."
             )
+            installation.add_css_class("card")
+            installation.add_css_class("kibaos-pane")
             self.target_row = Adw.ActionRow(
                 title="Installation",
                 subtitle="Choose an installation before selecting a repair."
@@ -155,13 +164,29 @@ def main() -> int:
             installation.add(target_box)
             page.add(installation)
 
-            actions = Adw.PreferencesGroup(
-                title="3. Choose a repair",
-                description="Every action asks for your confirmation."
+            reinstall = Adw.PreferencesGroup(
+                title="3. Download, verify, and reinstall",
+                description="Uses a signed KibaOS image from SourceForge. The selected disk is erased after confirmation."
             )
-            self.action_buttons = {}
+            reinstall.add_css_class("card")
+            reinstall.add_css_class("kibaos-pane")
+            self.reinstall_button = Gtk.Button(label="Reinstall KibaOS")
+            self.reinstall_button.add_css_class("suggested-action")
+            self.reinstall_button.set_size_request(-1, 64)
+            self.reinstall_button.set_hexpand(True)
+            self.reinstall_button.connect("clicked", lambda *_: self.request_reinstall())
+            reinstall.add(self.reinstall_button)
+            self.action_buttons["reinstall"] = self.reinstall_button
+            page.add(reinstall)
+
+            advanced = Adw.PreferencesGroup(
+                title="Advanced recovery",
+                description="Filesystem and boot-record tools for targeted repairs."
+            )
+            expander = Adw.ExpanderRow(
+                title="Advanced tools", subtitle="Use these only when you need them."
+            )
             for key, title, subtitle, button in (
-                ("reinstall", "Reinstall desktop", "Reinstall the chromiumos-ash package.", "Reinstall"),
                 ("repair", "Repair filesystem", "Check and repair the selected unmounted disk.", "Repair"),
                 ("backup", "Back up boot record", "Copy bootloader files to a persistent folder.", "Back up"),
                 ("restore", "Restore boot record", "Restore a saved bootloader record.", "Restore"),
@@ -173,9 +198,10 @@ def main() -> int:
                     action.add_css_class("destructive-action")
                 action.connect("clicked", lambda _button, name=key: self.request_action(name))
                 row.add_suffix(action)
-                actions.add(row)
+                expander.add_row(row)
                 self.action_buttons[key] = action
-            page.add(actions)
+            advanced.add(expander)
+            page.add(advanced)
 
             status_group = Adw.PreferencesGroup(title="Status")
             status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -229,13 +255,122 @@ def main() -> int:
                 return None
             return self.targets[index]
 
+        def selected_disk(self):
+            target = self.selected_target()
+            if target is None:
+                return None
+            try:
+                return self.backend.disk_for_target(target.path)
+            except RecoveryError as exc:
+                self.status.set_label(str(exc))
+                return None
+
+        def request_reinstall(self) -> None:
+            if self.busy:
+                return
+            disk = self.selected_disk()
+            if disk is None:
+                return
+            try:
+                network = self.backend.network_status()
+            except RecoveryError as exc:
+                self.status.set_label(str(exc))
+                return
+            self.network_connected = bool(network["connected"])
+            if not self.network_connected:
+                self.status.set_label("Connect to Wi-Fi or use a cable before reinstalling.")
+                return
+            dialog = Adw.AlertDialog(
+                heading=f"Erase and reinstall {disk.path}?",
+                body=(
+                    f"This downloads and verifies a KibaOS image, then erases {disk.path} "
+                    "and installs it. Back up your files first. This cannot be undone."
+                ),
+            )
+            dialog.add_response("cancel", "Cancel")
+            dialog.add_response("continue", "Download and reinstall")
+            dialog.set_response_appearance("continue", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+            dialog.connect(
+                "response",
+                lambda _dialog, response: self.start_reinstall(disk)
+                if response == "continue" else None,
+            )
+            dialog.present(self)
+
+        def start_reinstall(self, disk) -> None:
+            if self.busy:
+                return
+            wrapper = os.path.join(SELF_DIR, "kibaos-recovery-install")
+            if not os.path.isfile(wrapper) or not os.access(wrapper, os.X_OK):
+                self.status.set_label("The verified installer handoff is missing.")
+                return
+            self.busy = True
+            self.handoff_started = False
+            S.report(S.ENGAGED)
+            self.spinner.set_visible(True)
+            self.spinner.start()
+            for button in self.action_buttons.values():
+                button.set_sensitive(False)
+            self.status.set_label("Preparing the verified download...")
+            environment = os.environ.copy()
+            environment["KIBAOS_RECOVERY_TARGET"] = disk.path
+            try:
+                process = subprocess.Popen(
+                    [wrapper], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, env=environment,
+                )
+            except OSError as exc:
+                self.busy = False
+                self.spinner.stop()
+                self.spinner.set_visible(False)
+                self.status.set_label(f"Could not start the verified installer: {exc}")
+                return
+            self.reinstall_process = process
+
+            def read_output() -> None:
+                if process.stdout is not None:
+                    for line in process.stdout:
+                        GLib.idle_add(self._reinstall_output, line.strip())
+                status = process.wait()
+                GLib.idle_add(self._reinstall_done, status)
+
+            threading.Thread(target=read_output, daemon=True).start()
+
+        def _reinstall_output(self, line: str) -> bool:
+            if self.handoff_started or not line:
+                return False
+            self.status.set_label(line)
+            if "Starting the installer from verified" in line:
+                self.handoff_started = True
+                self.close()
+            return False
+
+        def _reinstall_done(self, status: int) -> bool:
+            if self.handoff_started:
+                return False
+            self.busy = False
+            self.reinstall_process = None
+            self.spinner.stop()
+            self.spinner.set_visible(False)
+            self.status.set_label(
+                "The installer handoff failed. Try again or use the KibaOS Recovery boot entry."
+                if status else "Ready. Nothing has been changed."
+            )
+            self.refresh_targets()
+            self.refresh_network()
+            return False
+
         def refresh_network(self) -> None:
             try:
                 status = self.backend.network_status()
             except RecoveryError as exc:
+                self.network_connected = False
                 self.network_row.set_title("Network status is unavailable")
                 self.network_row.set_subtitle(str(exc))
                 return
+            self.network_connected = bool(status["connected"])
             self.network_row.set_title(status["summary"])
             self.network_row.set_subtitle(
                 "Connected" if status["connected"] else "Connect to Wi-Fi or use a cable before reinstalling."
@@ -387,7 +522,7 @@ def main() -> int:
             return False
 
         def _on_close(self, *_args) -> bool:
-            if self.busy:
+            if self.busy and not self.handoff_started:
                 self.status.set_label("Wait for the recovery action to finish before closing.")
                 return True
             S.report(S.QUIT)

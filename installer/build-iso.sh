@@ -308,6 +308,10 @@ if (( GUI_RELEASE )); then
     "$REPO_ROOT/installer/gui-release-manifest.json"
 fi
 install -Dm0755 "$ROOT/bin/kibaos-install" "$STAGE/airootfs/usr/local/sbin/kibaos-install"
+install -Dm0755 "$ROOT/bin/kibaos-verified-boot" "$STAGE/airootfs/usr/local/sbin/kibaos-verified-boot"
+install -Dm0644 "$ROOT/lib/kibaos_verified_boot.py" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_verified_boot.py"
+install -Dm0755 "$ROOT/archiso/airootfs/usr/lib/initcpio/install/kibaos-verity" \
+  "$STAGE/airootfs/usr/lib/initcpio/install/kibaos-verity"
 install -Dm0755 "$ROOT/bin/kibaos-secure-boot-sign" "$STAGE/airootfs/usr/local/sbin/kibaos-secure-boot-sign"
 install -Dm0644 "$ROOT/secure-boot/90-kibaos-secure-boot.hook" \
   "$STAGE/airootfs/usr/local/share/kibaos/90-kibaos-secure-boot.hook"
@@ -346,6 +350,7 @@ if (( GUI_RELEASE )); then
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui"
   install -Dm0755 "$ROOT/bin/kibaos-installer-gui-bridge" "$STAGE/airootfs/usr/local/sbin/kibaos-installer-gui-bridge"
   install -Dm0755 "$ROOT/bin/kibaos-recovery-gui" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery-gui"
+  install -Dm0755 "$ROOT/bin/kibaos-recovery-install" "$STAGE/airootfs/usr/local/sbin/kibaos-recovery-install"
   install -Dm0644 "$ROOT/lib/kibaos_recovery.py" "$STAGE/airootfs/usr/local/lib/kibaos/kibaos_recovery.py"
   install -Dm0644 "$ROOT/assets/kibaos-recovery-mascot.png" \
     "$STAGE/airootfs/usr/local/share/kibaos/kibaos-recovery-mascot.png"
@@ -384,6 +389,7 @@ else
   sed -i \
     -e '/kibaos-installer-gui/d' \
     -e '/kibaos-recovery-gui/d' \
+    -e '/kibaos-recovery-install/d' \
     -e '/kibaos_recovery.py/d' \
     -e '/kibaos-recovery-mascot.png/d' \
     -e '/kibaos_gui\//d' \
