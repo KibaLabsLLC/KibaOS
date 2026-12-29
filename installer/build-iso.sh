@@ -592,7 +592,8 @@ sed -i \
   -e "s|__KIBAOS_ARCH_SNAPSHOT__|$KIBAOS_ARCH_SNAPSHOT|g" \
   "$STAGE/pacman.conf" "$STAGE/airootfs/etc/pacman.d/mirrorlist"
 
-install -d -m 0755 "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants"
+install -d -m 0755 "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants" \
+  "$STAGE/airootfs/etc/systemd/system/sysinit.target.wants"
 # The Arch system package enables systemd-firstboot from sysinit.target when
 # the live root has no first-boot state. That prompt belongs on an installed
 # system, not in front of KibaOS's own language and timezone page. Mask it in
@@ -613,7 +614,7 @@ ln -s /etc/systemd/system/kibaos-home-perms.service \
 ln -s /etc/systemd/system/kibaos-installer-autostart.service \
   "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service"
 ln -s /etc/systemd/system/kibaos-recovery-hotkey.service \
-  "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service"
+  "$STAGE/airootfs/etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service"
 # Both are enabled and their conditions decide which one runs. The serial unit
 # asks for kibaos.installer=serial on the kernel command line and the tty1 one
 # refuses it, so exactly one of them ever claims a console.

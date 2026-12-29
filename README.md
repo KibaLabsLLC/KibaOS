@@ -117,21 +117,27 @@ that line before you answer.
 
 ### Internet recovery
 
-The KibaOS USB includes a graphical **Internet recovery** program. While the
-live system is starting, press **Super+R** during the first minute to open it.
-UEFI firmware does not handle this shortcut. If the firmware boot menu is still
-visible, choose **KibaOS Recovery** instead. The same entry is in the KibaOS
-boot menu when the shortcut is missed.
+The KibaOS USB includes a graphical **Internet recovery** program. Its three
+steps are: connect to Wi-Fi if needed, choose an installation, then choose a
+repair. No installation is selected automatically, and every action asks for
+your confirmation.
 
-[Headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png).
+On graphical images, the **Super+R** listener starts in the live userspace as
+soon as keyboard devices are initialized, before the desktop. It listens for 60
+seconds from that early start. If you miss that window, choose **KibaOS Recovery**
+from the UEFI firmware or the KibaOS boot menu.
+UEFI firmware does not handle this shortcut.
+
+[Previous headless recovery GUI screenshot](assets/screenshots/internet-recovery-headless.png),
+before the simplified layout.
 
 Recovery can connect to Wi-Fi, reinstall the `chromiumos-ash` desktop package,
 check and repair an unmounted Btrfs, ext4, or XFS filesystem, and back up or
-restore the systemd-boot record. Choose the installation explicitly and confirm
-every action. Back up to a persistent USB drive or another disk, not a folder in
-the live system's memory. A boot-record backup contains the bootloader files,
-not raw firmware NVRAM variables. Restore is limited to the same disk, and the
-kernel files named by the saved entries must still be present.
+restore the systemd-boot record. Back up to a persistent USB drive or another
+disk, not a folder in the live system's memory. A boot-record backup contains
+the bootloader files, not raw firmware NVRAM variables. Restore is limited to
+the same disk, and the kernel files named by the saved entries must still be
+present.
 
 Encrypted disks and disks that are currently mounted are not offered for repair.
 Unlock or unmount them before starting recovery. Graphical recovery is included

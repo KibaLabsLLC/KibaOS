@@ -21,6 +21,11 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 hotkey = importlib.util.module_from_spec(spec)
 loader.exec_module(hotkey)
 
+gui_loader = SourceFileLoader("kibaos_recovery_gui", str(ROOT / "installer/bin/kibaos-recovery-gui"))
+gui_spec = importlib.util.spec_from_loader(gui_loader.name, gui_loader)
+recovery_gui = importlib.util.module_from_spec(gui_spec)
+gui_loader.exec_module(recovery_gui)
+
 
 def result(argv, returncode=0, stdout="", stderr=""):
     return subprocess.CompletedProcess(argv, returncode, stdout, stderr)
@@ -126,6 +131,13 @@ class RecoveryTests(unittest.TestCase):
         tracker = hotkey.SuperRTracker()
         self.assertFalse(tracker.event(hotkey.EV_KEY, 126, 1))
         self.assertTrue(tracker.event(hotkey.EV_KEY, hotkey.KEY_R, 1))
+
+    def test_recovery_requires_an_explicit_installation_choice(self):
+        self.assertIsNone(recovery_gui.target_index_from_selection(0, 2))
+        self.assertIsNone(recovery_gui.target_index_from_selection(3, 2))
+        self.assertIsNone(recovery_gui.target_index_from_selection(2**32 - 1, 2))
+        self.assertEqual(recovery_gui.target_index_from_selection(1, 2), 0)
+        self.assertEqual(recovery_gui.target_index_from_selection(2, 2), 1)
 
     def test_target_listing_excludes_mounted_and_unsupported_devices(self):
         targets = self.backend().list_targets()
