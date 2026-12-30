@@ -593,29 +593,22 @@ while IFS=$'\t' read -r _picture _rest; do
   [[ $_mode == 644 ]] ||
     { echo "wallpapers/$_picture staged as $_mode, not 644" >&2; exit 1; }
 done < "$ROOT/installer/wallpapers/manifest.tsv"
-# The boot screen, which is the one piece of this that nothing on this side of
-# a real boot can execute. There is no way to run a plymouth script here, so
-# what is checked instead is every joint it hangs from: the five files present,
-# the theme name agreeing in the two places it is written, the package on the
-# image, and the initramfs hook that carries the whole thing into the boot.
-# Each of those failing alone produces the same symptom, a boot that quietly
-# scrolls kernel messages instead, which looks like nothing was ever built.
-_theme=$TMP/work/profile/airootfs/usr/share/plymouth/themes/kibaos
+# The boot screen comes from the kibaos-boot-theme package, which the image
+# installs from the kibaos-core repository like every other KibaOS package.
+# There is no way to run a plymouth script here, so what is checked instead is
+# every joint it hangs from: the package on the image, the theme files and
+# Plymouth configuration it carries, and the initramfs hook that carries the
+# whole thing into the boot. Each of those failing alone produces the same
+# symptom, a boot that quietly scrolls kernel messages instead.
+grep -Fxq 'kibaos-boot-theme' "$TMP/work/profile/packages.x86_64" ||
+  { echo 'build-iso.sh does not install the kibaos-boot-theme package' >&2; exit 1; }
 for _part in kibaos.plymouth kibaos.script big.png tri.png bar_0_0.png; do
-  [[ -r $_theme/$_part ]] ||
-    { echo "build-iso.sh does not stage the boot screen's $_part" >&2; exit 1; }
-  _mode=$(stat -c '%a' "$_theme/$_part")
-  [[ $_mode == 644 ]] ||
-    { echo "boot screen $_part staged as $_mode, not 644" >&2; exit 1; }
-  grep -Fq "/usr/share/plymouth/themes/kibaos/$_part" \
-    "$ROOT/installer/archiso/profiledef.sh" ||
-    { echo "profiledef.sh has no permissions entry for the boot screen's $_part" >&2; exit 1; }
+  [[ -r "$ROOT/kibaos-boot-theme/theme/$_part" ]] ||
+    { echo "kibaos-boot-theme does not carry the boot screen's $_part" >&2; exit 1; }
 done
-grep -Fq 'Theme=kibaos' \
-  "$TMP/work/profile/airootfs/etc/plymouth/plymouthd.conf" ||
+grep -Fq 'Theme=kibaos' "$ROOT/kibaos-boot-theme/plymouthd.conf" ||
   { echo 'plymouthd.conf does not name the kibaos theme' >&2; exit 1; }
-grep -Fq 'ShowDelay=0' \
-  "$TMP/work/profile/airootfs/etc/plymouth/plymouthd.conf" ||
+grep -Fq 'ShowDelay=0' "$ROOT/kibaos-boot-theme/plymouthd.conf" ||
   { echo 'plymouthd.conf waits before showing the boot screen' >&2; exit 1; }
 grep -Fxq 'plymouth' "$ROOT/installer/archiso/packages.x86_64" ||
   { echo 'the boot screen is themed and plymouth is not on the image' >&2; exit 1; }

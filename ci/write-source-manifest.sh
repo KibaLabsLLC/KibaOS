@@ -69,6 +69,7 @@ install -d -m 755 "$(dirname "${OUTPUT}")"
     chromiumos-ash
     kibaos-login
     kibaos-greeter
+    kibaos-boot-theme
     kibaos-kai
     kibaos-android
     kibaos-atlas

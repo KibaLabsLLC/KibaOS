@@ -1,7 +1,7 @@
 pkgbase = kibaos-full
 	pkgdesc = Complete KibaDE desktop environment meta package with local AI
 	pkgver = 160.0.8157.0
-	pkgrel = 6
+	pkgrel = 7
 	url = https://kibaos.com
 	arch = any
 	license = GPL
@@ -11,6 +11,7 @@ pkgbase = kibaos-full
 	depends = kibaos-android
 	depends = kibaos-atlas
 	depends = kibaos-greeter
+	depends = kibaos-boot-theme
 	depends = kibaos-hardware
 	depends = kibaos-host-bridge
 	depends = kibaos-kai

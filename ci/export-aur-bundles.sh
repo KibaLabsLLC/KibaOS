@@ -39,6 +39,7 @@ SOURCE_PACKAGES=(
   kibaos-host-bridge
   kibaos-login
   kibaos-greeter
+  kibaos-boot-theme
   kibaos-kai
   kibaos-android
   kibaos-webapp-shortcuts

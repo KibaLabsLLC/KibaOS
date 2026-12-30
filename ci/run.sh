@@ -38,6 +38,7 @@ ARCH_SNAPSHOT=$(<"$ROOT/pins/arch.snapshot")
 CI_PACKAGES=(
   kibaos-account-helper kibaos-system-helper shill-nm-adapter kibaos-power
   kibaos-hardware kibaos-host-bridge kibaos-login kibaos-greeter
+  kibaos-boot-theme
   kibaos-android kibaos-atlas helium-browser-bin kibaos-webapp-shortcuts kibad kibaos kibaos-full
 )
 # The subset that installs without chromiumos-ash in a repository. The

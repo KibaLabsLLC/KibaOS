@@ -13,6 +13,7 @@ kibaos-power
 kibaos-system-helper
 kibaos-webapp-shortcuts
 kibaosfs
+kibaos-boot-theme
 chromiumos-ash
 shill-nm-adapter
 helium-browser-bin

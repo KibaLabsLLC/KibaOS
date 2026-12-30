@@ -80,16 +80,26 @@ fi
 # Ping first, because a wait for a daemon that was never started never returns.
 # The ping is what makes the wait safe rather than a deadline.
 retire_boot_screen() {
+  local retain=${1:-}
   command -v plymouth >/dev/null 2>&1 || return 0
   plymouth --ping >/dev/null 2>&1 || return 0
-  plymouth quit >/dev/null 2>&1 || true
+  if [[ $retain == retain ]]; then
+    # Keep the last animation frame on the display; the graphical front end
+    # draws over it instead of showing the text console in between.
+    plymouth quit --retain-splash >/dev/null 2>&1 || true
+  else
+    plymouth quit >/dev/null 2>&1 || true
+  fi
   plymouth --wait >/dev/null 2>&1 || true
 }
 
 install -d -m 0755 -- "$(dirname -- "$STAMP")" 2>/dev/null || true
 : >"$STAMP" 2>/dev/null || true
 
-retire_boot_screen
+case $request in
+  gui|safe) retire_boot_screen retain ;;
+  *) retire_boot_screen ;;
+esac
 
 # What every entry passes on: the answers, if any, and the unattended flags.
 COMMON=()

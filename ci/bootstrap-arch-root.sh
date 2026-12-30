@@ -171,6 +171,7 @@ rsync -a --delete --exclude __pycache__ \
   "${REPO_ROOT}/helium-browser-bin" \
   "${REPO_ROOT}/kibaos-full" \
   "${REPO_ROOT}/kibaos-greeter" \
+  "${REPO_ROOT}/kibaos-boot-theme" \
   "${REPO_ROOT}/kibaos-webapp-shortcuts" \
   "${REPO_ROOT}/kibad" \
   "${REPO_ROOT}/shill-nm-adapter" \

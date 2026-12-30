@@ -1,0 +1,13 @@
+#!/bin/bash
+# Retire the KibaOS boot screen without restoring the text console.
+#
+# The last frame of the boot animation stays on the display until the compositor
+# or installer draws over it, so a boot never shows a text shell between them.
+# Safe to call when Plymouth is absent or no boot screen is up.
+set -u
+
+command -v plymouth >/dev/null 2>&1 || exit 0
+plymouth --ping >/dev/null 2>&1 || exit 0
+plymouth quit --retain-splash >/dev/null 2>&1 || true
+plymouth --wait >/dev/null 2>&1 || true
+exit 0

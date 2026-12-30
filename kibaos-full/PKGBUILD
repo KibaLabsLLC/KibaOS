@@ -2,7 +2,7 @@
 
 pkgname=kibaos-full
 pkgver=160.0.8157.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Complete KibaDE desktop environment meta package with local AI"
 arch=('any')
 url="https://kibaos.com"
@@ -17,6 +17,7 @@ depends=(
     'kibaos-android'
     'kibaos-atlas'
     'kibaos-greeter'
+    'kibaos-boot-theme'
     'kibaos-hardware'
     'kibaos-host-bridge'
     'kibaos-kai'

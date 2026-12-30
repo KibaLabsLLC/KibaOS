@@ -67,6 +67,7 @@ SESSION_STATUS=0
 # than anything this file could say about it - so that one is kept.
 show() { # title, text, clear|keep
   local title=$1 text=$2 erase=$3
+  reveal_console
   printf '%s' "$text" >&2
   if command -v logger >/dev/null 2>&1; then
     logger -t kibaos-live-desktop -- "$title" 2>/dev/null || true
@@ -120,12 +121,20 @@ console_shell() {
 }
 
 # The boot screen holds the graphics device until it is told to go, and a
-# compositor cannot become DRM master while that is true. The same three
-# commands kibaos-installer-autostart runs, in the same order and for the same
-# reason; the ping first is what makes the wait safe on the entries that carry
-# no splash at all, because a wait for a daemon that was never started never
-# returns.
+# compositor cannot become DRM master while that is true. Quit with
+# --retain-splash so the last animation frame stays on the display instead of
+# the text console appearing before the desktop draws. The ping first is what
+# makes the wait safe on the entries that carry no splash at all.
 retire_boot_screen() {
+  command -v "$PLYMOUTH" >/dev/null 2>&1 || return 0
+  "$PLYMOUTH" --ping >/dev/null 2>&1 || return 0
+  "$PLYMOUTH" quit --retain-splash >/dev/null 2>&1 || true
+  "$PLYMOUTH" --wait >/dev/null 2>&1 || true
+}
+
+# Give the console back for a message or a shell when the desktop cannot start
+# or has ended: that path needs the text screen the boot animation is covering.
+reveal_console() {
   command -v "$PLYMOUTH" >/dev/null 2>&1 || return 0
   "$PLYMOUTH" --ping >/dev/null 2>&1 || return 0
   "$PLYMOUTH" quit >/dev/null 2>&1 || true
@@ -245,7 +254,15 @@ wait_for_seat() {
 # returns 0 so the caller can leave the console in the person's hands.
 recovery_screen() {
   [[ -x $RECOVERY_SCREEN ]] || return 1
-  local status=0
+  local status=0 meminfo=${KIBAOS_RECOVERY_MEMINFO:-/proc/meminfo} kib=0
+  # Only a machine that will actually show the recovery page gives up the boot
+  # animation for the text console; a machine with enough memory keeps it.
+  if [[ -r $meminfo ]]; then
+    kib=$(awk '/^MemTotal:/ { print $2; exit }' "$meminfo" 2>/dev/null || echo 0)
+  fi
+  if [[ $kib =~ ^[0-9]+$ ]] && (( kib > 0 && kib / 1024 < 3584 )); then
+    reveal_console
+  fi
   KIBAOS_RECOVERY_CONSOLE=${KIBAOS_RECOVERY_CONSOLE:-$CONSOLE} \
   KIBAOS_RECOVERY_ACTION='Open the KibaOS shell' \
     "$RECOVERY_SCREEN" || status=$?
@@ -286,16 +303,14 @@ prepare_runtime_dir() {
   return 0
 }
 
-# What this session is, said on the console before the desktop covers it. The
-# desktop is what the person is here to judge, so the terms of the trial are
-# stated in the same breath and not in a document nobody opens.
+# What this session is, recorded for the journal before the desktop covers the
+# screen. It is not written to the console: the boot animation stays on the
+# display until the desktop draws there, and text written over it is the
+# loading screen this path exists to avoid.
 trial_notice() {
   local text
   text=$(printf '\nKibaOS live desktop\n\nThis is a trial. There is no login here, and nothing is kept:\nyour home folder, your settings and the files you make live in\nmemory and are gone when this computer restarts.\n\nTo keep KibaOS, open Install KibaOS from the desktop. It asks\nwhich disk, shows you what it will erase, and writes nothing\nuntil you confirm it.\n\n')
   printf '%s' "$text" >&2
-  if [[ -w $CONSOLE ]]; then
-    printf '\033[2J\033[H%s' "$text" >"$CONSOLE" 2>/dev/null || true
-  fi
 }
 
 # The desktop, as the unprivileged live account.
@@ -326,8 +341,6 @@ start_session() {
   SESSION_STATUS=$?
   set -e
 }
-
-retire_boot_screen
 
 if ! live_account; then
   stop_here \
@@ -371,5 +384,6 @@ if ! prepare_runtime_dir; then
 fi
 
 trial_notice
+retire_boot_screen
 start_session
 desktop_ended

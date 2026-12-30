@@ -344,7 +344,7 @@ for u in $failed; do
 done
 
 echo "==> the KibaOS packages are the versions this tree builds"
-packages=(chromiumos-ash kibaosfs kibaos-greeter kibaos-login)
+packages=(chromiumos-ash kibaosfs kibaos-greeter kibaos-boot-theme kibaos-login)
 for pkg in "${packages[@]}"; do
   want="$pkg $(sed -n 's/^\tpkgver = //p' "$ROOT/$pkg/.SRCINFO" | head -1)-$(sed -n 's/^\tpkgrel = //p' "$ROOT/$pkg/.SRCINFO" | head -1)"
   got=$(sremote "pacman -Q $pkg" 2>/dev/null || true)

@@ -409,15 +409,10 @@ if [[ -f $ROOT/assets/kibaos-welcome.png ]]; then
   install -Dm0644 "$ROOT/assets/kibaos-welcome.png" \
     "$STAGE/airootfs/usr/local/share/kibaos/kibaos-welcome.png"
 fi
-# These files arrive through the profile copy above. Install them again
-# so a checkout with group-write bits cannot change the mode of a root-owned
-# boot theme in the image. The 808 progress-bar frames beside them are copied
-# whole by that copy and need no second pass.
-for _theme_asset in kibaos.plymouth kibaos.script big.png tri.png; do
-  install -Dm0644 \
-    "$ROOT/archiso/airootfs/usr/share/plymouth/themes/kibaos/${_theme_asset}" \
-    "$STAGE/airootfs/usr/share/plymouth/themes/kibaos/${_theme_asset}"
-done
+# The boot screen, its Plymouth configuration and its quiet handoff to the
+# desktop come from the kibaos-boot-theme package, installed below like every
+# other KibaOS package. Nothing is copied into airootfs here, so the package
+# owns the files it installs on the live image and on an installed system.
 # The wallpapers, and the manifest that indexes them.
 #
 # The manifest first and by name, because the front end finds the set by
@@ -538,6 +533,7 @@ LIVEDESKTOP
 fi
 
 cat >>"$STAGE/packages.x86_64" <<'HARDENINGPACKAGES'
+kibaos-boot-theme
 libsepol
 libselinux
 libsemanage

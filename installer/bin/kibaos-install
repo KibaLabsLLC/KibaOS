@@ -2544,16 +2544,17 @@ if [[ -r $MOUNTPOINT/usr/share/kibaos-greeter/kibaos.toml.example ]]; then
     "$MOUNTPOINT/etc/greetd/kibaos.toml"
 fi
 
-# The unlock screen: the disk passphrase asked for over the image the live
-# system already draws, instead of on a text console. The screen is the image's
-# own plymouth theme, so the installed system needs that theme copied in and
-# plymouth's own initramfs hook ahead of `sd-encrypt`, so the screen is up
-# before the question is.
+# The boot screen: the boot animation on every installed system, and the disk
+# passphrase asked for over that same image instead of on a text console. The
+# kibaos-boot-theme package installs the theme and its Plymouth configuration
+# onto the live system, and the installed system is a copy of it, so the theme
+# is already on the target. Plymouth's initramfs hook carries it into the boot
+# and is placed before `sd-encrypt` so the screen is up before the question.
 #
 # A hook name with no hook file behind it stops mkinitcpio, and a disk with no
 # initramfs is a machine that cannot boot at all, so both halves are looked for
 # in the tree the installed system is copied from. An image without them keeps
-# the console question, which is how every encrypted install before it booted.
+# the console, which is how every install before it booted.
 BOOT_SCREEN=0
 BOOT_SCREEN_OPTIONS=''
 MKINITCPIO_ENV=()
@@ -2569,12 +2570,12 @@ initcpio_hook_file() {
   done
   return 1
 }
-if (( LUKS )) && [[ -d $BOOT_SCREEN_THEME_DIR ]] && initcpio_hook_file plymouth; then
+if [[ -d $BOOT_SCREEN_THEME_DIR ]] && initcpio_hook_file plymouth; then
   BOOT_SCREEN=1
   BOOT_SCREEN_OPTIONS=' splash'
   # A keymap with no XKB layout beside it is read through the console, which
   # holds exactly the keymap the passphrase was typed with in this installer.
-  if [[ -z $VCONSOLE_XKB && $KEYMAP != us ]]; then
+  if (( LUKS )) && [[ -z $VCONSOLE_XKB && $KEYMAP != us ]]; then
     BOOT_SCREEN_OPTIONS+=' plymouth.use-legacy-input'
     # The hook names the layout on the screen, and the boot entry that tells
     # it the keys come through the console is not written yet.
@@ -2602,10 +2603,10 @@ if (( LUKS )); then
     printf ' + configure mkinitcpio hooks: %s\n' "$luks_hooks"
   fi
   if (( BOOT_SCREEN )); then
-    # The splash the live image shows, on the installed system. Plymouth packs
-    # the theme its config names out of the target's own tree, so it is copied
-    # in first: a theme name with no theme behind it is a boot screen that
-    # shows nothing.
+    # The splash the live image shows, on the installed system. The package
+    # already put the theme on the target through the live root copy; copying
+    # it from the live image as well keeps a dry-run plan and an older image
+    # without the package on the same path.
     _splash=$BOOT_SCREEN_THEME_DIR
     _splash_target=/usr/share/plymouth/themes/kibaos
     log 'boot screen: the kibaos splash, from the live image'
@@ -2632,8 +2633,22 @@ elif [[ $SWAP_SIZE == hibernate && -n $SWAP_FILE ]]; then
     printf ' + add the mkinitcpio resume hook for hibernation\n'
   fi
 fi
+# An unencrypted install shows the same boot screen: carry the theme in the
+# initramfs and start Plymouth before the systemd userspace takes the display.
+if (( BOOT_SCREEN )) && (( ! LUKS )) && (( ! ${VERIFIED_BOOT:-1} )); then
+  if [[ $MODE == execute ]]; then
+    sed -i -E '/^HOOKS=/{/ plymouth /! s/([[:space:]])block([[:space:]])/\1plymouth block\2/}' \
+      "$MOUNTPOINT/etc/mkinitcpio.conf"
+  else
+    printf ' + add the mkinitcpio plymouth hook for the boot screen\n'
+  fi
+fi
 if (( ${VERIFIED_BOOT:-1} )); then
-  verified_hooks=(base udev autodetect microcode modconf kms keyboard keymap consolefont block kibaos-verity filesystems fsck)
+  if (( BOOT_SCREEN )); then
+    verified_hooks=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block kibaos-verity filesystems fsck)
+  else
+    verified_hooks=(base udev autodetect microcode modconf kms keyboard keymap consolefont block kibaos-verity filesystems fsck)
+  fi
   if [[ $MODE == execute ]]; then
     for hook in "${verified_hooks[@]}"; do
       initcpio_hook_file "$hook" "$MOUNTPOINT" || \

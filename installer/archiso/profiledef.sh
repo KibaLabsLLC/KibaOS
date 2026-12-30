@@ -146,17 +146,7 @@ file_permissions=(
   ["/usr/local/share/kibaos/kibaos-mark.png"]="0:0:644"
   ["/usr/local/share/kibaos/kibaos-wordmark.png"]="0:0:644"
 
-  # The boot screen, whose artwork comes from the Splash folder of the Kiba
-  # Labs Assets repository: the mark, the triangle, and one pre-rendered
-  # progress-bar frame per step and wave phase beside them. Those frames are
-  # written by that theme's own tooling, so they are copied as they arrive
-  # rather than re-drawn here.
-  ["/usr/share/plymouth/themes/kibaos/kibaos.plymouth"]="0:0:644"
-  ["/usr/share/plymouth/themes/kibaos/kibaos.script"]="0:0:644"
-  ["/usr/share/plymouth/themes/kibaos/big.png"]="0:0:644"
-  ["/usr/share/plymouth/themes/kibaos/tri.png"]="0:0:644"
-  ["/usr/share/plymouth/themes/kibaos/bar_0_0.png"]="0:0:644"
-
-  # The remaining frames of that bar keep the mode the copy gives them; they
-  # are only read by the theme's own script.
+  # The boot screen is installed by the kibaos-boot-theme package, which the
+  # image installs from the kibaos-core repository like every other KibaOS
+  # package. Its files carry their own modes from the package archive.
 )

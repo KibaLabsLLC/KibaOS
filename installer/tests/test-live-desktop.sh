@@ -93,13 +93,25 @@ cat >"$TMP/bin/labwc" <<STUB
 #!$BASH_BIN
 exit 0
 STUB
+# A boot screen and a session that write to one log, so the test can prove the
+# splash is handed off just before the desktop starts and not before it.
+cat >"$TMP/fake-plymouth" <<STUB
+#!$BASH_BIN
+printf 'plymouth %s\n' "\$*" >>"$TMP/handoff.log"
+exit 0
+STUB
+cat >"$TMP/session-animation" <<STUB
+#!$BASH_BIN
+printf 'session\n' >>"$TMP/handoff.log"
+STUB
 # A file that says what it is. An empty one is not executable on a filesystem
 # that decides the bit from the contents, and the check this stands in for is
 # one the image's own file_permissions sets.
 printf '#!%s\nexit 0\n' "$BASH_BIN" >"$TMP/ash"
 : >"$TMP/no-such-socket"
 chmod +x "$TMP/start" "$TMP/session" "$TMP/setpriv" "$TMP/shell" \
-  "$TMP/systemctl" "$TMP/bin/labwc" "$TMP/ash"
+  "$TMP/systemctl" "$TMP/bin/labwc" "$TMP/ash" \
+  "$TMP/fake-plymouth" "$TMP/session-animation"
 
 uid=$(id -u)
 gid=$(id -g)
@@ -274,6 +286,30 @@ grep -Fq 'kibaos-installer-start' "$TMP/live.good.out" ||
 # The trial notice and the ending are on the console, not only in a journal.
 grep -Fq 'The KibaOS desktop stopped' "$TMP/console.good" ||
   fail 'the reason a session ended never reached the console'
+
+# 3b. The boot animation stays up until the desktop starts. The boot screen is
+# handed off with --retain-splash only after the account, seat and runtime
+# checks finish, and the trial notice is not written over the animation.
+: >"$TMP/handoff.log"
+live animation roomy KIBAOS_LIVE_SEAT_PRESENT=1 \
+  KIBAOS_PLYMOUTH="$TMP/fake-plymouth" \
+  KIBAOS_LIVE_SESSION="$TMP/session-animation"
+retain_line=$(grep -n '^plymouth quit --retain-splash$' "$TMP/handoff.log" | head -1 | cut -d: -f1)
+session_line=$(grep -n '^session$' "$TMP/handoff.log" | head -1 | cut -d: -f1)
+plain_line=$(grep -n '^plymouth quit$' "$TMP/handoff.log" | head -1 | cut -d: -f1)
+[[ -n $retain_line ]] ||
+  fail 'the boot animation was not handed off with --retain-splash'
+[[ -n $session_line ]] || fail 'the desktop session did not start'
+(( retain_line < session_line )) ||
+  fail 'the desktop started before the boot animation was handed off'
+if [[ -n $plain_line ]] && (( plain_line < session_line )); then
+  fail 'the text console was restored before the desktop started'
+fi
+grep -Fxq 'plymouth --wait' "$TMP/handoff.log" ||
+  fail 'the desktop did not wait for Plymouth to release the display'
+if grep -Fq 'This is a trial' "$TMP/console.animation"; then
+  fail 'the live desktop wrote its notice over the boot animation'
+fi
 
 # 4. Low memory shows KibaOS Recovery instead of the desktop: below the 4 GB
 # floor the desktop is not started, the recovery page is drawn on the console,
