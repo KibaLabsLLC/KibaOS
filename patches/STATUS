@@ -68,15 +68,14 @@ carried	0174-the-version-clamp-deduces-one-type.patch	Lumen main (10f6fc0) alrea
 # 0161  ash/shelf/home_button.cc: the include block moved when Lumen added
 #       ash/style/liquid_glass.h; the patch was regenerated from the pinned
 #       file, and every change it makes is still needed.
-# 0175  regenerated against Lumen main 10f6fc0: Lumen included
-#       base/functional/callback_helpers.h in lde_wayland_server.cc, which
-#       moved the include block. The rest of the patch is unchanged from the
-#       cb9010a refresh: the Server, Surface and wl_* structs moved,
-#       drag-and-drop added fields to the clipboard and the server (drag
-#       source, target, origin, icon and offer handles, plus the window
-#       command event source), and Lumen changed the clipboard client watch
-#       to a wl_listener. The exclusions cover those fields as well as the
-#       old ones.
+# 0175  regenerated against Lumen main 6df7686d7: the include block moved
+#       again, and Server gained the cursor-presented and title-bar
+#       double-click fields, which moved the pointer_surface_ and
+#       keyboard_surface_ hunk. LdeOutput gained the software-cursor and
+#       scene fields, which moved its server and global hunk. The patch is
+#       regenerated from the tree and covers the same members as the 10f6fc0
+#       refresh: the Server, Surface and wl_* structs, the clipboard
+#       structs, and the drag-and-drop fields.
 # 0170  chrome/VERSION: the file the series adds now carries the version the
 #       pinned tree is at (160.0.8157.0, the tree's VERSION), which is what
 #       chromiumos-ash's pkgver declares.
