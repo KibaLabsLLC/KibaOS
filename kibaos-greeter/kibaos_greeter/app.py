@@ -31,6 +31,7 @@ import math
 import datetime
 import os
 import subprocess
+import syslog
 import threading
 import time
 
@@ -2173,16 +2174,31 @@ class GreeterWindow(Adw.ApplicationWindow):
             # Nothing to say about the last attempt, so the supervisor this
             # machine should have is the other thing worth saying. Without it
             # the desktop still starts and is not supervised, which is a
-            # machine that works and cannot report the next failure.
-            missing = SES.missing_supervisor()
-            if missing:
-                print(f"kibaos-greeter: {missing} is not installed, so this "
-                      f"session is started without supervision", flush=True)
+            # machine that works and cannot report the next failure. It goes
+            # to the journal and not to standard output: greetd hands the
+            # greeter the virtual terminal, so a print here is text painted
+            # on the screen behind the login screen and left there for the
+            # person in front of the machine to read.
+            self._report_missing_supervisor()
             widget.set_visible(False)
             return
         widget.set_label("\n".join(words))
         widget.set_visible(True)
         A.announce(widget, " ".join(words), urgent=True)
+
+    def _report_missing_supervisor(self) -> None:
+        """Write a missing supervisor to the journal, not to the screen."""
+        missing = SES.missing_supervisor()
+        if not missing:
+            return
+        try:
+            syslog.openlog("kibaos-greeter", syslog.LOG_PID, syslog.LOG_USER)
+            syslog.syslog(syslog.LOG_WARNING,
+                          f"{missing} is not installed, so this session is "
+                          f"started without supervision")
+            syslog.closelog()
+        except OSError:
+            pass
 
     def to_handoff(self) -> None:
         """Put the person's own name up while the desktop starts."""

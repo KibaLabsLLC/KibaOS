@@ -1,6 +1,10 @@
 # CHANGELOG.md
 ### Changes go here.
 
+- `kibaos-greeter` now depends on `kibaos-login`, which ships the session
+  supervisor, so a machine with the greeter has the supervisor it expects. A
+  missing supervisor is logged to the journal instead of printed on the login
+  terminal, where it stayed on screen over the sign-in page.
 - `kibaos-hardware` installs the files it lists again. Every install before
   this change went without the disk unlock keyboard on Surface laptops and 2015 to
   2017 Macs, the Wi-Fi country rules, the Wi-Fi power saving setting, and fan

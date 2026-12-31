@@ -5,7 +5,7 @@ pkgver=0.1.0
 # 8: package() added. 7 built an empty metapackage, so the login screen, its
 # modules, its greetd example and its network rule were installed on no machine
 # at all, and greetd had nothing to start.
-pkgrel=9
+pkgrel=10
 pkgdesc="Graphical greeter for KibaOS, on the installer's design system"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaOS"
@@ -20,6 +20,8 @@ depends=(
   'python'
   'python-cairo'
   'python-gobject'
+  'labwc'
+  'kibaos-login'
 )
 # tuigreet stays alongside rather than being replaced. It is the way in when
 # this greeter will not start, and a machine whose only greeter is broken
@@ -160,8 +162,7 @@ source=(
 # Real digests and not SKIP: tests/packaging_test.py compares every one against
 # the file it names, and tools/record-sums.py rewrites both this array and the
 # copy in .SRCINFO after a module changes.
-sha256sums=(
-            'ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
+sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
             '4001e3bcd7fdd80a3f222a757a1b8a229440d8577465fc692e419fef07e33a3e'
             '32dfb0a38f91426894ad9f70c23f5fac097be13433caec3c79d65b975ddcd34c'
             'fb48b49dc3e9677c486c06490b1f15577319fe5b538effe85f0241cabecc7b01'
@@ -175,7 +176,7 @@ sha256sums=(
             '6226a9df1a053df0a98c15454aa3571c356ad2198bf6a2c5f892f3bc1c8e09fe'
             '225b66c13b2657f0a1e5e88444c886802738b3974f432efa28cc04de2852555c'
             '3e1ece2eb6ac137823ddac20d11138c656db34d82bd3053cc27e5c417f63db98'
-            'd1c05f7923d313d9bca5cf8878c44521bda1b4ece663c1a94be63b777cb0f728'
+            '8622689c0f2d4e246e0ca9dc5c8acb9a5b53636c09096751d2b1293974698366'
             '63485af437a3bef06be6035df73a30d15269ec3529d766fc89b89e2f5b48ba59'
             '2046e611e1216a255fdaf5131e872413b3ac8cc1360fb7b988fc34dbf4ac5f3b'
             'ace5f23e26aa0ba2ee58caf5c18f33e4e8844d63c326d8bc060fd3e1b35b5c1b'
@@ -219,8 +220,7 @@ sha256sums=(
             'db3e0d520c6eaba629a8a6906cb8e4eb03053751d792a5047af770b3c06cd3fa'
             '470ffdf69deeb6aae7fafbbaed02b8bf457f01dece1726ac10ad3ef4658207e1'
             '1a65e8e9c9e06789dca49da494340496f32e186175d6f80dea110fe8a3a6d092'
-            '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f'
-)
+            '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f')
 
 # The suite again, here, because this is where a package is built and the tree
 # is not what an installed machine runs. Restore what the package installs: the
