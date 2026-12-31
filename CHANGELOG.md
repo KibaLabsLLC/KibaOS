@@ -1,6 +1,8 @@
 # CHANGELOG.md
 ### Changes go here.
 
+- The desktop default wallpaper is now the new photograph in
+  `assets/wallpapers/938410671_3253377601539001_5453502594534159274_n.webp`.
 - The desktop menu cleanup now removes every desktop entry in every directory
   whose file name or displayed name contains Qt, so Qt Linguist and the other
   Qt tools no longer appear. `cosmic-files` is added to the live and installed
