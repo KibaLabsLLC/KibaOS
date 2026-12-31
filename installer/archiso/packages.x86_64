@@ -41,6 +41,9 @@ python-gobject
 python-cairo
 ttf-jetbrains-mono
 
+# The desktop file manager.
+cosmic-files
+
 # The faces the text installer offers. Both are in the pinned snapshot, which
 # is what makes offering them safe.
 ttf-atkinson-hyperlegible

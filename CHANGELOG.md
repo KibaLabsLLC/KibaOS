@@ -1,6 +1,10 @@
 # CHANGELOG.md
 ### Changes go here.
 
+- The desktop menu cleanup now removes every desktop entry in every directory
+  whose file name or displayed name contains Qt, so Qt Linguist and the other
+  Qt tools no longer appear. `cosmic-files` is added to the live and installed
+  package lists.
 - `kibaos-boot-theme` no longer ships `/etc/plymouth/plymouthd.conf` directly,
   so it no longer conflicts with the `plymouth` package during ISO builds. The
   package writes the KibaOS Plymouth configuration from its install script and

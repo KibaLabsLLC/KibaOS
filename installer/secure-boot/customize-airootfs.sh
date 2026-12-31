@@ -9,31 +9,22 @@ set -Eeuo pipefail
 KEY=/etc/kibaos/secure-boot/db.key
 CERT=/etc/kibaos/secure-boot/db.pem
 
-# Qt's own developer tools (Assistant, Designer, Linguist and QDBusViewer)
-# arrive with qt6-tools, which the KDE theme integration pulls in. The package
-# stays installed, but its menu entries are removed so they do not look like
-# everyday KibaOS applications.
-remove_qt_developer_entries() {
-  local package path
-  for package in qt6-tools qtcreator; do
-    pacman -Q "$package" >/dev/null 2>&1 || continue
-    while IFS= read -r path; do
-      case $path in
-        /usr/share/applications/*.desktop) rm -f -- "$path" ;;
-      esac
-    done < <(pacman -Qlq "$package" 2>/dev/null)
-  done
-}
-remove_qt_developer_entries
-
-# Remove visible menu entries whose displayed name or generic name says server,
-# hardware, browser, utility or video capture. Helium is the one browser that
-# stays. Comments and file names are not matched, so unrelated apps stay.
+# Remove any desktop entry, in any directory, whose file name or displayed
+# name has Qt in it (for example Qt Linguist), and any visible entry whose
+# displayed name or generic name says server, hardware, browser, utility or
+# video capture. Helium is the one browser that stays. Packages are not
+# uninstalled, and comments are not matched so unrelated apps stay.
 remove_unwanted_desktop_entries() {
-  local entry base text entry_type no_display
-  for entry in /usr/share/applications/*.desktop; do
-    [[ -f $entry ]] || continue
+  local entry base name text entry_type no_display
+  while IFS= read -r -d '' entry; do
     base=${entry##*/}
+    case ${base,,} in *qt*) rm -f -- "$entry"; continue ;; esac
+    name=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "Name" { sub(/^[^=]*=/, ""); print }' "$entry")
+    if printf '%s\n' "$name" | grep -Fiq 'qt'; then
+      rm -f -- "$entry"
+      continue
+    fi
     case ${base,,} in *helium*) continue ;; esac
     entry_type=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
       in_main && $1 == "Type" { print $2; exit }' "$entry")
@@ -49,7 +40,7 @@ remove_unwanted_desktop_entries() {
       grep -Eiq '(^|[^[:alnum:]])(server|hardware|browser|utility|utilities)([^[:alnum:]]|$)|video capture'; then
       rm -f -- "$entry"
     fi
-  done
+  done < <(find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) -prune -o -type f -name '*.desktop' -print0 2>/dev/null)
 }
 remove_unwanted_desktop_entries
 

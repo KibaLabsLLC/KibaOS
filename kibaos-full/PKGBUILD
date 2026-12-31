@@ -32,4 +32,5 @@ depends=(
     'kibaos-selinux'
     'nftables'
     'bluez'
+    'cosmic-files'
 )

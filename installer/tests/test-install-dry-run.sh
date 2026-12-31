@@ -91,6 +91,7 @@ grep -Fq -- 'amd-ucode' <<<"$base_packages"
 grep -Fq -- 'sof-firmware' <<<"$base_packages"
 # Every install has Flatpak with Flathub, not only the ones that ask for it.
 grep -Fq -- 'flatpak remote-add --system --if-not-exists flathub' "$TMP/plain.out"
+grep -Fq -- 'cosmic-files' <<<"$base_packages"
 # Surface Laptop 1 and 2, Pro 4 to 7 and Book 1 and 2 have Marvell Wi-Fi, and
 # linux-firmware stopped pulling in its firmware when it was split up.
 grep -Fq -- 'linux-firmware-marvell' <<<"$base_packages"

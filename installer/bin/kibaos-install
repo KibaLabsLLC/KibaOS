@@ -167,6 +167,8 @@ BASE_PACKAGES=(
   # is still one command away. Flatpak with no remote is a program with
   # nothing to install, which is why Flathub is added on every install too.
   flatpak nftables
+  # The desktop file manager.
+  cosmic-files
 )
 
 ROOT_PART=

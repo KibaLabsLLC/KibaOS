@@ -1262,25 +1262,20 @@ stage_cleanup() {
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Qt's own developer tools (Assistant, Designer, Linguist and QDBusViewer)
-# arrive with qt6-tools, which the KDE theme integration pulls in. The package
-# stays installed, but its menu entries are removed so they do not look like
-# everyday KibaOS applications.
-for _qt_package in qt6-tools qtcreator; do
-    pacman -Q "$_qt_package" >/dev/null 2>&1 || continue
-    while IFS= read -r _qt_entry; do
-        case $_qt_entry in
-            /usr/share/applications/*.desktop) rm -f -- "$_qt_entry" ;;
-        esac
-    done < <(pacman -Qlq "$_qt_package" 2>/dev/null)
-done
-
-# Remove visible menu entries whose displayed name or generic name says server,
-# hardware, browser, utility or video capture. Helium is the one browser that
-# stays. Comments and file names are not matched, so unrelated apps stay.
-for _entry in /usr/share/applications/*.desktop; do
-    [[ -f $_entry ]] || continue
+# Remove any desktop entry, in any directory, whose file name or displayed
+# name has Qt in it (for example Qt Linguist), and any visible entry whose
+# displayed name or generic name says server, hardware, browser, utility or
+# video capture. Helium is the one browser that stays. Packages are not
+# uninstalled, and comments are not matched so unrelated apps stay.
+while IFS= read -r -d '' _entry; do
     _base=${_entry##*/}
+    case ${_base,,} in *qt*) rm -f -- "$_entry"; continue ;; esac
+    _name=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "Name" { sub(/^[^=]*=/, ""); print }' "$_entry")
+    if printf '%s\n' "$_name" | grep -Fiq 'qt'; then
+        rm -f -- "$_entry"
+        continue
+    fi
     case ${_base,,} in *helium*) continue ;; esac
     _type=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
       in_main && $1 == "Type" { print $2; exit }' "$_entry")
@@ -1296,7 +1291,7 @@ for _entry in /usr/share/applications/*.desktop; do
       grep -Eiq '(^|[^[:alnum:]])(server|hardware|browser|utility|utilities)([^[:alnum:]]|$)|video capture'; then
         rm -f -- "$_entry"
     fi
-done
+done < <(find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) -prune -o -type f -name '*.desktop' -print0 2>/dev/null)
 
 systemctl enable NetworkManager 2>/dev/null || true
 
@@ -1414,6 +1409,7 @@ nvidia-open
 nvidia-utils
 egl-wayland
 libva-nvidia-driver
+cosmic-files
 MINIMALPKGS
 
     # Drop blank/comment lines and duplicates. KibaOS packages are not listed
