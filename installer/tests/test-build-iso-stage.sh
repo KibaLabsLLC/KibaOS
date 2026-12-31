@@ -613,6 +613,15 @@ grep -Fq 'Theme=kibaos' "$ROOT/kibaos-boot-theme/plymouthd.conf" ||
   { echo 'plymouthd.conf does not name the kibaos theme' >&2; exit 1; }
 grep -Fq 'ShowDelay=0' "$ROOT/kibaos-boot-theme/plymouthd.conf" ||
   { echo 'plymouthd.conf waits before showing the boot screen' >&2; exit 1; }
+# plymouth owns /etc/plymouth/plymouthd.conf. The theme package must keep its
+# copy elsewhere and write it through the install script so pacman does not
+# reject the two packages for conflicting files.
+if grep -Fq '"${pkgdir}/etc/plymouth/plymouthd.conf"' "$ROOT/kibaos-boot-theme/PKGBUILD"; then
+  echo 'kibaos-boot-theme installs /etc/plymouth/plymouthd.conf directly' >&2
+  exit 1
+fi
+grep -Fq '/usr/share/kibaos/plymouthd.conf' "$ROOT/kibaos-boot-theme/kibaos-boot-theme.install" ||
+  { echo 'kibaos-boot-theme does not write its Plymouth configuration' >&2; exit 1; }
 grep -Fxq 'plymouth' "$ROOT/installer/archiso/packages.x86_64" ||
   { echo 'the boot screen is themed and plymouth is not on the image' >&2; exit 1; }
 # The hook, and its position. After `udev`, because it needs device nodes to

@@ -1,0 +1,18 @@
+# shellcheck shell=bash
+
+# The plymouth package owns /etc/plymouth/plymouthd.conf, so this package keeps
+# its copy under /usr/share/kibaos and writes it here after unpacking. Writing
+# it in the install script avoids a file conflict with plymouth on the same
+# transaction.
+_kibaos_set_plymouth_theme() {
+  install -Dm644 /usr/share/kibaos/plymouthd.conf \
+    /etc/plymouth/plymouthd.conf
+}
+
+post_install() {
+  _kibaos_set_plymouth_theme
+}
+
+post_upgrade() {
+  _kibaos_set_plymouth_theme
+}

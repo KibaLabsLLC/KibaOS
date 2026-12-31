@@ -1,6 +1,10 @@
 # CHANGELOG.md
 ### Changes go here.
 
+- `kibaos-boot-theme` no longer ships `/etc/plymouth/plymouthd.conf` directly,
+  so it no longer conflicts with the `plymouth` package during ISO builds. The
+  package writes the KibaOS Plymouth configuration from its install script and
+  restores it after Plymouth upgrades.
 - `kibaos-greeter` now depends on `kibaos-login`, which ships the session
   supervisor, so a machine with the greeter has the supervisor it expects. A
   missing supervisor is logged to the journal instead of printed on the login

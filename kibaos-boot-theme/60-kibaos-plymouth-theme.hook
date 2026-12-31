@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = plymouth
+
+[Action]
+Description = Setting the KibaOS Plymouth theme (KibaOS)
+When = PostTransaction
+Exec = /usr/bin/install -Dm644 /usr/share/kibaos/plymouthd.conf /etc/plymouth/plymouthd.conf
