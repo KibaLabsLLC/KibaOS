@@ -84,6 +84,10 @@ core
 # theme directory is a boot screen that works here and is missing on the
 # image.
 !installer/archiso/airootfs/usr/share/plymouth/themes/kibaos/*.png
+# kibaos-boot-theme exposes each piece of its artwork at the package root as a
+# symlink, because makepkg accepts a local source only by basename. Those
+# symlinks are package sources, not screenshots, so `*.png` must not hide them.
+!kibaos-boot-theme/*.png
 # The desktop's default wallpaper, installed by chromiumos-ash. Same reason as
 # the two rules above: `*.png` is aimed at screenshots, and a wallpaper that is
 # silently untracked is a desktop with no wallpaper on every fresh install.
