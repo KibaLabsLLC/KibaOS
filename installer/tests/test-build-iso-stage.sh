@@ -531,6 +531,8 @@ grep -Fxq 'secure-boot-enroll-action reboot' "$ROOT/installer/archiso/efiboot/lo
 }
 grep -Fq 'sbsign' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
 grep -Fq 'sbverify' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
+grep -Fq 'qt6-tools' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
+grep -Fq '/usr/share/applications/*.desktop' "$TMP/work/profile/airootfs/root/customize_airootfs.sh"
 grep -Fq 'KIBAOS_SECURE_BOOT_KEY' "$ROOT/installer/bin/kibaos-installer-start"
 grep -Fq 'SECURE_BOOT=${KIBAOS_SECURE_BOOT:-1}' "$ROOT/installer/build-iso.sh"
 grep -Fq 'printf '\''secure_boot=%s\n'\'' "$SECURE_BOOT"' "$ROOT/installer/build-iso.sh"

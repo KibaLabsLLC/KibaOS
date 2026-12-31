@@ -9,6 +9,23 @@ set -Eeuo pipefail
 KEY=/etc/kibaos/secure-boot/db.key
 CERT=/etc/kibaos/secure-boot/db.pem
 
+# Qt's own developer tools (Assistant, Designer, Linguist and QDBusViewer)
+# arrive with qt6-tools, which the KDE theme integration pulls in. The package
+# stays installed, but its menu entries are removed so they do not look like
+# everyday KibaOS applications.
+remove_qt_developer_entries() {
+  local package path
+  for package in qt6-tools qtcreator; do
+    pacman -Q "$package" >/dev/null 2>&1 || continue
+    while IFS= read -r path; do
+      case $path in
+        /usr/share/applications/*.desktop) rm -f -- "$path" ;;
+      esac
+    done < <(pacman -Qlq "$package" 2>/dev/null)
+  done
+}
+remove_qt_developer_entries
+
 # A build with KIBAOS_SECURE_BOOT=0 carries no key and leaves the image
 # unchanged. This is also how a reproducibility build opts out of per-build
 # random key material.

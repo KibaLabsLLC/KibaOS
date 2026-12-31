@@ -1262,6 +1262,19 @@ stage_cleanup() {
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Qt's own developer tools (Assistant, Designer, Linguist and QDBusViewer)
+# arrive with qt6-tools, which the KDE theme integration pulls in. The package
+# stays installed, but its menu entries are removed so they do not look like
+# everyday KibaOS applications.
+for _qt_package in qt6-tools qtcreator; do
+    pacman -Q "$_qt_package" >/dev/null 2>&1 || continue
+    while IFS= read -r _qt_entry; do
+        case $_qt_entry in
+            /usr/share/applications/*.desktop) rm -f -- "$_qt_entry" ;;
+        esac
+    done < <(pacman -Qlq "$_qt_package" 2>/dev/null)
+done
+
 systemctl enable NetworkManager 2>/dev/null || true
 
 # Never ship a pre-generated keyring; pacman-init.service creates one at boot.
