@@ -34,7 +34,10 @@ only_the_medium=(
   etc/polkit-1/rules.d/49-kibaos-live-installer.rules
   etc/systemd/system/kibaos-live-desktop.service
   etc/systemd/system/kibaos-live-installer.service
+  etc/systemd/system/kibaos-installer-flag.path
+  etc/systemd/system/kibaos-installer-flag.service
   usr/local/sbin/kibaos-live-desktop
+  usr/local/sbin/kibaos-installer-flag
   usr/local/sbin/kibaos-recovery-screen
   usr/local/bin/kibaos-installer-launch
   usr/share/applications/kibaos-installer.desktop
@@ -58,6 +61,7 @@ all_only_the_medium=("${only_the_medium[@]}" "${recovery_only_the_medium[@]}")
 # is not in the tree to check; the removal is what matters.
 wants=(
   etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service
+  etc/systemd/system/multi-user.target.wants/kibaos-installer-flag.path
   etc/systemd/system/multi-user.target.wants/kibaos-recovery-hotkey.service
   etc/systemd/system/sysinit.target.wants/kibaos-recovery-hotkey.service
 )

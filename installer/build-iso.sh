@@ -630,6 +630,11 @@ ln -s /etc/systemd/system/kibaos-installer-serial.service \
 if (( LIVE_DESKTOP )); then
   ln -s /etc/systemd/system/kibaos-live-desktop.service \
     "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service"
+  # The desktop's Install KibaOS entry leaves a file flag in the RAM-backed
+  # live root; this path unit mirrors it into a UEFI variable so it survives
+  # the reboot and the next boot starts the installer instead of the desktop.
+  ln -s /etc/systemd/system/kibaos-installer-flag.path \
+    "$STAGE/airootfs/etc/systemd/system/multi-user.target.wants/kibaos-installer-flag.path"
 fi
 find "$STAGE" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 

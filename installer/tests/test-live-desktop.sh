@@ -22,6 +22,7 @@ SYSUSERS=$AIROOTFS/etc/sysusers.d/kibaos-live.conf
 TMPFILES=$AIROOTFS/etc/tmpfiles.d/kibaos-live.conf
 UNIT=$AIROOTFS/etc/systemd/system/kibaos-live-desktop.service
 INSTALLER_UNIT=$AIROOTFS/etc/systemd/system/kibaos-live-installer.service
+INSTALLER_FLAG_HELPER=$AIROOTFS/usr/local/sbin/kibaos-installer-flag
 AUTOSTART_UNIT=$AIROOTFS/etc/systemd/system/kibaos-installer-autostart.service
 PROBE=$ROOT/installer/lib/kibaos-probe.sh
 BASH_BIN=$(command -v bash)
@@ -89,6 +90,10 @@ cat >"$TMP/systemctl" <<STUB
 printf '%s\n' "\$*" >>"$TMP/systemctl.calls"
 exit "\${FAKE_SYSTEMCTL_STATUS:-0}"
 STUB
+cat >"$TMP/installer" <<STUB
+#!$BASH_BIN
+printf 'installer\n' >>"$TMP/installer.calls"
+STUB
 cat >"$TMP/bin/labwc" <<STUB
 #!$BASH_BIN
 exit 0
@@ -111,7 +116,12 @@ printf '#!%s\nexit 0\n' "$BASH_BIN" >"$TMP/ash"
 : >"$TMP/no-such-socket"
 chmod +x "$TMP/start" "$TMP/session" "$TMP/setpriv" "$TMP/shell" \
   "$TMP/systemctl" "$TMP/bin/labwc" "$TMP/ash" \
-  "$TMP/fake-plymouth" "$TMP/session-animation"
+  "$TMP/fake-plymouth" "$TMP/session-animation" "$TMP/installer"
+
+# Keep the next-boot flag out of the host's /var/lib/kibaos and efivars.
+export KIBAOS_INSTALLER_FLAG="$TMP/no-installer-flag"
+export KIBAOS_EFIVARS_DIR="$TMP/no-efivars"
+export KIBAOS_INSTALLER_START="$TMP/installer"
 
 uid=$(id -u)
 gid=$(id -g)
@@ -475,28 +485,78 @@ grep -Fq 'temporary' "$DESKTOP_FILE" || {
 }
 
 : >"$TMP/console.launch"
-rm -f "$TMP/systemctl.calls"
+flag=$TMP/flag-next-boot
+rm -f "$flag" "$TMP/systemctl.calls"
 env \
+  KIBAOS_INSTALLER_FLAG="$flag" \
   KIBAOS_SYSTEMCTL="$TMP/systemctl" \
   KIBAOS_LIVE_CONSOLE="$TMP/console.launch" \
   "$LAUNCH" >"$TMP/launch.out" 2>&1 ||
-  fail 'the launcher failed when the system manager accepted the request'
-grep -Fxq -- '--no-ask-password start kibaos-live-installer.service' \
-  "$TMP/systemctl.calls" ||
-  fail 'the launcher did not ask for the installer unit, without waiting on a prompt'
+  fail 'the launcher failed to write the next-boot flag'
+[[ -f $flag ]] || fail 'the launcher did not write the next-boot installer flag'
+[[ ! -s $TMP/systemctl.calls ]] ||
+  fail 'the launcher still tries to start the installer unit instead of using the flag'
 
 if env \
-  KIBAOS_SYSTEMCTL="$TMP/systemctl" \
+  KIBAOS_INSTALLER_FLAG=/dev/null/flag \
   KIBAOS_LIVE_CONSOLE="$TMP/console.launch" \
-  FAKE_SYSTEMCTL_STATUS=1 \
   "$LAUNCH" >"$TMP/launch.refused.out" 2>&1; then
-  fail 'a refused request was reported as success'
+  fail 'a flag that could not be written was reported as success'
 fi
-grep -Fq 'Restart this computer and choose KibaOS from the boot menu' \
+grep -Fq 'Restart this computer and try again from the desktop' \
   "$TMP/launch.refused.out" ||
-  fail 'a refused request gave no way forward'
-grep -Fq 'The installer did not start' "$TMP/console.launch" ||
-  fail 'a refused request never reached the console'
+  fail 'a flag failure gave no way forward'
+grep -Fq 'The installer could not be scheduled' "$TMP/console.launch" ||
+  fail 'a flag failure never reached the console'
+
+# 7b. On the next boot the flag starts the installer instead of the desktop,
+# and the flag is consumed.
+: >"$TMP/flag-reboot"
+rm -f "$TMP/installer.calls" "$TMP/session.calls" "$TMP/shell.calls"
+env \
+  KIBAOS_INSTALLER_FLAG="$TMP/flag-reboot" \
+  KIBAOS_INSTALLER_START="$TMP/installer" \
+  KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+  "$LIVE" >"$TMP/live.reboot.out" 2>&1 ||
+  fail 'the live desktop could not start the flagged installer'
+grep -Fxq 'installer' "$TMP/installer.calls" ||
+  fail 'the next-boot flag did not start the installer'
+[[ ! -e $TMP/flag-reboot ]] ||
+  fail 'the next-boot installer flag was not consumed'
+[[ ! -s $TMP/session.calls ]] ||
+  fail 'the desktop started even though the next-boot flag was present'
+[[ ! -s $TMP/shell.calls ]] ||
+  fail 'a flagged installer left a shell behind instead of the installer only'
+
+# 7c. The live root is RAM-backed, so a root helper mirrors the file flag into
+# a UEFI variable and the next boot reads that variable too.
+mkdir -p "$TMP/helper-efivars" "$TMP/efivars-boot"
+env \
+  KIBAOS_INSTALLER_FLAG="$TMP/helper.flag" \
+  KIBAOS_EFIVARS_DIR="$TMP/helper-efivars" \
+  "$INSTALLER_FLAG_HELPER" ||
+  fail 'the flag helper failed to write the file and firmware flags'
+[[ -f $TMP/helper.flag ]] || fail 'the flag helper did not write the file flag'
+efi=$TMP/helper-efivars/KibaOSInstallerNextBoot-6b696261-6f73-4e65-7874-426f6f740001
+[[ -s $efi ]] || fail 'the flag helper did not write the firmware flag'
+[[ $(tail -c 1 "$efi" | od -An -tu1 | tr -d '[:space:]') == 1 ]] ||
+  fail 'the firmware flag does not hold the next-boot value'
+printf '\x07\x00\x00\x00\x01' \
+  >"$TMP/efivars-boot/KibaOSInstallerNextBoot-6b696261-6f73-4e65-7874-426f6f740001"
+rm -f "$TMP/installer.calls" "$TMP/session.calls" "$TMP/shell.calls"
+env \
+  KIBAOS_INSTALLER_FLAG="$TMP/no-file-flag" \
+  KIBAOS_EFIVARS_DIR="$TMP/efivars-boot" \
+  KIBAOS_INSTALLER_START="$TMP/installer" \
+  KIBAOS_PLYMOUTH="$TMP/no-plymouth" \
+  "$LIVE" >"$TMP/live.reboot-efi.out" 2>&1 ||
+  fail 'the live desktop could not start the firmware-flagged installer'
+grep -Fxq 'installer' "$TMP/installer.calls" ||
+  fail 'the firmware flag did not start the installer'
+[[ ! -e $TMP/efivars-boot/KibaOSInstallerNextBoot-6b696261-6f73-4e65-7874-426f6f740001 ]] ||
+  fail 'the firmware installer flag was not consumed'
+[[ ! -s $TMP/session.calls ]] ||
+  fail 'the desktop started even though the firmware flag was present'
 
 # 8. The one privileged step, the account it runs as, and the home that does
 # not survive a reboot.
@@ -519,7 +579,7 @@ grep -Fq 'd /home/liveuser 0777 liveuser liveuser -' "$TMPFILES" ||
 grep -Fq 'RAM-backed' "$TMPFILES" ||
   fail 'the temporary home is not described as temporary'
 
-echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory shows KibaOS Recovery instead of the desktop, a missing desktop says why and how to install, and the installer opens from the desktop through one polkit rule)'
+echo 'live desktop test: PASS (the desktop request is read and starts no installer, every other request is unchanged, the session is the packaged one as the unprivileged live account in seatd group seat, low memory shows KibaOS Recovery instead of the desktop, a missing desktop says why and how to install, and the installer defers to the next boot through a flag file)'
 
 # What only a real boot can prove: that seatd gives the compositor the device,
 # that labwc and Ash draw on the MacBook Air, and that stopping the desktop

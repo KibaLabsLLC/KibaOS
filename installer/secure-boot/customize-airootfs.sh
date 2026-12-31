@@ -26,6 +26,33 @@ remove_qt_developer_entries() {
 }
 remove_qt_developer_entries
 
+# Remove visible menu entries whose displayed name or generic name says server,
+# hardware, browser, utility or video capture. Helium is the one browser that
+# stays. Comments and file names are not matched, so unrelated apps stay.
+remove_unwanted_desktop_entries() {
+  local entry base text entry_type no_display
+  for entry in /usr/share/applications/*.desktop; do
+    [[ -f $entry ]] || continue
+    base=${entry##*/}
+    case ${base,,} in *helium*) continue ;; esac
+    entry_type=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "Type" { print $2; exit }' "$entry")
+    [[ -z $entry_type || $entry_type == Application ]] || continue
+    no_display=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "NoDisplay" { print tolower($2); exit }' "$entry")
+    if [[ $no_display == true ]]; then continue; fi
+    text=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && ($1 == "Name" || $1 == "GenericName") {
+        sub(/^[^=]*=/, ""); print
+      }' "$entry")
+    if printf '%s\n' "$text" |
+      grep -Eiq '(^|[^[:alnum:]])(server|hardware|browser|utility|utilities)([^[:alnum:]]|$)|video capture'; then
+      rm -f -- "$entry"
+    fi
+  done
+}
+remove_unwanted_desktop_entries
+
 # A build with KIBAOS_SECURE_BOOT=0 carries no key and leaves the image
 # unchanged. This is also how a reproducibility build opts out of per-build
 # random key material.

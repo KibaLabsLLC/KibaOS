@@ -1,0 +1,6 @@
+[Unit]
+Description=Persist the KibaOS next-boot installer flag to firmware NVRAM
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kibaos-installer-flag

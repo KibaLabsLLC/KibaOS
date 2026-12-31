@@ -521,10 +521,13 @@ live_only=(
   etc/polkit-1/rules.d/49-kibaos-live-installer.rules
   etc/systemd/system/kibaos-live-desktop.service
   etc/systemd/system/kibaos-live-installer.service
+  etc/systemd/system/kibaos-installer-flag.path
+  etc/systemd/system/kibaos-installer-flag.service
   etc/systemd/system/kibaos-installer-autostart.service
   etc/systemd/system/kibaos-installer-serial.service
   etc/systemd/system/getty@tty1.service.d/autologin.conf
   usr/local/sbin/kibaos-live-desktop
+  usr/local/sbin/kibaos-installer-flag
   usr/local/sbin/kibaos-recovery-screen
   usr/local/sbin/kibaos-installer-autostart
   usr/local/bin/kibaos-installer-launch
@@ -541,6 +544,8 @@ for unit in kibaos-live-desktop kibaos-installer-autostart kibaos-installer-seri
   ln -s "/etc/systemd/system/$unit.service" \
     "$TMP/scrub-target/etc/systemd/system/multi-user.target.wants/$unit.service"
 done
+ln -s /etc/systemd/system/kibaos-installer-flag.path \
+  "$TMP/scrub-target/etc/systemd/system/multi-user.target.wants/kibaos-installer-flag.path"
 cat >"$TMP/scrub-target/etc/passwd" <<'PASSWD'
 root:x:0:0::/root:/bin/bash
 liveuser:x:1000:1000::/home/liveuser:/bin/bash
@@ -556,6 +561,7 @@ scrub_live_identity
 
 for path in "${live_only[@]}" \
   etc/systemd/system/multi-user.target.wants/kibaos-live-desktop.service \
+  etc/systemd/system/multi-user.target.wants/kibaos-installer-flag.path \
   etc/systemd/system/multi-user.target.wants/kibaos-installer-autostart.service \
   etc/systemd/system/multi-user.target.wants/kibaos-installer-serial.service \
   etc/sudoers.d/g_wheel \

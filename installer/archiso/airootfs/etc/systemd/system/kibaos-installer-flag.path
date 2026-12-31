@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the KibaOS next-boot installer flag
+
+[Path]
+PathExists=/var/lib/kibaos/installer-next-boot
+Unit=kibaos-installer-flag.service
+
+[Install]
+WantedBy=multi-user.target

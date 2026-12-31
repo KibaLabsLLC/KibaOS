@@ -44,6 +44,11 @@ PLYMOUTH=${KIBAOS_PLYMOUTH:-plymouth}
 # deliberately neither a login nor a PAM session, so it is seatd or nothing.
 SEAT_SOCKET=${KIBAOS_LIVE_SEAT_SOCKET:-/run/seatd.sock}
 RECOVERY_SCREEN=${KIBAOS_RECOVERY_SCREEN:-$SCRIPT_DIR/kibaos-recovery-screen}
+INSTALLER_START=${KIBAOS_INSTALLER_START:-/usr/local/sbin/kibaos-installer-start}
+INSTALLER_FLAG=${KIBAOS_INSTALLER_FLAG:-/var/lib/kibaos/installer-next-boot}
+INSTALLER_EFIVARS=${KIBAOS_EFIVARS_DIR:-/sys/firmware/efi/efivars}
+INSTALLER_EFI_GUID=${KIBAOS_INSTALLER_EFI_GUID:-6b696261-6f73-4e65-7874-426f6f740001}
+INSTALLER_EFI_VAR="$INSTALLER_EFIVARS/KibaOSInstallerNextBoot-$INSTALLER_EFI_GUID"
 INSTALL_HINT='To install KibaOS, run kibaos-installer-start on this console.'
 
 LIVE_UID=
@@ -341,6 +346,40 @@ start_session() {
   SESSION_STATUS=$?
   set -e
 }
+
+# The desktop's "Install KibaOS" entry leaves a flag for the next boot. When
+# it is present, start the installer instead of the desktop, and consume the
+# flag so a later boot returns to the desktop if the installer is cancelled.
+# On a live medium the file flag is mirrored into a UEFI variable because the
+# root is RAM-backed; read either, and clear both.
+installer_requested() {
+  [[ -e $INSTALLER_FLAG ]] && return 0
+  [[ -s $INSTALLER_EFI_VAR ]] || return 1
+  local last
+  last=$(tail -c 1 -- "$INSTALLER_EFI_VAR" 2>/dev/null | od -An -tu1 2>/dev/null | tr -d '[:space:]') || last=
+  [[ $last == 1 ]]
+}
+
+consume_installer_flag() {
+  rm -f -- "$INSTALLER_FLAG" 2>/dev/null || true
+  if [[ -e $INSTALLER_EFI_VAR ]]; then
+    command -v chattr >/dev/null 2>&1 && chattr -i -- "$INSTALLER_EFI_VAR" 2>/dev/null || true
+    rm -f -- "$INSTALLER_EFI_VAR" 2>/dev/null || true
+    if [[ -e $INSTALLER_EFI_VAR ]]; then
+      printf '\x07\x00\x00\x00\x00' >"$INSTALLER_EFI_VAR" 2>/dev/null || true
+    fi
+  fi
+}
+
+if installer_requested; then
+  consume_installer_flag
+  retire_boot_screen retain
+  set +e
+  "$INSTALLER_START"
+  status=$?
+  set -e
+  exit "$status"
+fi
 
 if ! live_account; then
   stop_here \

@@ -1275,6 +1275,29 @@ for _qt_package in qt6-tools qtcreator; do
     done < <(pacman -Qlq "$_qt_package" 2>/dev/null)
 done
 
+# Remove visible menu entries whose displayed name or generic name says server,
+# hardware, browser, utility or video capture. Helium is the one browser that
+# stays. Comments and file names are not matched, so unrelated apps stay.
+for _entry in /usr/share/applications/*.desktop; do
+    [[ -f $_entry ]] || continue
+    _base=${_entry##*/}
+    case ${_base,,} in *helium*) continue ;; esac
+    _type=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "Type" { print $2; exit }' "$_entry")
+    [[ -z $_type || $_type == Application ]] || continue
+    _no_display=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && $1 == "NoDisplay" { print tolower($2); exit }' "$_entry")
+    if [[ $_no_display == true ]]; then continue; fi
+    _text=$(awk -F= '/^\[/ { in_main = ($0 == "[Desktop Entry]"); next }
+      in_main && ($1 == "Name" || $1 == "GenericName") {
+        sub(/^[^=]*=/, ""); print
+      }' "$_entry")
+    if printf '%s\n' "$_text" |
+      grep -Eiq '(^|[^[:alnum:]])(server|hardware|browser|utility|utilities)([^[:alnum:]]|$)|video capture'; then
+        rm -f -- "$_entry"
+    fi
+done
+
 systemctl enable NetworkManager 2>/dev/null || true
 
 # Never ship a pre-generated keyring; pacman-init.service creates one at boot.
