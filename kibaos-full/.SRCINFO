@@ -26,5 +26,6 @@ pkgbase = kibaos-full
 	depends = kibaos-selinux
 	depends = nftables
 	depends = bluez
+	depends = cosmic-files
 
 pkgname = kibaos-full
