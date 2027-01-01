@@ -128,4 +128,12 @@ done
 [[ -n $socket ]] || skip 'labwc did not start here'
 export WAYLAND_DISPLAY="${socket##*/}"
 
-python3 "${PACKAGE}/tests/runtime_test.py"
+# A test that hangs must fail the package check, not hold the build until
+# somebody cancels it. The suite normally takes about a minute.
+status=0
+timeout --foreground --kill-after=10s 300s \
+  python3 "${PACKAGE}/tests/runtime_test.py" || status=$?
+if (( status == 124 || status == 137 )); then
+  echo 'greeter runtime test: FAIL (timed out after 300 seconds)' >&2
+fi
+exit "$status"

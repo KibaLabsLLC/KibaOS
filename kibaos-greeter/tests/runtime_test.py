@@ -161,11 +161,23 @@ def equal(got: object, want: object, message: str) -> None:
         FAILURES.append(f"{message}: expected {want!r}, got {got!r}")
 
 
+def _drain(context, limit: int = 64) -> None:
+    """Dispatch pending events, but never spin on a permanent frame clock.
+
+    The window animates continuously, so a frame callback can be ready again
+    before the previous one returns. Draining until nothing is pending then
+    never ends and the whole suite hangs before it prints a result.
+    """
+    for _ in range(limit):
+        if not context.pending():
+            return
+        context.iteration(False)
+
+
 def pump(count: int = 20) -> None:
     context = GLib.MainContext.default()
     for _ in range(count):
-        while context.pending():
-            context.iteration(False)
+        _drain(context)
         time.sleep(0.01)
 
 
@@ -174,8 +186,7 @@ def pump_until(predicate, seconds: float = 4.0) -> bool:
     deadline = time.monotonic() + seconds
     context = GLib.MainContext.default()
     while time.monotonic() < deadline:
-        while context.pending():
-            context.iteration(False)
+        _drain(context)
         if predicate():
             return True
         time.sleep(0.02)
