@@ -42,7 +42,7 @@ on:
         type: boolean
         default: false
       reuse_build_artifact:
-        description: 'Reuse one of the 5 newest earlier chromiumos-ash-build artifacts instead of compiling Lumen again; builds the repository, ISO and checks from it'
+        description: 'Reuse one of the 10 newest earlier chromiumos-ash-build artifacts instead of compiling Lumen again; builds the repository, ISO and checks from it'
         required: false
         type: boolean
         default: false
@@ -328,7 +328,7 @@ jobs:
       # The compile of Lumen is the four hour part of the build. When a build
       # with the same chromiumos-ash package already ran, its chromiumos-ash-build
       # artifact holds the chrome binary and the package that compile made. With
-      # reuse_build_artifact the 5 newest earlier artifacts are checked, and the
+      # reuse_build_artifact the 10 newest earlier artifacts are checked, and the
       # newest one that has both is put
       # under the paths build-kibaos.sh looks in, and the package is built
       # without the Lumen checkout or depot_tools: only the other packages, the
@@ -365,7 +365,7 @@ jobs:
               rows.append((a["created_at"], a["id"], run.get("id", "?"),
                            run.get("head_sha", "?"), a["archive_download_url"]))
           rows.sort(reverse=True)
-          for created, aid, run, sha, url in rows[:5]:
+          for created, aid, run, sha, url in rows[:10]:
               print(aid, run, sha, created, url, sep="\t")
           '
           )
@@ -400,7 +400,7 @@ jobs:
             fi
           done
           if [ -z "$chosen" ]; then
-            echo "::error::none of the 5 newest earlier chromiumos-ash-build artifacts holds chrome and chromiumos-ash-${pkgver}-${pkgrel}; run one build without reuse first, or clear reuse_build_artifact"
+            echo "::error::none of the 10 newest earlier chromiumos-ash-build artifacts holds chrome and chromiumos-ash-${pkgver}-${pkgrel}; run one build without reuse first, or clear reuse_build_artifact"
             exit 1
           fi
           IFS=$'\t' read -r id run_id head_sha created url <<<"$chosen"
