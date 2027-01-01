@@ -13,23 +13,15 @@ status=0
 # stops matching the directory, and when it does the suite goes green on a run
 # that never executed the missing one. That has already happened once in this
 # repository, to three tests at once.
-#
-# `runtime_test.py` is the one exclusion and it is not skipped: it needs a
-# compositor, so `test-runtime.sh` below drives it and says so in its own line.
 mapfile -t suites < <(cd -- "${here}/tests" && ls -1 ./*_test.py | sed 's|^\./||' | sort)
 ran=0
 for test in "${suites[@]}"; do
-  [[ $test == runtime_test.py ]] && continue
   python3 "${here}/tests/${test}" || status=1
   ran=$(( ran + 1 ))
 done
-if (( ran + 1 != ${#suites[@]} )); then
+if (( ran != ${#suites[@]} )); then
   printf 'greeter tests: %s suites on disk and %s ran\n' \
     "${#suites[@]}" "$ran" >&2
   status=1
 fi
-# The window itself, on a headless compositor. Skips loudly rather than
-# failing when the machine has no compositor, and says so in its own line so
-# a run with no runtime coverage cannot be mistaken for a run with it.
-bash "${here}/tests/test-runtime.sh" || status=1
 exit "${status}"

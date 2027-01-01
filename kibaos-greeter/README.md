@@ -20,10 +20,6 @@ file again rather than editing the copy.
 
     ./run-tests.sh
 
-The window test needs a compositor and starts a headless labwc. It skips
-loudly rather than failing when there is not one, and says so in its own line,
-so a run with no runtime coverage cannot be mistaken for a run with it.
-
 ## Turning it on
 
 This package does not switch the greeter. `kibaos.toml.example` is the greetd

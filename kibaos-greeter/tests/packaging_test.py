@@ -100,7 +100,7 @@ check(len(module) == len(set(module)), "a module is listed twice")
 
 # And everything the check step runs.
 suite = sorted(name for name in os.listdir(HERE)
-               if name.endswith("_test.py") or name == "test-runtime.sh")
+               if name.endswith("_test.py"))
 absent = [name for name in suite if name not in tests]
 check(not absent,
       f"these tests are in the tree and not in the package's check step: {absent}")

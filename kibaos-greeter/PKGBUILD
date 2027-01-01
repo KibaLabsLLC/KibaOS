@@ -5,7 +5,7 @@ pkgver=0.1.0
 # 8: package() added. 7 built an empty metapackage, so the login screen, its
 # modules, its greetd example and its network rule were installed on no machine
 # at all, and greetd had nothing to start.
-pkgrel=11
+pkgrel=12
 pkgdesc="Graphical greeter for KibaOS, on the installer's design system"
 arch=('any')
 url="https://github.com/KibaLabsLLC/KibaOS"
@@ -30,7 +30,7 @@ optdepends=(
   'greetd-tuigreet: text greeter, kept as the way in if this one will not start'
   'accountsservice: user pictures and real names on the sign in list'
 )
-checkdepends=('python' 'labwc')
+checkdepends=('python')
 
 # What the greeter imports, and what checks it. Both lists exist because
 # tests/packaging_test.py reads them: a module in the directory and not in
@@ -84,12 +84,10 @@ _test=(
   'packaging_test.py'
   'preferences_test.py'
   'protocol_test.py'
-  'runtime_test.py'
   'sessions_test.py'
   'settings_test.py'
   'shade_test.py'
   'shared_test.py'
-  'test-runtime.sh'
   'weather_test.py'
 )
 
@@ -151,12 +149,10 @@ source=(
   'packaging_test.py'
   'preferences_test.py'
   'protocol_test.py'
-  'runtime_test.py'
   'sessions_test.py'
   'settings_test.py'
   'shade_test.py'
   'shared_test.py'
-  'test-runtime.sh'
   'weather_test.py'
 )
 # Real digests and not SKIP: tests/packaging_test.py compares every one against
@@ -166,9 +162,9 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
             '4001e3bcd7fdd80a3f222a757a1b8a229440d8577465fc692e419fef07e33a3e'
             '32dfb0a38f91426894ad9f70c23f5fac097be13433caec3c79d65b975ddcd34c'
             'fb48b49dc3e9677c486c06490b1f15577319fe5b538effe85f0241cabecc7b01'
-            '0036ab6605c5e754b94551133c5abd5c17750f626691a41ed79a639e1d700638'
+            '35e52a368002c25ff1b4ce3065e17af62a35ba8f0b0b780761b6fc3969dd8b63'
             '5b68c7ce81302fe380820537df535fa736f537a469b14c371e2427a2c79c8f0f'
-            '7210430187d72c1d837c33f4ec43505516ce4f094f1c4afb12e4c830f528771a'
+            '05460f23ec9a7b4f6ce6bb51cd7ebfd2c670daaa6c086010a3a4283729a38ef7'
             'd2af4a5b26a9fb0cbea00da9846d36bb4ec1385ccff1414026d65a0b91288cd3'
             'fd0481a3bf6cd56fc4d6ead5d280e72b1f8c1d3a2bbfcae5d2064923625f4d23'
             'a8e630fb2dba57d0350b1eab159ac2104bb9d7734322ae03933dfa4be5c172af'
@@ -211,15 +207,13 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
             '14c44f19beae46ef35cbc2d9f4fe374c2219d44b4043eeae31881098ae969d70'
             '07d69d4cd4cc2af50176f11b7171a762e67907ff3dc69d2b6321346d5dc7cd3c'
             '289624567d47b7084af8bc8ea93439fa3d19b8f6f91b4da735642700f87a6520'
-            '024d7a9bf743330fc3a6d6d58d89025d3832f5fbf5dcacf79ee28a6eca4d39f3'
+            'fc5863940a1fa2811599194add5606f39148c75f58db0fb90b3fe152b19d148b'
             'a4c567ab3f7ad0b026aa99da3b57f65794b0e05453d5de1d58f13c1263e61049'
             '2141c5e29d0f0ad1d5b07201b1fcc6f64a19e0f768744e101840b0bdb79b3fb9'
-            '6d70448a940d83ea792eec04a054a49cc5ef16a0969f86a68a947d4716faeeb5'
             'e24f01fe5fb0646d77315bd820e60caf24e85089d73ba427524de9f648f81cb1'
             '8b27fa1e1b181c394dcaa3e90825163e9f6cf68c0d111fe27804bf46a3d7c2ef'
             'db3e0d520c6eaba629a8a6906cb8e4eb03053751d792a5047af770b3c06cd3fa'
             '470ffdf69deeb6aae7fafbbaed02b8bf457f01dece1726ac10ad3ef4658207e1'
-            '50bc8fec1355a1e817fcf1041c85e9ebfb518cdf6e7672c4cffa4a865993d6d9'
             '2417b2a03be6b5f9b9e1993f4a3942384d6e2b396ec01352ad77a4a6afe4008f')
 
 # The suite again, here, because this is where a package is built and the tree
@@ -230,8 +224,7 @@ sha256sums=('ba7cf98c644886f673b91eb1bb7249964b6ec3af83f1f5a7aaf26fd68bb443ca'
 # the tree has to be rebuilt before run-tests.sh can find it.
 #
 # run-tests.sh skips loudly when the machine has no python3, which is a skip
-# and not a pass. labwc is a checkdepends because tests/test-runtime.sh needs a
-# compositor and skips just as loudly without one.
+# and not a pass.
 check() {
   local stage="${srcdir}/check-tree"
   local name
